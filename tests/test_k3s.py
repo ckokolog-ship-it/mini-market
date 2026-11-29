@@ -35,7 +35,7 @@ def test_the_manifest():
 def test_deploy_asks_the_password():
     d = text('k3s', 'deploy.sh')
     assert 'read -rsp' in d and '--from-file=password=/dev/stdin' in d and 'SERVICE_NAME=mm_rw' in d
-    assert '192.168.178.221' in d and '192.168.178.222' in d and 'shred -u' in d
+    assert '192.168.178.221' in d and '192.168.178.222' in d and '192.168.178.223' in d and 'shred -u' in d
     s = text('k3s', 'ship.sh')
     assert 'k3s ctr images import' in s and 'docker save' in s and './mvnw' in s
 

@@ -10,10 +10,10 @@
 #   sudo ./deploy.sh --undo                  back to the version before
 #   sudo ./deploy.sh --delete                mm-api out of the cluster (the namespace; the database stays)
 #
-# The database: MM_DB_URL; by default the service mm_rw of Data Guard on db1 and db2 (bank: docs/ODIGIES_DG.md §14).
+# The database: MM_DB_URL; by default the service mm_rw of Data Guard on db1, db2 and db3 (the DR on the i9) (bank: docs/ODIGIES_DG.md §14).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-DG_URL='jdbc:oracle:thin:@(DESCRIPTION=(CONNECT_TIMEOUT=5)(TRANSPORT_CONNECT_TIMEOUT=3)(RETRY_COUNT=20)(RETRY_DELAY=3)(ADDRESS_LIST=(LOAD_BALANCE=off)(FAILOVER=on)(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.221)(PORT=1521))(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.222)(PORT=1521)))(CONNECT_DATA=(SERVICE_NAME=mm_rw)))'
+DG_URL='jdbc:oracle:thin:@(DESCRIPTION=(CONNECT_TIMEOUT=5)(TRANSPORT_CONNECT_TIMEOUT=3)(RETRY_COUNT=20)(RETRY_DELAY=3)(ADDRESS_LIST=(LOAD_BALANCE=off)(FAILOVER=on)(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.221)(PORT=1521))(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.222)(PORT=1521))(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.223)(PORT=1521)))(CONNECT_DATA=(SERVICE_NAME=mm_rw)))'
 DB_URL=${MM_DB_URL:-$DG_URL}
 K="/usr/local/bin/k3s kubectl"
 [ -x /usr/local/bin/k3s ] || K=kubectl
