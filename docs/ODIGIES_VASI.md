@@ -470,6 +470,14 @@ myDATA της ΑΑΔΕ (το mm-api στέλνει, `ODIGIES_REST.md`): `MM_DOC_
 
 **Έλεγχος:** `backup.ps1 -Status` δείχνει την εργασία (πότε έτρεξε, με τι αποτέλεσμα, πότε θα ξανατρέξει) και τα τελευταία backups. Ένα backup τώρα, π.χ. πριν από μια αλλαγή: `backup.ps1` χωρίς τίποτα.
 
+**Άδειο `sqlplus.exe` (0 bytes):** τότε τα Windows γράφουν μόνο «The specified executable is not a valid application for this OS platform», και το backup δεν γίνεται. Συνέβη στο PC του μαγαζιού: το `sqlplus.exe` και το `lsnrctl.exe` του `dbhomeFree` άδειασαν, ενώ η βάση έτρεχε κανονικά. Το `backup.ps1` το λέει πλέον καθαρά, και δέχεται άλλο SQL*Plus με `-SqlPlus`. Μπορεί να είναι το SQL*Plus ενός άλλου Oracle home στο ίδιο PC, ή του Oracle Instant Client:
+```
+Get-ChildItem C:\app, C:\Oracle -Recurse -Filter sqlplus.exe -ErrorAction SilentlyContinue | Select-Object FullName, Length
+powershell -ExecutionPolicy Bypass -File backup.ps1 -SqlPlus <η διαδρομή ενός με Length πάνω από 0>
+powershell -ExecutionPolicy Bypass -File backup.ps1 -Install -SqlPlus <η ίδια διαδρομή>
+```
+Το δεύτερο κάνει ένα backup τώρα. Το τρίτο ξαναγράφει την εργασία της νύχτας ώστε να το κρατά, και τότε βάλε και το `-CopyTo`, αν το είχες. Το `INSTALL.sql` τρέχει με το ίδιο SQL*Plus.
+
 **Επαναφορά:**
 ```
 powershell -ExecutionPolicy Bypass -File backup.ps1 -Restore C:\mm_backup\mm_20261116_2315.dmp
