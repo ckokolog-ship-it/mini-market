@@ -379,10 +379,12 @@ begin
       || 'A:WAREHOUSE:Αποθήκη του ταμείου;A:SETTINGS:Κεφαλίδα και υποσέλιδο αποδείξεων');
   scr('TILES', 'SALES', 'Κουμπιά ταμείου', '#/tiles', null, 15, 'A:PLU:Σύντομοι κωδικοί (PLU)');
   scr('ORDERS', 'SALES', 'Παραγγελίες', '#/orders', null, 20, 'A:CONFIRM:Επιβεβαίωση;A:CANCEL:Ακύρωση;A:NOTE:Δελτίο αποστολής');
-  -- the deliveries: the runs of a day, the vehicles (their pages: a later step; the REST already), the phone
-  -- of the driver
-  scr('DELIVERIES', 'SALES', 'Διανομές', null, null, 25, 'A:VEHICLES:Αυτοκίνητα');
-  scr('DRIVER', 'SALES', 'Διανομή (οδηγός)', null, null, 26);
+  -- the deliveries: the runs of a day and the vehicles; the phone of the driver (their pages: made before
+  -- them without one, given now)
+  scr('DELIVERIES', 'SALES', 'Διανομές', '#/deliveries', null, 25, 'A:VEHICLES:Αυτοκίνητα');
+  scr('DRIVER', 'SALES', 'Διανομή (οδηγός)', '#/driver', null, 26);
+  update mm_object set route = '#/deliveries' where code = 'DELIVERIES' and route is null;
+  update mm_object set route = '#/driver' where code = 'DRIVER' and route is null;
   scr('RESERVATIONS', 'SALES', 'Κρατήσεις', null, 'MM_RESERVATIONS', 30, 'A:CREATE:Νέα;A:DELIVER:Παράδοση;A:CANCEL:Ακύρωση');
   scr('PROMOS', 'SALES', 'Προσφορές', null, 'MM_PROMOS', 40, 'A:CREATE:Νέα;A:ACTIVE:Ενεργή ή όχι');
 

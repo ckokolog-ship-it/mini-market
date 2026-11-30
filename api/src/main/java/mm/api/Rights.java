@@ -97,6 +97,7 @@ final class Rights {
                 case "orders" -> need(u, "ORDERS", null, "R");
                 case "deliveries" -> need(u, "DELIVERIES", null, "R");
                 case "driver" -> need(u, "DRIVER", null, "R");
+                case "geocode" -> needAny(u, "ORDERS", "DELIVERIES");
                 case "docs", "doc-types" -> need(u, "DOCS", null, "R");
                 case "payments" -> need(u, "PAYMENTS", null, "R");
                 case "counts" -> need(u, "COUNTS", null, "R");

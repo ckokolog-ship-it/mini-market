@@ -1,12 +1,21 @@
 """test_deliveries.py -- the deliveries: MM_VEHICLE, MM_DELIVERY_RUN, MM_DELIVERY_STOP and the address of an
 order (MM_RESERVATION.DELIVERY ...), the rules of mm_delivery (errors MM-201 .. MM-205), the REST of
-Deliveries.java (the shop: DELIVERIES; the phone of the driver: DRIVER, only its own runs).
+Deliveries.java (the shop: DELIVERIES; the phone of the driver: DRIVER, only its own runs), the search of an
+address (Geo.java, a little Nominatim of the tests here: MM_GEOCODE_URL), and the pages in a browser
+(tests/deliveries_check.js: the address of an order with its pin, a run, its stop, the driver).
 
     MM_DSN=mm/<password>@localhost:1521/FREEPDB1 python3 -m pytest tests
 
 It commits, on its own vehicles (TST ...) and orders (Test ...), and removes them.
 """
 import datetime
+import http.server
+import json
+import os
+import shutil
+import subprocess
+import threading
+import urllib.parse
 
 import oracledb
 import pytest
@@ -16,6 +25,39 @@ from test_api import get, post
 
 pytestmark = pytest.mark.skipif(not test_api.DSN, reason='MM_DSN not set')
 api, env, users = test_api.api, test_api.env, test_api.users
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+class Nominatim(http.server.BaseHTTPRequestHandler):
+    """a little Nominatim: Σταδίου -> one place, Πατησίων -> two, anything else -> none; what it was asked"""
+    asked = []
+
+    def do_GET(self):
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        Nominatim.asked.append((q, self.headers.get('User-Agent')))
+        text = q.get('q', [''])[0]
+        rows = []
+        if 'Σταδίου' in text:
+            rows = [{'display_name': 'Σταδίου 1, Αθήνα', 'lat': '37.9754900', 'lon': '23.7349100'}]
+        elif 'Πατησίων' in text:
+            rows = [{'display_name': 'Πατησίων 100, Αθήνα', 'lat': '37.9990', 'lon': '23.7320'},
+                    {'display_name': 'Πατησίων 100, Πειραιάς', 'lat': '37.9400', 'lon': '23.6500'}]
+        b = json.dumps(rows).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def log_message(self, *a):
+        pass
+
+
+# (before the service of this module starts: test_api.api reads MM_GEOCODE_URL from the environment)
+if test_api.DSN:
+    _geo = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Nominatim)
+    threading.Thread(target=_geo.serve_forever, daemon=True).start()
+    os.environ['MM_GEOCODE_URL'] = 'http://127.0.0.1:%d/search' % _geo.server_address[1]
 
 TODAY = datetime.date.today()
 # two points in Athens (Syntagma, Kypseli)
@@ -238,3 +280,61 @@ def test_the_rest_of_the_shop_and_of_the_driver(api, users, dv):
     assert o[1] in pend and pend[o[1]]['failed_note'] == 'Κλειστά' and o[0] not in pend
     assert get(api, f'/api/deliveries/runs/{rid}')['status'] == 'D'
     assert post(api, f'/api/deliveries/runs/{r2}/cancel')['ok'] is True
+
+
+def driver_user(db, ids):
+    """a driver: a user of the shop with only the role DRIVER"""
+    drv = 'tstd' + ids['tag'].lower()
+    if not db.one('select count(*) from mm_user where username = :u', u=drv)[0]:
+        db.cur.callfunc('mm_auth.create_user', int, [drv, 'Test driver', 'CASHIER', test_api.PW])
+        db.cur.execute("delete from mm_user_role where user_id = (select id from mm_user where username = :u)", u=drv)
+        db.cur.execute("insert into mm_user_role (user_id, role_id) select u.id, r.id from mm_user u, mm_role r "
+                       "where u.username = :u and r.code = 'DRIVER'", u=drv)
+        db.commit()
+    return drv
+
+
+def test_the_search_of_an_address(api, users, dv):
+    db, ids, v, o = dv
+    Nominatim.asked.clear()
+    r = get(api, '/api/geocode?q=' + urllib.parse.quote('Σταδίου 1'), token='CASHIER')
+    assert r['rows'] == [{'name': 'Σταδίου 1, Αθήνα', 'lat': 37.97549, 'lon': 23.73491}]
+    q, agent = Nominatim.asked[0]
+    assert q['q'] == ['Σταδίου 1'] and q['countrycodes'] == ['gr'] and q['format'] == ['jsonv2']
+    assert agent.startswith('mini-market/')                     # (the policy of Nominatim: a name)
+    # the same again: kept, not asked again
+    assert len(get(api, '/api/geocode?q=' + urllib.parse.quote('σταδίου  1'))['rows']) == 1
+    assert len(Nominatim.asked) == 1
+    assert len(get(api, '/api/geocode?q=' + urllib.parse.quote('Πατησίων 100'))['rows']) == 2
+    assert get(api, '/api/geocode?q=' + urllib.parse.quote('Ουδεμία οδός'))['rows'] == []
+    assert get(api, '/api/geocode?q=ab', status=400)['error'] == 'bad_query'
+    # a driver does not search
+    tok = post(api, '/api/auth/login', {'username': driver_user(db, ids), 'password': test_api.PW}, token=None)['token']
+    assert get(api, '/api/geocode?q=' + urllib.parse.quote('Σταδίου 1'), token=tok, status=403)['error'] == 'forbidden'
+    # the menu: the pages of the deliveries
+    routes = [s['route'] for g in get(api, '/api/auth/rights')['menu'] for s in g['screens']]
+    assert '#/deliveries' in routes and '#/driver' in routes
+    mine = [s['route'] for g in get(api, '/api/auth/rights', token=tok)['menu'] for s in g['screens']]
+    assert mine == ['#/driver']
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no node')
+def test_the_pages_in_a_browser(api, users, dv):
+    """tests/deliveries_check.js: the address of an order (its pin, its hours), a run of the day, its stop, on
+    the road; the driver on its phone: delivered"""
+    db, ids, v, o = dv
+    if subprocess.run(['node', '-e', "require('playwright')"], capture_output=True).returncode:
+        pytest.skip('no Playwright for node')
+    drv = driver_user(db, ids)
+    fn(db, 'vehicle_save', int, v, 'TST Van ' + ids['tag'], None, drv, 5, 'Y')
+    db.commit()
+    e = dict(os.environ, BASE=api, MGR=users['MANAGER'], DRIVER=drv, PW=test_api.PW, ORDER=str(o[2]),
+             NAME=f'Test {ids["tag"]} 2', VEHICLE='TST Van ' + ids['tag'], SHOTS=os.environ.get('MM_WEB_SHOTS', ''))
+    r = subprocess.run(['node', os.path.join(HERE, 'deliveries_check.js')], env=e, capture_output=True, text=True,
+                       timeout=180)
+    print(r.stdout, r.stderr)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert '== deliveries OK' in r.stdout
+    row = db.one('select r.delivery, r.address, r.window_from, s.status from mm_reservation r '
+                 'join mm_delivery_stop s on s.reservation_id = r.id where r.id = :i', i=o[2])
+    assert row == ('Y', 'Σταδίου 1', '18:00', 'D')

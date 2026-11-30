@@ -1,0 +1,123 @@
+// deliveries_check.js -- the deliveries in a real browser (Chromium, Playwright), from tests/test_deliveries.py: a
+// manager gives an order its address (the search, the pin on the map, the hours), makes a run of the day for the
+// vehicle, puts the order in it, sends it on the road; the driver on a phone sees the stop and marks it delivered;
+// nothing written as HTML, no error in the console. BASE, MGR, DRIVER, PW, ORDER (its id), NAME (its name), VEHICLE,
+// SHOTS (a folder for screenshots, or empty).
+const { chromium, devices } = require('playwright');
+
+const { BASE, MGR, DRIVER, PW, ORDER, NAME, VEHICLE, SHOTS } = process.env;
+let failed = 0;
+let last = null;      // the page in work: its text when a step times out
+const seen = [];      // what the console said (on a failure)
+function ok(cond, what) {
+  console.log((cond ? 'ok   ' : 'FAIL ') + what);
+  if (!cond) failed += 1;
+}
+
+async function login(page, user) {
+  await page.goto(BASE + '/web/');
+  await page.evaluate(() => sessionStorage.clear());
+  await page.goto(BASE + '/web/#/');
+  await page.reload();
+  await page.fill('input[name=username]', user);
+  await page.fill('input[name=password]', PW);
+  await page.click('button[type=submit]');
+  await page.waitForSelector('#nav a', { state: 'attached' });
+}
+
+function watch(page, errors) {
+  page.on('console', (m) => seen.push(m.type() + ': ' + m.text()));
+  page.on('pageerror', (e) => seen.push('pageerror: ' + e));
+  page.on('response', (r) => { if (r.url().includes('/api/')) seen.push(r.status() + ' ' + r.url().replace(BASE, '')); });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  // (the tiles of OpenStreetMap: no internet in the tests; not an error of the page)
+  page.on('console', (m) => { if (m.type() === 'error' && !/tile\.openstreetmap|ERR_|net::/.test(m.text())) errors.push(m.text()); });
+  page.on('dialog', (d) => d.accept());
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  // no tiles from the internet: an empty image each (the map works the same)
+  const blank = (route) => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64') });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx.route('https://tile.openstreetmap.org/**', blank);
+  const page = await ctx.newPage();
+  last = page;
+  const errors = [];
+  watch(page, errors);
+
+  // the manager: the menu has the deliveries
+  await login(page, MGR);
+  const nav = await page.$$eval('#nav a', (as) => as.map((a) => a.textContent));
+  ok(nav.includes('Διανομές') && nav.includes('Διανομή (οδηγός)'), 'the menu: Διανομές, Διανομή (οδηγός)');
+
+  // the order: picked up at the shop, then to deliver -- the search finds the street, the pin on the map
+  await page.goto(`${BASE}/web/#/order/${ORDER}`);
+  await page.waitForSelector('text=Παραλαβή από το μαγαζί.');
+  await page.click('text=Για παράδοση στο σπίτι');
+  await page.waitForSelector('.map .leaflet-control-zoom');
+  await page.fill('input[name=address]', 'Σταδίου 1');
+  await page.click('button:has-text("Βρες")');
+  await page.waitForSelector('.leaflet-marker-icon.pin');
+  ok((await page.textContent('main')).includes('Σημείο: 37.975490, 23.734910'), 'the search: one place, the pin there');
+  await page.fill('input[name=from]', '18:00');
+  await page.fill('input[name=to]', '20:00');
+  await page.click('button:has-text("Αποθήκευση")');
+  await page.waitForSelector('text=Αλλαγή διεύθυνσης');
+  const box = await page.textContent('main');
+  ok(box.includes('Σταδίου 1') && box.includes('18:00–20:00'), 'the order: its address, its hours');
+  if (SHOTS) await page.screenshot({ path: SHOTS + '/delivery_order.png' });
+
+  // the orders: its badge
+  // (a page: its own title first -- the one before may still be drawing)
+  await page.goto(BASE + '/web/#/orders');
+  await page.waitForSelector('h1:has-text("Παραγγελίες")');
+  ok(!!await page.waitForSelector(`tr:has-text("${NAME}") .badge:has-text("παράδοση")`), 'the orders: the badge παράδοση');
+
+  // the deliveries of today: it waits; a run of the vehicle; it goes in; on the road
+  await page.goto(BASE + '/web/#/deliveries');
+  await page.waitForSelector('h2:has-text("Προς διανομή")');
+  await page.waitForSelector(`tr:has-text("${NAME}")`);
+  ok(await page.isVisible('.map.big .leaflet-interactive'), 'the map: the order waiting, a mark');
+  await page.selectOption('select[name=vehicle]', { label: VEHICLE });
+  await page.click('button:has-text("Νέο δρομολόγιο")');
+  await page.waitForSelector(`.run h2:has-text("${VEHICLE}")`);
+  await page.selectOption('select[name=run]', { index: 0 });
+  await page.click(`tr:has-text("${NAME}") button:has-text("δρομολόγιο")`);
+  await page.waitForSelector(`.run tr:has-text("${NAME}")`);
+  ok((await page.textContent('.run')).includes('18:00–20:00'), 'the run: its stop, with its hours');
+  if (SHOTS) await page.screenshot({ path: SHOTS + '/deliveries.png', fullPage: true });
+  await page.click('.run button:has-text("Στον δρόμο")');
+  await page.waitForSelector('.run .badge:has-text("στον δρόμο")');
+  ok(true, 'the run: on the road');
+
+  // the driver, on a phone: its run, the stop, the navigation, delivered
+  const phone = await browser.newContext({ ...devices['Pixel 7'] });
+  await phone.route('https://tile.openstreetmap.org/**', blank);
+  const p2 = await phone.newPage();
+  last = p2;
+  const errors2 = [];
+  watch(p2, errors2);
+  await login(p2, DRIVER);
+  await p2.waitForSelector('h1:has-text("Διανομή")');
+  ok(p2.url().endsWith('#/driver'), 'the driver: its only page, at once');
+  await p2.waitForSelector(`.stop:has-text("${NAME}")`);
+  const nav2 = await p2.getAttribute(`.stop:has-text("${NAME}") a:has-text("Πλοήγηση")`, 'href');
+  ok(nav2.includes('destination=37.97549,23.73491'), 'the navigation: to its point');
+  if (SHOTS) await p2.screenshot({ path: SHOTS + '/driver.png', fullPage: true });
+  await p2.click(`.stop:has-text("${NAME}") button:has-text("Παραδόθηκε")`);
+  await p2.waitForSelector('text=Κανένα δρομολόγιο για σήμερα.');
+  ok(true, 'delivered: the run done, off the phone');
+
+  ok(!errors.length && !errors2.length, 'no error in the console: ' + errors.concat(errors2).join(' | '));
+  await browser.close();
+  if (failed) { console.log(`== ${failed} FAILED`); process.exit(1); }
+  console.log('== deliveries OK');
+})().catch(async (e) => {
+  console.log('FAIL ' + e);
+  if (last) console.log('   the page: ' + last.url() + ' :: ' + (await last.textContent('body').catch(() => '')).replace(/\s+/g, ' ').slice(-600));
+  console.log('   the console: ' + seen.slice(-8).join(' | '));
+  if (SHOTS && last) await last.screenshot({ path: SHOTS + '/failed.png', fullPage: true }).catch(() => {});
+  process.exit(1);
+});

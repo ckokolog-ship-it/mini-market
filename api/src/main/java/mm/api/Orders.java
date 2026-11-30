@@ -41,6 +41,7 @@ final class Orders {
             return Map.of("rows", Db.rows(c, """
                     select r.id, r.name, r.phone, r.customer_id, cu.name customer, r.pickup_date, r.status, r.deposit,
                            r.created_by, r.created_at, r.ready_at, r.source, r.confirmed_at, r.doc_id,
+                           r.delivery, r.address,
                            case when d.id is not null then d.doc_type || ' ' || d.doc_no end doc_text,
                            (select count(*) from mm_reservation_line l where l.reservation_id = r.id) lines,
                            (select nvl(sum(l.qty * l.price), 0) from mm_reservation_line l where l.reservation_id = r.id) total
