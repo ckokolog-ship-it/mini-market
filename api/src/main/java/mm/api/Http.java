@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 /** The answers (JSON, UTF-8) and the errors of the service. */
 final class Http {
     static final Gson GSON = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
-    private static final Pattern MM_ERROR = Pattern.compile("(MM-1\\d\\d): ([^\\n]*)");
+    private static final Pattern MM_ERROR = Pattern.compile("(MM-[12]\\d\\d): ([^\\n]*)");
 
     private Http() {
     }
@@ -139,7 +139,7 @@ final class Http {
     }
 
     /**
-     * an error of the database: MM-1xx of MM_CORE / MM_LEDGER / MM_AUTH as 400 with its words (the login:
+     * an error of the database: MM-1xx of MM_CORE / MM_LEDGER / MM_AUTH, MM-2xx of MM_DELIVERY as 400 with its words (the login:
      * MM-177 wrong name or password and MM-179 no session as 401, MM-178 locked as 423); else 500
      */
     static Fail fromSql(SQLException e) {

@@ -64,6 +64,7 @@ import java.util.Optional;
  *   POST /api/counts/{id}/post   .../cancel     the count to the stock, or dropped (MANAGER)
  *   /api/pos/...                               the till: see Pos
  *   /api/orders/...                            the orders: see Orders
+ *   /api/deliveries/..., /api/driver/...       the deliveries, the phone of the driver: see Deliveries
  *   /api/shop/...                              the page of the customers, no login: see Shop
  *   /api/docs/..., /api/doc-types, /api/payments/...   the office: invoices, notes, receipts (MANAGER): see Docs
  * </pre>
@@ -234,6 +235,12 @@ final class Api {
         }
         if ("orders".equals(p[0])) {
             return Orders.post(c, u, p, in);
+        }
+        if ("deliveries".equals(p[0])) {
+            return Deliveries.post(c, u, p, in);
+        }
+        if ("driver".equals(p[0])) {
+            return Deliveries.driverPost(c, u, p, in);
         }
         if ("docs".equals(p[0]) || "payments".equals(p[0])) {
             return Docs.post(c, p, in);
@@ -599,6 +606,14 @@ final class Api {
             }
             case "orders" -> {
                 return Orders.get(c, p, q);
+            }
+            case "deliveries" -> {
+                return Deliveries.get(c, p, q);
+            }
+            case "driver" -> {
+                if (n == 1) {
+                    return Deliveries.driver(c, u);
+                }
             }
             case "docs", "doc-types", "payments" -> {
                 return Docs.get(c, p, q);

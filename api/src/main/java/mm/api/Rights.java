@@ -95,6 +95,8 @@ final class Rights {
             switch (head) {
                 case "pos" -> need(u, "POS", null, "R");
                 case "orders" -> need(u, "ORDERS", null, "R");
+                case "deliveries" -> need(u, "DELIVERIES", null, "R");
+                case "driver" -> need(u, "DRIVER", null, "R");
                 case "docs", "doc-types" -> need(u, "DOCS", null, "R");
                 case "payments" -> need(u, "PAYMENTS", null, "R");
                 case "counts" -> need(u, "COUNTS", null, "R");
@@ -147,6 +149,8 @@ final class Rights {
                 case "note" -> "NOTE";
                 default -> null;
             }, "W");
+            case "deliveries" -> need(u, "DELIVERIES", n >= 2 && "vehicles".equals(p[1]) ? "VEHICLES" : null, "W");
+            case "driver" -> need(u, "DRIVER", null, "W");
             case "docs" -> {
                 if (n == 1) {
                     need(u, "DOCS", "CREATE", "W");

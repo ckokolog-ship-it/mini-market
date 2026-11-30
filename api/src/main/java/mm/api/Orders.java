@@ -27,6 +27,7 @@ import java.util.Map;
  *   POST /api/orders/{id}/cancel {register}       cancelled (a deposit back through that register)
  *   POST /api/orders/{id}/note                    a delivery note, posted (MANAGER)
  *   POST /api/orders/{id}/confirm                 an order of a customer (the page /shop/) confirmed
+ *   POST /api/orders/{id}/delivery {address, lat, lon, from, to}   to deliver there (empty address: no): Deliveries
  * </pre>
  */
 final class Orders {
@@ -126,6 +127,10 @@ final class Orders {
                     }
                     return order(c, id);
                 }
+                case "delivery" -> {                    // its address (Deliveries)
+                    Deliveries.setDelivery(c, id, in);
+                    return order(c, id);
+                }
                 case "confirm" -> {
                     try (CallableStatement cs = c.prepareCall("begin mm_core.confirm_order(?); end;")) {
                         cs.setLong(1, id);
@@ -192,6 +197,7 @@ final class Orders {
         List<Map<String, Object>> r = Db.rows(c, """
                 select r.id, r.name, r.phone, r.customer_id, cu.name customer, r.pickup_date, r.status, r.deposit,
                        r.notes, r.created_by, r.created_at, r.ready_at, r.source, r.confirmed_at, r.doc_id,
+                       r.delivery, r.address, r.lat, r.lon, r.window_from, r.window_to,
                        case when d.id is not null then d.doc_type || ' ' || d.doc_no end doc_text,
                        d.status doc_status
                 from mm_reservation r
