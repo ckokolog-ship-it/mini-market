@@ -12,7 +12,8 @@ const RANK = { CASHIER: 1, MANAGER: 2, ADMIN: 3 };
 // the pages the web has (the menu itself, its groups, their order, names: from the database, MM_RIGHTS: only
 // the screens with a page here and a right to read them)
 const MENU = [
-  ['Πωλήσεις', [['#/pos', 'Ταμείο', 'CASHIER'], ['#/tiles', 'Κουμπιά ταμείου', 'MANAGER'], ['#/orders', 'Παραγγελίες', 'CASHIER']]],
+  ['Πωλήσεις', [['#/pos', 'Ταμείο', 'CASHIER'], ['#/tiles', 'Κουμπιά ταμείου', 'MANAGER'], ['#/orders', 'Παραγγελίες', 'CASHIER'], ['#/deliveries', 'Διανομές', 'MANAGER'],
+    ['#/driver', 'Διανομή (οδηγός)', 'CASHIER']]],
   ['Αποθήκη', [['#/items', 'Είδη', 'CASHIER'], ['#/labels', 'Ετικέτες', 'CASHIER'], ['#/counts', 'Απογραφή', 'CASHIER'], ['#/scratch', 'Σκρατς', 'MANAGER'], ['#/expiry', 'Λήξεις', 'MANAGER'],
     ['#/warehouses', 'Αποθήκες', 'MANAGER']]],
   ['Διαχείριση', [['#/users', 'Χρήστες', 'ADMIN'], ['#/roles', 'Ρόλοι και δικαιώματα', 'ADMIN'], ['#/audit', 'Ιστορικό ενεργειών', 'ADMIN']]],
@@ -2462,7 +2463,8 @@ async function ordersPage(params) {
         el('td', {}, x.id), el('td', { class: 'wrap' }, x.name + (x.customer ? ' · ' + x.customer : '')), el('td', {}, day(x.pickup_date)),
         num(x.lines, qty), num(x.total),
         el('td', {}, x.status === 'O' ? (x.doc_id ? 'στο ταμείο' : x.ready_at ? 'έτοιμη' : x.source === 'O' && !x.confirmed_at ? 'online · προς επιβεβαίωση' : 'μαζεύεται') : ORDER_ST[x.status],
-          x.source === 'O' ? el('span', { class: 'badge' }, 'online') : null),
+          x.source === 'O' ? el('span', { class: 'badge' }, 'online') : null,
+          x.delivery === 'Y' ? el('span', { class: 'badge', title: x.address }, 'παράδοση') : null),
         el('td', { class: 'hide-phone' }, x.created_by || ''))))
       : el('p', { class: 'muted' }, 'Καμία παραγγελία.'));
   } catch (e) { fail(e); }
@@ -2483,6 +2485,7 @@ async function orderPage(id) {
   const head = el('div', { class: 'panel' });
   const lines = el('div');
   const actions = el('div', { class: 'row' });
+  const deliv = el('div');
   const title = el('h1', {}, 'Παραγγελία ' + id);
   let o = null;
   const run = async (path, body) => {
@@ -2509,6 +2512,7 @@ async function orderPage(id) {
         ['Προκαταβολή', o.deposit > 0 ? money(o.deposit) : null], ['Έγραψε', o.created_by], ['Σύνολο', money(o.total)]]
         .filter(([, v]) => v !== null && v !== undefined && v !== '')
         .flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])));
+    deliv.replaceChildren(deliveryBox(o, (body) => run('delivery', body)));
     scan.hidden = !open;
     lines.replaceChildren(o.lines.length ? table([['Κωδικός', 'hide-phone'], ['Είδος'], ['Ποσότητα', 'num'], ['Τιμή', 'num hide-phone'], ['Ποσό', 'num'], ['Μαζεύτηκε'], ['']],
       o.lines.map((x) => {
@@ -2569,9 +2573,292 @@ async function orderPage(id) {
   };
   let timer;
   code.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 300); });
-  show(title, head, scan, found, lines, actions, el('p', {}, el('a', { href: '#/orders' }, 'Όλες οι παραγγελίες')));
+  show(title, head, deliv, scan, found, lines, actions, el('p', {}, el('a', { href: '#/orders' }, 'Όλες οι παραγγελίες')));
   await run('');
   code.focus();
+}
+
+// -- the deliveries: the map (Leaflet, web/leaflet.js; the tiles of OpenStreetMap), the address of an order,
+// the runs of a day, the phone of the driver ---------------------------------------------------------
+const ATHENS = [37.9838, 23.7275];
+let leafletWait = null;
+function leaflet() {            // leaflet.js and its css, once, when a page with a map opens
+  if (window.L) return Promise.resolve(window.L);
+  if (!leafletWait) {
+    leafletWait = new Promise((ok, bad) => {
+      document.head.append(el('link', { rel: 'stylesheet', href: 'leaflet.css' }));
+      const s = el('script', { src: 'leaflet.js' });
+      s.addEventListener('load', () => ok(window.L));
+      s.addEventListener('error', () => { leafletWait = null; bad(new Error('leaflet.js')); });
+      document.head.append(s);
+    });
+  }
+  return leafletWait;
+}
+async function newMap(div, center, zoom) {
+  const L = await leaflet();
+  const m = L.map(div).setView(center, zoom);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin', attribution: '© OpenStreetMap',
+  }).addTo(m);
+  return m;
+}
+const RUN_COLORS = ['#1f6feb', '#c2410c', '#15803d', '#7c3aed', '#b91c1c', '#0e7490'];
+const RUN_ST = { P: 'σχεδιάζεται', S: 'στον δρόμο', D: 'τελείωσε' };
+const STOP_ST = { P: 'περιμένει', D: 'παραδόθηκε', F: 'δεν παραδόθηκε' };
+const hhmi = (iso) => (iso ? String(iso).split('T')[1].slice(0, 5) : '');
+const windowText = (x) => (x.window_from ? `${x.window_from}–${x.window_to}` : '');
+const navUrl = (lat, lon) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving`;
+
+// the panel of an order: to deliver (its address, its pin, its window) or picked up at the shop
+function deliveryBox(o, save) {
+  const box = el('div', { class: 'panel' });
+  const view = () => {
+    box.replaceChildren(el('h2', {}, 'Παράδοση'), o.delivery === 'Y'
+      ? el('dl', { class: 'kv' }, el('dt', {}, 'Διεύθυνση'), el('dd', {}, o.address),
+        el('dt', {}, 'Ώρες'), el('dd', {}, windowText(o) || 'όλη τη μέρα'),
+        el('dt', {}, 'Χάρτης'), el('dd', {}, el('a', { href: navUrl(o.lat, o.lon), target: '_blank', rel: 'noopener' }, `${o.lat}, ${o.lon}`)))
+      : el('p', { class: 'muted' }, 'Παραλαβή από το μαγαζί.'),
+    o.status !== 'C' ? el('p', { class: 'row' }, el('button', { type: 'button', onclick: edit }, o.delivery === 'Y' ? 'Αλλαγή διεύθυνσης' : 'Για παράδοση στο σπίτι'),
+      o.delivery === 'Y' ? el('button', { type: 'button', onclick: () => save({ address: null }) }, 'Παραλαβή από το μαγαζί') : null) : null);
+  };
+  const edit = async () => {
+    const address = el('input', { name: 'address', value: o.address || '', class: 'grow', autocomplete: 'off', placeholder: 'οδός, αριθμός, περιοχή' });
+    const from = el('input', { name: 'from', type: 'time', value: o.window_from || '' });
+    const to = el('input', { name: 'to', type: 'time', value: o.window_to || '' });
+    const hits = el('div');
+    const where = el('p', { class: 'muted' });
+    const div = el('div', { class: 'map' });
+    let point = o.lat ? [Number(o.lat), Number(o.lon)] : null;
+    let marker = null;
+    const showPoint = () => { where.textContent = point ? `Σημείο: ${point[0].toFixed(6)}, ${point[1].toFixed(6)}` : 'Βάλε την πινέζα: «Βρες» ή πάτα στον χάρτη.'; };
+    box.replaceChildren(el('h2', {}, 'Παράδοση'),
+      el('form', {
+        class: 'row',
+        onsubmit: async (ev) => {
+          ev.preventDefault();
+          const q = address.value.trim();
+          if (q.length < 3) return;
+          try {
+            const r = await api('geocode?q=' + encodeURIComponent(q));
+            hits.replaceChildren(r.rows.length ? el('ul', { class: 'hits' }, r.rows.map((x) => el('li', {},
+              el('button', { type: 'button', class: 'link', onclick: () => { put([x.lat, x.lon], 17); hits.replaceChildren(); } }, x.name))))
+              : el('p', { class: 'muted' }, 'Δεν βρέθηκε: βάλε την πινέζα στον χάρτη.'));
+            if (r.rows.length === 1) { put([r.rows[0].lat, r.rows[0].lon], 17); hits.replaceChildren(); }
+          } catch (e) { fail(e); }
+        },
+      }, el('label', { class: 'grow' }, 'Διεύθυνση', address), el('button', { type: 'submit' }, 'Βρες'),
+      el('label', {}, 'Από', from), el('label', {}, 'Ως', to)),
+      hits, div, where,
+      el('p', { class: 'row' }, el('button', {
+        type: 'button', class: 'primary',
+        onclick: () => {
+          if (!point) { toast('Βάλε την πινέζα στον χάρτη', true); return; }
+          save({ address: address.value.trim(), lat: point[0], lon: point[1], from: from.value || null, to: to.value || null });
+        },
+      }, 'Αποθήκευση'), el('button', { type: 'button', onclick: view }, 'Άκυρο')));
+    showPoint();
+    let map;
+    try { map = await newMap(div, point || ATHENS, point ? 16 : 12); } catch (e) { fail(e); return; }
+    const L = window.L;
+    function put(p, zoom) {
+      point = [Number(p[0]), Number(p[1])];
+      if (!marker) {
+        marker = L.marker(point, { draggable: true, icon: L.divIcon({ className: 'pin', iconSize: [18, 18] }) }).addTo(map);
+        marker.on('dragend', () => { const g = marker.getLatLng(); point = [g.lat, g.lng]; showPoint(); });
+      } else marker.setLatLng(point);
+      if (zoom) map.setView(point, zoom);
+      showPoint();
+    }
+    if (point) put(point);
+    map.on('click', (ev) => put([ev.latlng.lat, ev.latlng.lng]));
+    address.focus();
+  };
+  view();
+  return box;
+}
+
+async function deliveriesPage(params) {
+  const date = params.get('date') || isoToday();
+  const go = (d) => { location.hash = '#/deliveries?date=' + d; };
+  const out = el('div');
+  const div = el('div', { class: 'map big' });
+  show(el('h1', {}, 'Διανομές'),
+    el('p', { class: 'row' }, el('button', { type: 'button', onclick: () => go(dayShift(date, -1)) }, '‹'),
+      el('input', { type: 'date', name: 'date', value: date, onchange: (ev) => ev.target.value && go(ev.target.value) }),
+      el('button', { type: 'button', onclick: () => go(dayShift(date, 1)) }, '›'),
+      el('a', { href: '#/orders' }, 'Παραγγελίες')),
+    div, out);
+  let map = null;
+  let layer = null;
+  try { map = await newMap(div, ATHENS, 12); layer = window.L.layerGroup().addTo(map); } catch (e) { div.hidden = true; }
+  const call = async (path, body) => {
+    try { await api(path, body); await draw(); } catch (e) { fail(e); }
+  };
+  async function draw() {
+    let d;
+    try { d = await api('deliveries?date=' + date); } catch (e) { fail(e); return; }
+    const planned = d.runs.filter((r) => r.status === 'P');
+    const runColor = (r) => RUN_COLORS[d.runs.indexOf(r) % RUN_COLORS.length];
+    // the map: what waits (gray), the stops of each run (its color, their number)
+    if (layer) {
+      const L = window.L;
+      layer.clearLayers();
+      const pts = [];
+      d.pending.forEach((x) => {
+        pts.push([x.lat, x.lon]);
+        L.circleMarker([x.lat, x.lon], { radius: 8, color: '#667085', fillOpacity: 0.6 }).bindTooltip(`${x.name} · ${x.address}`).addTo(layer);
+      });
+      d.runs.forEach((r) => {
+        const c = runColor(r);
+        const line = [];
+        r.stops.forEach((s) => {
+          pts.push([s.lat, s.lon]);
+          line.push([s.lat, s.lon]);
+          L.circleMarker([s.lat, s.lon], { radius: 10, color: c, fillOpacity: s.status === 'P' ? 0.8 : 0.25 })
+            .bindTooltip(String(s.seq), { permanent: true, direction: 'center', className: 'seq' }).addTo(layer);
+        });
+        if (line.length > 1) L.polyline(line, { color: c, weight: 3, opacity: 0.6 }).addTo(layer);
+      });
+      if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
+    }
+    const runSel = el('select', { name: 'run' }, planned.map((r) => el('option', { value: r.id }, `${r.vehicle} #${r.id}`)));
+    const vehSel = el('select', { name: 'vehicle' }, d.vehicles.filter((v) => v.active === 'Y').map((v) => el('option', { value: v.id }, v.name)));
+    const pending = el('section', { class: 'panel' }, el('h2', {}, `Προς διανομή (${d.pending.length})`),
+      d.pending.length ? table([['#'], ['Όνομα'], ['Διεύθυνση'], ['Ώρες'], ['Ποσό', 'num'], ['']],
+        d.pending.map((x) => el('tr', {},
+          el('td', {}, el('a', { href: '#/order/' + x.id }, x.id)), el('td', { class: 'wrap' }, x.name),
+          el('td', { class: 'wrap' }, x.address, x.failed_note ? el('div', { class: 'neg' }, 'Δεν παραδόθηκε: ' + x.failed_note) : null),
+          el('td', {}, windowText(x)), num(x.total),
+          el('td', { class: 'num' }, planned.length ? el('button', {
+            type: 'button', 'aria-label': 'Στο δρομολόγιο ' + x.id,
+            onclick: () => call(`deliveries/runs/${runSel.value}/stops`, { order_id: x.id }),
+          }, '→ δρομολόγιο') : null))))
+        : el('p', { class: 'muted' }, 'Καμία παραγγελία για παράδοση που να περιμένει.'),
+      planned.length ? el('p', { class: 'row' }, el('label', {}, 'Στο δρομολόγιο', runSel)) : null,
+      d.vehicles.some((v) => v.active === 'Y') ? el('form', {
+        class: 'row',
+        onsubmit: (ev) => { ev.preventDefault(); call('deliveries/runs', { vehicle_id: Number(vehSel.value), date }); },
+      }, el('label', {}, 'Αυτοκίνητο', vehSel), el('button', { type: 'submit', class: 'primary' }, 'Νέο δρομολόγιο'))
+        : el('p', { class: 'muted' }, 'Κανένα ενεργό αυτοκίνητο: πρώτα ένα, παρακάτω.'));
+    const runs = d.runs.map((r) => {
+      const open = r.status === 'P';
+      const ids = r.stops.map((s) => s.id);
+      const move = (i, k) => {
+        const a = ids.slice();
+        [a[i], a[i + k]] = [a[i + k], a[i]];
+        call(`deliveries/runs/${r.id}/order`, { stops: a });
+      };
+      return el('section', { class: 'panel run' },
+        el('h2', {}, el('span', { class: 'dot', style: null, 'data-color': runColor(r) }), `${r.vehicle}${r.plate ? ' (' + r.plate + ')' : ''} · #${r.id}`,
+          el('span', { class: 'badge' }, RUN_ST[r.status])),
+        el('p', { class: 'muted' }, [r.driver ? 'Οδηγός: ' + r.driver : 'Χωρίς οδηγό', r.km ? `${r.km} km` : null, r.minutes ? `${r.minutes}′` : null,
+          r.started_at ? 'ξεκίνησε ' + day(r.started_at) : null, r.finished_at ? 'τελείωσε ' + day(r.finished_at) : null].filter(Boolean).join(' · ')),
+        r.stops.length ? table([['Σειρά'], ['Όνομα'], ['Διεύθυνση'], ['Ώρες'], ['Άφιξη'], ['Κατάσταση'], ['']],
+          r.stops.map((s, i) => el('tr', { class: s.status !== 'P' ? 'picked' : null },
+            el('td', {}, s.seq), el('td', { class: 'wrap' }, el('a', { href: '#/order/' + s.order_id }, s.name)),
+            el('td', { class: 'wrap' }, s.address), el('td', {}, windowText(s)), el('td', {}, hhmi(s.eta)),
+            el('td', { class: 'wrap' }, STOP_ST[s.status], s.note ? ' · ' + s.note : ''),
+            el('td', { class: 'num' }, open ? [
+              el('button', { type: 'button', 'aria-label': 'Πιο νωρίς ' + s.name, disabled: i === 0, onclick: () => move(i, -1) }, '↑'),
+              el('button', { type: 'button', 'aria-label': 'Πιο αργά ' + s.name, disabled: i === r.stops.length - 1, onclick: () => move(i, 1) }, '↓'),
+              el('button', { type: 'button', class: 'danger', 'aria-label': 'Έξω ' + s.name, onclick: () => call(`deliveries/stops/${s.id}/delete`, {}) }, '×')]
+              : r.status === 'S' && s.status === 'P' ? [
+                el('button', { type: 'button', onclick: () => call(`deliveries/stops/${s.id}`, { status: 'D' }) }, '✓'),
+                el('button', {
+                  type: 'button',
+                  onclick: () => { const n = prompt('Γιατί δεν παραδόθηκε;'); if (n) call(`deliveries/stops/${s.id}`, { status: 'F', note: n }); },
+                }, '✗')] : null))))
+          : el('p', { class: 'muted' }, 'Καμία στάση ακόμα.'),
+        open ? el('p', { class: 'row' },
+          el('button', { type: 'button', class: 'primary', disabled: !r.stops.length, onclick: () => call(`deliveries/runs/${r.id}/start`, {}) }, 'Στον δρόμο'),
+          el('button', {
+            type: 'button', class: 'danger',
+            onclick: () => { if (confirm('Διαγραφή του δρομολογίου; Οι παραγγελίες του γυρίζουν στις «προς διανομή».')) call(`deliveries/runs/${r.id}/cancel`, {}); },
+          }, 'Διαγραφή')) : null);
+    });
+    out.replaceChildren(pending, ...runs, act('DELIVERIES', 'VEHICLES') ? vehiclesBox(d.vehicles, draw) : null);
+    out.querySelectorAll('.dot').forEach((x) => { x.style.background = x.dataset.color; });
+  }
+  await draw();
+}
+
+// the vehicles: their name, plate, driver (a user of the shop), how many orders a run takes, active
+function vehiclesBox(rows, done) {
+  const name = el('input', { name: 'vname', required: true, autocomplete: 'off' });
+  const plate = el('input', { name: 'plate', autocomplete: 'off', class: 'w6' });
+  const driver = el('input', { name: 'driver', autocomplete: 'off', placeholder: 'όνομα χρήστη' });
+  const cap = el('input', { name: 'capacity', type: 'number', min: '1', max: '200', value: '20', class: 'w6' });
+  const active = el('input', { name: 'active', type: 'checkbox', checked: true });
+  let id = null;
+  const btn = el('button', { type: 'submit', class: 'primary' }, 'Νέο αυτοκίνητο');
+  const pick = (v) => {
+    id = v.id; name.value = v.name; plate.value = v.plate || ''; driver.value = v.driver || ''; cap.value = v.capacity;
+    active.checked = v.active === 'Y'; btn.textContent = 'Αποθήκευση ' + v.name; name.focus();
+  };
+  return el('section', { class: 'panel' }, el('h2', {}, 'Αυτοκίνητα'),
+    rows.length ? table([['Όνομα'], ['Πινακίδα'], ['Οδηγός'], ['Παραγγελίες', 'num'], ['Ενεργό']],
+      rows.map((v) => el('tr', { class: 'click', onclick: () => pick(v) }, el('td', {}, v.name), el('td', {}, v.plate || ''),
+        el('td', {}, v.driver || ''), num(v.capacity, qty), el('td', {}, v.active === 'Y' ? 'ναι' : 'όχι')))) : null,
+    el('form', {
+      class: 'row',
+      onsubmit: async (ev) => {
+        ev.preventDefault();
+        try {
+          await api('deliveries/vehicles' + (id ? '/' + id : ''), {
+            name: name.value.trim(), plate: plate.value.trim() || null, driver: driver.value.trim() || null,
+            capacity: Number(cap.value || 20), active: active.checked,
+          });
+          toast('Το αυτοκίνητο αποθηκεύτηκε');
+          await done();
+        } catch (e) { fail(e); }
+      },
+    }, el('label', {}, 'Όνομα', name), el('label', {}, 'Πινακίδα', plate), el('label', {}, 'Οδηγός', driver),
+    el('label', {}, 'Παραγγελίες ανά δρομολόγιο', cap), el('label', { class: 'check' }, active, 'Ενεργό'), btn));
+}
+
+// the phone of the driver: the runs of today, the stops in their order; asks again every minute (a new stop,
+// another order: the shop changed the run)
+let driverTimer = null;
+async function driverPage() {
+  const out = el('div');
+  show(el('h1', {}, 'Διανομή'), out);
+  const call = async (path, body) => {
+    try { await api(path, body); await draw(); } catch (e) { fail(e); }
+  };
+  async function draw() {
+    if (!location.hash.startsWith('#/driver')) { clearInterval(driverTimer); driverTimer = null; return; }
+    let d;
+    try { d = await api('driver'); } catch (e) { fail(e); return; }
+    out.replaceChildren(...(d.runs.length ? d.runs.map((r) => {
+      const left = r.stops.filter((s) => s.status === 'P');
+      // the whole route in Google Maps: the stops left, in their order (its waypoints: up to 9)
+      const route = left.length ? 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='
+        + `${left[left.length - 1].lat},${left[left.length - 1].lon}`
+        + (left.length > 1 ? '&waypoints=' + left.slice(0, -1).slice(0, 9).map((s) => `${s.lat},${s.lon}`).join('%7C') : '') : null;
+      return el('section', { class: 'panel' },
+        el('h2', {}, `${r.vehicle} · ${RUN_ST[r.status]}`, el('span', { class: 'badge' }, `${r.stops.length - left.length}/${r.stops.length}`)),
+        el('p', { class: 'row' },
+          r.status === 'P' ? el('button', { type: 'button', class: 'primary', onclick: () => call(`driver/runs/${r.id}/start`, {}) }, 'Ξεκινάω') : null,
+          route ? el('a', { class: 'button', href: route, target: '_blank', rel: 'noopener' }, 'Όλη η διαδρομή στον χάρτη') : null),
+        r.stops.map((s) => el('div', { class: 'stop' + (s.status !== 'P' ? ' done' : '') },
+          el('div', { class: 'stop-head' }, el('strong', {}, `${s.seq}. ${s.name}`), el('span', { class: 'badge' }, STOP_ST[s.status])),
+          el('div', {}, s.address),
+          el('div', { class: 'muted' }, [windowText(s) ? 'Ώρες ' + windowText(s) : null, s.eta ? 'άφιξη ~' + hhmi(s.eta) : null,
+            money(s.total) + ' €', s.notes].filter(Boolean).join(' · ')),
+          s.note ? el('div', { class: 'neg' }, s.note) : null,
+          s.status === 'P' ? el('p', { class: 'row' },
+            el('a', { class: 'button', href: navUrl(s.lat, s.lon), target: '_blank', rel: 'noopener' }, '📍 Πλοήγηση'),
+            el('a', { class: 'button', href: 'tel:' + s.phone }, '📞 ' + s.phone),
+            r.status === 'S' ? el('button', { type: 'button', class: 'primary', onclick: () => call(`driver/stops/${s.id}`, { status: 'D' }) }, '✓ Παραδόθηκε') : null,
+            r.status === 'S' ? el('button', {
+              type: 'button', class: 'danger',
+              onclick: () => { const n = prompt('Γιατί δεν παραδόθηκε;'); if (n) call(`driver/stops/${s.id}`, { status: 'F', note: n }); },
+            }, '✗ Όχι') : null) : null)));
+    }) : [el('p', { class: 'muted' }, 'Κανένα δρομολόγιο για σήμερα.')]));
+  }
+  await draw();
+  if (!driverTimer) driverTimer = setInterval(draw, 60000);
 }
 
 // -- the office: the documents but the retail receipts (as the form «Τιμολόγια»), the receipts and
@@ -2965,6 +3252,8 @@ function render() {
     case 'doc': return need('DOCS', () => docPage(p[1]));
     case 'payments': return need('PAYMENTS', () => paymentsPage());
     case 'order': return need('ORDERS', () => orderPage(p[1]));
+    case 'deliveries': return need('DELIVERIES', () => deliveriesPage(params));
+    case 'driver': return need('DRIVER', () => driverPage());
     case 'labels': return need('LABELS', () => labelsPage());
     case 'item': return need('ITEMS', () => itemPage(p[1]));
     case 'partners': return need(partner(p[1]), () => partnersPage(p[1], params));

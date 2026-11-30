@@ -360,3 +360,21 @@ dialog.materials { width: min(760px, calc(100vw - 32px)); }
 .cat-row { gap: 4px 12px; margin: 4px 0 8px; }
 .only-for summary { cursor: pointer; white-space: nowrap; }
 .only-for[open] { display: flex; flex-direction: column; gap: 2px; }
+
+/* the deliveries: the maps (Leaflet), the pin of an order, the numbers of the stops, the phone of the driver */
+.map { height: 280px; border: 1px solid var(--line); border-radius: 10px; margin: 10px 0; z-index: 0; }
+.map.big { height: 420px; }
+.leaflet-container { font: inherit; }
+.pin { background: var(--bad); border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000; }
+.leaflet-tooltip.seq { background: transparent; border: 0; box-shadow: none; color: #fff; font-weight: 700; padding: 0; }
+.leaflet-tooltip.seq::before { display: none; }
+.dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+ul.hits { list-style: none; padding: 0; margin: 6px 0; }
+ul.hits li { margin: 4px 0; }
+button.link { border: 0; background: none; color: var(--accent); padding: 0; text-align: left; text-decoration: underline; cursor: pointer; }
+a.button { display: inline-block; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none;
+  padding: 8px 14px; border-radius: 8px; }
+.stop { border-top: 1px solid var(--line); padding: 10px 0; }
+.stop.done { opacity: .6; }
+.stop-head { display: flex; justify-content: space-between; gap: 8px; }
+.stop .row a.button, .stop .row button { padding: 10px 14px; }

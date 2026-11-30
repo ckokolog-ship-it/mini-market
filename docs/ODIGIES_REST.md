@@ -209,6 +209,7 @@ commit;
 | `POST /api/deliveries/runs/{id}/order` `{"stops": [ids], "km", "minutes", "etas": {"id": "YYYY-MM-DDTHH:MI"}}` | η σειρά των στάσεων (η διαδρομή), το μήκος και ο χρόνος της, η ώρα άφιξης σε κάθε στάση |
 | `POST /api/deliveries/runs/{id}/start`, `.../cancel`, `POST /api/deliveries/stops/{id}/delete` | στον δρόμο· διαγραφή δρομολογίου (μόνο πριν ξεκινήσει)· μια στάση έξω |
 | `POST /api/deliveries/stops/{id}` `{"status": "D" ή "F", "note"}` | παραδόθηκε, ή όχι (με σημείωση γιατί): από το μαγαζί, για τον οδηγό |
+| `GET /api/geocode?q=` | μια διεύθυνση στο σημείο της: έως 5 `{name, lat, lon}` στην Ελλάδα, από το Nominatim του OpenStreetMap μέσω του server (`ORDERS` ή `DELIVERIES`) |
 | `GET /api/driver` | **το κινητό του οδηγού** (ρόλος `DRIVER`): τα δρομολόγια της ημέρας των αυτοκινήτων του, οι στάσεις με διεύθυνση, σημείο, τηλέφωνο, διάστημα, σύνολο |
 | `POST /api/driver/runs/{id}/start`, `POST /api/driver/stops/{id}` `{"status", "note"}` | ο οδηγός ξεκινά το δρομολόγιό του, σημειώνει μια στάση· μόνο τα δικά του (`MM-205`). Με την τελευταία στάση το δρομολόγιο τελειώνει |
 
@@ -283,6 +284,7 @@ key=<subscription key>
 | `MM_SHOP_ORDERS` | `10` | πόσες online παραγγελίες δέχεται από μία διεύθυνση στα 10 λεπτά |
 | `MM_MYDATA_CONFIG` | `mydata.properties` | το αρχείο με τον λογαριασμό myDATA (url, user, key)· ποτέ στο git |
 | `MM_MYDATA_EVERY` | `60` | κάθε πόσα δευτερόλεπτα στέλνονται όσα περιμένουν στο myDATA |
+| `MM_GEOCODE_URL` | `https://nominatim.openstreetmap.org/search` | η αναζήτηση διευθύνσεων των διανομών (`GET /api/geocode`): μία ανά δευτερόλεπτο, όπως ζητά το OpenStreetMap· `off`: καμία (η πινέζα μπαίνει με το χέρι) |
 | `MM_API_CORS` | `http://localhost` | τα origins άλλων σελίδων που μπορούν να το καλούν (η εφαρμογή Android), με κόμματα· `none`: κανένα |
 
 ## Tests

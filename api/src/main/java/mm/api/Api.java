@@ -65,6 +65,7 @@ import java.util.Optional;
  *   /api/pos/...                               the till: see Pos
  *   /api/orders/...                            the orders: see Orders
  *   /api/deliveries/..., /api/driver/...       the deliveries, the phone of the driver: see Deliveries
+ *   /api/geocode?q=                            an address to its point on the map: see Geo
  *   /api/shop/...                              the page of the customers, no login: see Shop
  *   /api/docs/..., /api/doc-types, /api/payments/...   the office: invoices, notes, receipts (MANAGER): see Docs
  * </pre>
@@ -609,6 +610,11 @@ final class Api {
             }
             case "deliveries" -> {
                 return Deliveries.get(c, p, q);
+            }
+            case "geocode" -> {             // an address to its point (the deliveries)
+                if (n == 1) {
+                    return Geo.search(q);
+                }
             }
             case "driver" -> {
                 if (n == 1) {
