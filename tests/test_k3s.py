@@ -65,8 +65,11 @@ def test_the_routes_of_the_deliveries():
     assert ('Deployment', 'osrm') in kinds and ('Deployment', 'vroom') in kinds and ('PersistentVolumeClaim', 'osrm-data') in kinds
     osrm = [d for d in docs if d['kind'] == 'Deployment' and d['metadata']['name'] == 'osrm'][0]['spec']['template']['spec']
     fetch, prep = osrm['initContainers']
-    assert '[ -s /data/attica.osm.pbf ]' in fetch['args'][0] and 'osmium extract -b' in fetch['args'][0]
+    assert '[ -s /data/attica.osm.pbf ]' in fetch['args'][0] and 'osmium extract -s simple -b' in fetch['args'][0]
     assert '[ -s /data/attica.osrm.mldgr ]' in prep['args'][0] and 'osrm-customize' in prep['args'][0]
+    # the memory: osmium in one pass (all of Greece in memory: the kernel killed it, k3s3 choked), each with a limit
+    assert 'osmium extract -s simple' in fetch['args'][0] and 'greece.osm.pbf.part' in fetch['args'][0]
+    assert fetch['resources']['limits']['memory'] == '1Gi' and prep['resources']['limits']['memory'] == '2Gi'
     assert osrm['containers'][0]['args'][:3] == ['osrm-routed', '--algorithm', 'mld']
     conf = [d for d in docs if d['kind'] == 'ConfigMap'][0]['data']['config.yml']
     assert "host: 'osrm.routing.svc.cluster.local'" in conf and "port: '5000'" in conf
