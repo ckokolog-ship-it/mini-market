@@ -55,7 +55,8 @@ def lvl(db, uid, obj, item=None):
 
 def test_the_roles_of_the_system(people):
     db, names, uid, _ = people
-    assert db.one("select listagg(code, ',') within group (order by code) from mm_role where system = 'Y'")[0] == 'ADMIN,CASHIER,MANAGER'
+    assert db.one("select listagg(code, ',') within group (order by code) from mm_role where system = 'Y'")[0] == 'ADMIN,CASHIER,DRIVER,MANAGER'
+    # (DRIVER: the deliveries, the phone of the driver only -- a role given on the page of the roles, of no level)
     # each user in the role of its level
     for r, n in names.items():
         assert db.one('select r.code from mm_user_role ur join mm_role r on r.id = ur.role_id join mm_user u on u.id = ur.user_id '

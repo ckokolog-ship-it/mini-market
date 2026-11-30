@@ -99,6 +99,7 @@ java -jar target/mm-api.jar                      # http://localhost:8090
 | [ODIGIES_WEB.md](docs/ODIGIES_WEB.md) | Οι σελίδες web, μία προς μία. |
 | [ODIGIES_FORMS.md](docs/ODIGIES_FORMS.md) | Οι φόρμες: πώς φτιάχνονται και πώς τρέχουν. |
 | [ODIGIES_REPORTS.md](docs/ODIGIES_REPORTS.md) | Τα reports και ο Reports Server. |
+| [ODIGIES_DIANOMES.md](docs/ODIGIES_DIANOMES.md) | Οι διανομές: αυτοκίνητα, δρομολόγια, ο οδηγός με το κινητό (μέσω WireGuard). |
 | [ODIGIES_ANDROID.md](docs/ODIGIES_ANDROID.md) | Η εφαρμογή Android. |
 | [ODIGIES_LINUX.md](docs/ODIGIES_LINUX.md) | Η μεταφορά στο Linux (forms1, Oracle Linux 9): wallet, δεδομένα από τα Windows, mm-api ως υπηρεσία systemd, φόρμες, reports, backup κάθε βράδυ. |
 | [ODIGIES_ENIMEROSI.md](docs/ODIGIES_ENIMEROSI.md) | Οι εντολές μετά από κάθε merge. |

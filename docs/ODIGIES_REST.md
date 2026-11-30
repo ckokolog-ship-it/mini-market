@@ -196,6 +196,22 @@ commit;
 | `GET /api/shop/orders/{token}` | `state`: `sent`, `confirmed`, `ready`, `delivered`, `cancelled`· οι γραμμές και το σύνολο |
 | `POST /api/shop/orders/{token}/cancel` | ακύρωση από τον πελάτη, μόνο πριν από την επιβεβαίωση (`MM-188`) |
 
+**Οι διανομές** (`Deliveries.java`, [ODIGIES_DIANOMES.md](ODIGIES_DIANOMES.md)):
+
+| Endpoint | Τι |
+|---|---|
+| `POST /api/orders/{id}/delivery` `{"address", "lat", "lon", "from", "to"}` | η παραγγελία για παράδοση: διεύθυνση, το σημείο της στον χάρτη, διάστημα ωρών (`"18:00"`, `"20:00"`, και τα δύο ή κανένα). Κενή διεύθυνση: παραλαβή από το μαγαζί |
+| `GET /api/deliveries?date=` | μια ημέρα (προεπιλογή σήμερα): `runs` τα δρομολόγια με τις στάσεις τους με τη σειρά, `pending` οι παραγγελίες για παράδοση που δεν είναι σε δρομολόγιο (`failed_note`: γιατί δεν παραδόθηκε την προηγούμενη φορά), `vehicles` |
+| `GET /api/deliveries/runs/{id}`, `GET /api/deliveries/vehicles` | ένα δρομολόγιο· τα αυτοκίνητα |
+| `POST /api/deliveries/vehicles` `{"name", "plate", "driver", "capacity", "active"}`, `.../vehicles/{id}` | νέο αυτοκίνητο, ή αλλαγή: ο οδηγός (χρήστης του μαγαζιού), πόσες παραγγελίες παίρνει ένα δρομολόγιο (`DELIVERIES.VEHICLES`) |
+| `POST /api/deliveries/runs` `{"vehicle_id", "date"}` | νέο δρομολόγιο ενός αυτοκινήτου, για σήμερα ή αργότερα |
+| `POST /api/deliveries/runs/{id}/stops` `{"order_id"}` | μια παραγγελία της ίδιας ημέρας στο δρομολόγιο, τελευταία στάση |
+| `POST /api/deliveries/runs/{id}/order` `{"stops": [ids], "km", "minutes", "etas": {"id": "YYYY-MM-DDTHH:MI"}}` | η σειρά των στάσεων (η διαδρομή), το μήκος και ο χρόνος της, η ώρα άφιξης σε κάθε στάση |
+| `POST /api/deliveries/runs/{id}/start`, `.../cancel`, `POST /api/deliveries/stops/{id}/delete` | στον δρόμο· διαγραφή δρομολογίου (μόνο πριν ξεκινήσει)· μια στάση έξω |
+| `POST /api/deliveries/stops/{id}` `{"status": "D" ή "F", "note"}` | παραδόθηκε, ή όχι (με σημείωση γιατί): από το μαγαζί, για τον οδηγό |
+| `GET /api/driver` | **το κινητό του οδηγού** (ρόλος `DRIVER`): τα δρομολόγια της ημέρας των αυτοκινήτων του, οι στάσεις με διεύθυνση, σημείο, τηλέφωνο, διάστημα, σύνολο |
+| `POST /api/driver/runs/{id}/start`, `POST /api/driver/stops/{id}` `{"status", "note"}` | ο οδηγός ξεκινά το δρομολόγιό του, σημειώνει μια στάση· μόνο τα δικά του (`MM-205`). Με την τελευταία στάση το δρομολόγιο τελειώνει |
+
 Παραδείγματα, από PowerShell:
 ```powershell
 $t = (Invoke-RestMethod -Method Post http://127.0.0.1:8300/api/auth/login -ContentType 'application/json' `
@@ -244,7 +260,7 @@ key=<subscription key>
 
 | Κωδικός HTTP | Πότε |
 |---|---|
-| 400 | λάθος ημερομηνία ή αριθμός (`bad_date`, `bad_number`)· λάθος JSON (`bad_json`) ή πεδίο που λείπει (`missing`)· λάθος της βάσης `MM-1xx` με το ελληνικό μήνυμά του (π.χ. `MM-172` για λάθος διάστημα)· διαδρομή με `..` (`bad_path`) |
+| 400 | λάθος ημερομηνία ή αριθμός (`bad_date`, `bad_number`)· λάθος JSON (`bad_json`) ή πεδίο που λείπει (`missing`)· λάθος της βάσης `MM-1xx` ή `MM-2xx` (διανομές) με το ελληνικό μήνυμά του (π.χ. `MM-172` για λάθος διάστημα)· διαδρομή με `..` (`bad_path`) |
 | 401 | χωρίς login (`auth_required`)· λάθος όνομα ή κωδικός (`MM-177`)· token που έληξε ή δεν ισχύει (`MM-179`) |
 | 403 | ο ρόλος δεν φτάνει (`forbidden`) |
 | 404 | δεν υπάρχει το είδος, το id ή το endpoint |
