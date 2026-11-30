@@ -8,6 +8,8 @@
 #   powershell -ExecutionPolicy Bypass -File backup.ps1 -Status          (the task, the last backups)
 #   powershell -ExecutionPolicy Bypass -File backup.ps1 -Restore C:\mm_backup\mm_20261116_2315.dmp
 #   powershell -ExecutionPolicy Bypass -File backup.ps1 -Uninstall       (the task removed; the files stay)
+#   ... -SqlPlus C:\app\chris\product\21c\dbhomeXE\bin\sqlplus.exe     (another SQL*Plus: the one of -DbHome
+#                                     broken, e.g. emptied to 0 bytes; with -Install the task keeps it too)
 #
 # The files: C:\mm_backup\mm_<date>_<time>.dmp (and its .log), the newest -Keep (14) kept; with
 # -CopyTo (another disk, a USB disk) a copy there too, if it is plugged in. The folder: only the
@@ -26,6 +28,7 @@ param(
   [string]$Domain = 'C:\Oracle\Middleware\Oracle_Home\user_projects\domains\forms_domain',
   [string]$TnsAdmin = '',
   [string]$Alias = 'MM_DB',
+  [string]$SqlPlus = '',
   [string]$Restore = '',
   [switch]$Install,
   [switch]$Uninstall,
@@ -42,7 +45,7 @@ function Exe([string]$n) {
   $f = if ($onWindows) { "$n.exe" } else { $n }
   return [IO.Path]::Combine($DbHome, 'bin', $f)
 }
-$sqlplus = Exe 'sqlplus'
+$sqlplus = if ($SqlPlus) { $SqlPlus } else { Exe 'sqlplus' }
 $history = Join-Path $Dir 'backup_history.txt'
 
 function Test-Admin {
@@ -217,6 +220,8 @@ if (-not (Test-Admin)) {
   throw 'as an administrator: right click on PowerShell, "Run as administrator", then this again'
 }
 if (-not (Test-Path $sqlplus)) { throw "not found: $sqlplus (-DbHome <the folder of the database, e.g. C:\app\<user>\product\26ai\dbhomeFree>)" }
+# (an empty file: Windows says only "not a valid application for this OS platform")
+if ((Get-Item $sqlplus).Length -eq 0) { throw "$sqlplus is empty (0 bytes): -SqlPlus <another sqlplus.exe> (docs\ODIGIES_VASI.md, the backup)" }
 
 if ($Uninstall) {
   if ($onWindows -and (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue)) {
@@ -268,6 +273,7 @@ if ($Install) {
   $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Dir', "`"$Dir`"", '-Keep', $Keep,
          '-DbHome', "`"$DbHome`"", '-TnsAdmin', "`"$TnsAdmin`"", '-Alias', $Alias)
   if ($CopyTo) { $a += @('-CopyTo', "`"$CopyTo`"") }
+  if ($SqlPlus) { $a += @('-SqlPlus', "`"$SqlPlus`"") }
   $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ($a -join ' ')
   $when = New-ScheduledTaskTrigger -Daily -At $At
   $who = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
