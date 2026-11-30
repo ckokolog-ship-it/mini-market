@@ -2691,7 +2691,9 @@ async function deliveriesPage(params) {
     div, out);
   let map = null;
   let layer = null;
+  let depotPick = null;            // the next press on the map: the point of the shop (the settings below)
   try { map = await newMap(div, ATHENS, 12); layer = window.L.layerGroup().addTo(map); } catch (e) { div.hidden = true; }
+  if (map) map.on('click', (ev) => { if (depotPick) depotPick(ev.latlng); });
   const call = async (path, body) => {
     try { await api(path, body); await draw(); } catch (e) { fail(e); }
   };
@@ -2720,8 +2722,30 @@ async function deliveriesPage(params) {
         });
         if (line.length > 1) L.polyline(line, { color: c, weight: 3, opacity: 0.6 }).addTo(layer);
       });
+      const dp = d.routing;
+      if (dp && dp.lat !== null) {
+        pts.push([dp.lat, dp.lon]);
+        L.marker([dp.lat, dp.lon], { icon: L.divIcon({ className: 'depot', iconSize: [18, 18] }) }).bindTooltip('Μαγαζί (αφετηρία)').addTo(layer);
+      }
       if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
     }
+    // the best routes of the day (VROOM): the orders shared among the planned runs, their order, their ETA
+    const routing = d.routing || {};
+    const best = planned.length && routing.on ? el('p', { class: 'row' }, el('button', {
+      type: 'button', class: 'primary',
+      disabled: routing.lat === null,
+      title: routing.lat === null ? 'Πρώτα η αφετηρία (Ρυθμίσεις διαδρομών, κάτω)' : null,
+      onclick: async (ev) => {
+        ev.target.disabled = true;
+        try {
+          const r = await api('deliveries/plan', { date });
+          toast(r.unassigned.length ? `Η διαδρομή βρέθηκε· ${r.unassigned.length} παραγγελίες δεν χωρούν (περιμένουν)` : 'Η διαδρομή βρέθηκε');
+          await draw();
+        } catch (e) { fail(e); ev.target.disabled = false; }
+      },
+    }, 'Βέλτιστη διαδρομή'), el('span', { class: 'muted' }, routing.lat === null ? 'Πρώτα η αφετηρία: Ρυθμίσεις διαδρομών, κάτω.'
+      : `Όλες οι παραγγελίες της ημέρας ${planned.length === 1 ? 'στο δρομολόγιο που σχεδιάζεται' : `στα ${planned.length} δρομολόγια που σχεδιάζονται`}, `
+        + `από τις ${routing.start}, ${routing.service}′ σε κάθε στάση.`)) : null;
     const runSel = el('select', { name: 'run' }, planned.map((r) => el('option', { value: r.id }, `${r.vehicle} #${r.id}`)));
     const vehSel = el('select', { name: 'vehicle' }, d.vehicles.filter((v) => v.active === 'Y').map((v) => el('option', { value: v.id }, v.name)));
     const pending = el('section', { class: 'panel' }, el('h2', {}, `Προς διανομή (${d.pending.length})`),
@@ -2777,10 +2801,42 @@ async function deliveriesPage(params) {
             onclick: () => { if (confirm('Διαγραφή του δρομολογίου; Οι παραγγελίες του γυρίζουν στις «προς διανομή».')) call(`deliveries/runs/${r.id}/cancel`, {}); },
           }, 'Διαγραφή')) : null);
     });
-    out.replaceChildren(pending, ...runs, act('DELIVERIES', 'VEHICLES') ? vehiclesBox(d.vehicles, draw) : null);
+    out.replaceChildren(best || '', pending, ...runs, act('DELIVERIES', 'VEHICLES') ? vehiclesBox(d.vehicles, draw) : null,
+      act('DELIVERIES', 'VEHICLES') ? routingBox(routing, (fn) => { depotPick = fn; }, draw) : null);
     out.querySelectorAll('.dot').forEach((x) => { x.style.background = x.dataset.color; });
   }
   await draw();
+}
+
+// the settings of the routes: the shop (where the runs start and end: a press on the map), the hour a run starts,
+// the minutes at a stop
+function routingBox(r, pick, done) {
+  const start = el('input', { name: 'start', type: 'time', value: r.start || '09:00' });
+  const service = el('input', { name: 'service', type: 'number', min: '0', max: '60', value: String(r.service ?? 3), class: 'w6' });
+  let point = r.lat !== null && r.lat !== undefined ? [r.lat, r.lon] : null;
+  const where = el('span', { class: 'muted' }, point ? `${point[0].toFixed(5)}, ${point[1].toFixed(5)}` : 'δεν έχει οριστεί');
+  const choose = el('button', {
+    type: 'button',
+    onclick: () => {
+      where.textContent = 'Πάτα στον χάρτη, πάνω, στο μαγαζί…';
+      pick((ll) => { point = [ll.lat, ll.lng]; where.textContent = `${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)} (Αποθήκευση)`; pick(null); });
+    },
+  }, 'Από τον χάρτη');
+  return el('section', { class: 'panel' }, el('h2', {}, 'Ρυθμίσεις διαδρομών'),
+    r.on ? null : el('p', { class: 'neg' }, 'Ο υπολογισμός διαδρομών δεν είναι ρυθμισμένος σε αυτόν τον server (MM_VROOM_URL).'),
+    el('form', {
+      class: 'row',
+      onsubmit: async (ev) => {
+        ev.preventDefault();
+        if (!point) { toast('Η αφετηρία: «Από τον χάρτη»', true); return; }
+        try {
+          await api('deliveries/routing', { lat: point[0], lon: point[1], start: start.value || null, service: Number(service.value || 0) });
+          toast('Οι ρυθμίσεις αποθηκεύτηκαν');
+          await done();
+        } catch (e) { fail(e); }
+      },
+    }, el('label', {}, 'Αφετηρία (το μαγαζί)', where), choose, el('label', {}, 'Ώρα έναρξης', start),
+    el('label', {}, 'Λεπτά σε κάθε στάση', service), el('button', { type: 'submit', class: 'primary' }, 'Αποθήκευση')));
 }
 
 // the vehicles: their name, plate, driver (a user of the shop), how many orders a run takes, active

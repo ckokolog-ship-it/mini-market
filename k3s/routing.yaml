@@ -1,0 +1,156 @@
+# routing.yaml -- the routes of the deliveries in k3s (docs/ODIGIES_DIANOMES.md, step 3): the namespace routing,
+#   osrm   the roads of Attica (OpenStreetMap): the first time its init containers fetch the map of Greece
+#          (download.geofabrik.de, ~450 MB), cut Attica (osmium), and prepare it (osrm-extract, -partition, -customize:
+#          some minutes); kept in its volume (local-path), the next start: at once. Inside the cluster only.
+#   vroom  the best order of the stops, which order in which vehicle (VROOM, on osrm): the mm-api of k3s at
+#          http://vroom.routing.svc.cluster.local:8400; the mm-api of the shop (Windows) at http://<a node>:8400.
+# Applied by k3s/deploy.sh (with mm-api); the images from their registries (no ship.sh). Again: harmless.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: routing
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: osrm-data
+  namespace: routing
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 4Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: osrm
+  namespace: routing
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate                  # (one volume, one pod)
+  selector:
+    matchLabels: {app: osrm}
+  template:
+    metadata:
+      labels: {app: osrm}
+    spec:
+      initContainers:
+        # the map of Attica, once (a bounding box: Salamina to Lavrio, Megara to Marathon)
+        - name: fetch
+          image: docker.io/library/debian:bookworm-slim
+          command: ["bash", "-c"]
+          args:
+            - |
+              set -e
+              [ -s /data/attica.osm.pbf ] && { echo "== the map: there already"; exit 0; }
+              apt-get update -qq && apt-get install -y -qq --no-install-recommends osmium-tool curl ca-certificates >/dev/null
+              curl -fsSL -o /data/greece.osm.pbf https://download.geofabrik.de/europe/greece-latest.osm.pbf
+              osmium extract -b 23.30,37.65,24.15,38.30 /data/greece.osm.pbf -o /data/attica.osm.pbf --overwrite
+              rm -f /data/greece.osm.pbf
+              echo "== the map of Attica: $(du -h /data/attica.osm.pbf | cut -f1)"
+          volumeMounts: [{name: data, mountPath: /data}]
+        - name: prepare
+          image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+          command: ["bash", "-c"]
+          args:
+            - |
+              set -e
+              [ -s /data/attica.osrm.mldgr ] && { echo "== the roads: ready already"; exit 0; }
+              osrm-extract -p /opt/car.lua /data/attica.osm.pbf
+              osrm-partition /data/attica.osrm
+              osrm-customize /data/attica.osrm
+          volumeMounts: [{name: data, mountPath: /data}]
+          resources:
+            requests: {memory: 1Gi}
+      containers:
+        - name: osrm
+          image: ghcr.io/project-osrm/osrm-backend:v5.27.1
+          args: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "1000", "/data/attica.osrm"]
+          ports: [{containerPort: 5000}]
+          readinessProbe:
+            tcpSocket: {port: 5000}
+            periodSeconds: 10
+          resources:
+            requests: {memory: 256Mi}
+          volumeMounts: [{name: data, mountPath: /data}]
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: osrm-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: osrm
+  namespace: routing
+spec:
+  selector: {app: osrm}
+  ports: [{port: 5000, targetPort: 5000}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vroom-conf
+  namespace: routing
+data:
+  config.yml: |
+    cliArgs:
+      geometry: false
+      planmode: false
+      threads: 4
+      explore: 5
+      limit: '1mb'
+      logdir: '/tmp'
+      logsize: '100M'
+      maxlocations: 1000
+      maxvehicles: 50
+      override: true
+      path: ''
+      port: 3000
+      router: 'osrm'
+      timeout: 300000
+      baseurl: '/'
+    routingServers:
+      osrm:
+        car:
+          host: 'osrm.routing.svc.cluster.local'
+          port: '5000'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vroom
+  namespace: routing
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: vroom}
+  template:
+    metadata:
+      labels: {app: vroom}
+    spec:
+      containers:
+        - name: vroom
+          image: ghcr.io/vroom-project/vroom-docker:v1.14.0
+          env:
+            - {name: VROOM_ROUTER, value: osrm}
+          ports: [{containerPort: 3000}]
+          readinessProbe:
+            httpGet: {path: /health, port: 3000}
+            periodSeconds: 10
+          volumeMounts: [{name: conf, mountPath: /conf}]
+      volumes:
+        - name: conf
+          configMap: {name: vroom-conf}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vroom
+  namespace: routing
+spec:
+  type: LoadBalancer                # (ServiceLB of k3s: the port 8400 on every node, for the mm-api of the shop)
+  selector: {app: vroom}
+  ports: [{port: 8400, targetPort: 3000}]

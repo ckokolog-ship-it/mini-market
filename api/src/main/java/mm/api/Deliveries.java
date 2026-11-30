@@ -32,6 +32,7 @@ import java.util.Map;
  *   POST /api/deliveries/stops/{id}/delete      a stop out of a planned run
  *   POST /api/deliveries/stops/{id} {status D|F, note}      delivered, or not (the shop for the driver)
  *   POST /api/orders/{id}/delivery {address, lat, lon, from, to}   the address of an order (empty: none)
+ *   POST /api/deliveries/plan {date}, POST /api/deliveries/routing {...}   the best routes: see Route
  *
  *   GET  /api/driver                            the phone of the driver: its runs of today (planned, on the
  *                                               road), their stops with the address, the phone, the window
@@ -80,6 +81,7 @@ final class Deliveries {
                                         and (s.status = 'D' or (s.status = 'P' and u.status in ('P', 'S'))))
                     order by r.window_from nulls last, r.id""", day));
             out.put("vehicles", vehicles(c));
+            out.put("routing", Route.settings(c));
             return out;
         }
         if (p.length == 2 && "vehicles".equals(p[1])) {
@@ -93,6 +95,12 @@ final class Deliveries {
 
     static Object post(Connection c, Api.User u, String[] p, Map<String, Object> in) throws SQLException {
         int n = p.length;
+        if (n == 2 && "plan".equals(p[1])) {                    // the best routes of a day (Route)
+            return Route.plan(c, in);
+        }
+        if (n == 2 && "routing".equals(p[1])) {
+            return Route.setRouting(c, in);
+        }
         if (n >= 2 && "vehicles".equals(p[1]) && n <= 3) {
             try (CallableStatement cs = c.prepareCall("begin ? := mm_delivery.vehicle_save(?, ?, ?, ?, ?, ?); end;")) {
                 cs.registerOutParameter(1, Types.NUMERIC);

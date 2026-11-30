@@ -53,11 +53,46 @@ class Nominatim(http.server.BaseHTTPRequestHandler):
         pass
 
 
-# (before the service of this module starts: test_api.api reads MM_GEOCODE_URL from the environment)
+class Vroom(http.server.BaseHTTPRequestHandler):
+    """a little VROOM: the jobs by their id from the largest, into the vehicles in their order as far as their
+    capacity goes (1 a job), 10 minutes apart from the start of the vehicle, 1.5 km each; the rest unassigned"""
+    asked = []
+
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        Vroom.asked.append(req)
+        jobs = sorted(req['jobs'], key=lambda j: -j['id'])
+        routes = []
+        for v in req['vehicles']:
+            take, jobs = jobs[:v['capacity'][0]], jobs[v['capacity'][0]:]
+            if not take:
+                continue
+            t0 = v['time_window'][0]
+            steps = [{'type': 'start', 'location': v['start'], 'arrival': t0}]
+            steps += [{'type': 'job', 'id': j['id'], 'location': j['location'], 'arrival': t0 + 600 * (k + 1)}
+                      for k, j in enumerate(take)]
+            steps.append({'type': 'end', 'location': v['end'], 'arrival': t0 + 600 * (len(take) + 1)})
+            routes.append({'vehicle': v['id'], 'steps': steps, 'distance': 1500 * len(take), 'duration': 600 * len(take)})
+        b = json.dumps({'code': 0, 'summary': {'unassigned': len(jobs)}, 'routes': routes,
+                        'unassigned': [{'id': j['id'], 'type': 'job'} for j in jobs]}).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def log_message(self, *a):
+        pass
+
+
+# (before the service of this module starts: test_api.api reads MM_GEOCODE_URL, MM_VROOM_URL from the environment)
 if test_api.DSN:
     _geo = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Nominatim)
     threading.Thread(target=_geo.serve_forever, daemon=True).start()
     os.environ['MM_GEOCODE_URL'] = 'http://127.0.0.1:%d/search' % _geo.server_address[1]
+    _vroom = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Vroom)
+    threading.Thread(target=_vroom.serve_forever, daemon=True).start()
+    os.environ['MM_VROOM_URL'] = 'http://127.0.0.1:%d/' % _vroom.server_address[1]
 
 TODAY = datetime.date.today()
 # two points in Athens (Syntagma, Kypseli)
@@ -338,3 +373,47 @@ def test_the_pages_in_a_browser(api, users, dv):
     row = db.one('select r.delivery, r.address, r.window_from, s.status from mm_reservation r '
                  'join mm_delivery_stop s on s.reservation_id = r.id where r.id = :i', i=o[2])
     assert row == ('Y', 'Σταδίου 1', '18:00', 'D')
+
+
+def test_the_best_routes_of_a_day(api, users, dv):
+    """POST /api/deliveries/plan: what goes to VROOM (the shop, the capacity, the hours of the orders) and its answer
+    written (the orders in the runs, their order, their ETA, the km); what does not fit waits; the settings"""
+    db, ids, v, o = dv
+    db.cur.execute("delete from mm_setting where name in ('DEPOT_LAT', 'DEPOT_LON', 'DELIVERY_START', 'DELIVERY_SERVICE')")
+    db.commit()
+    proc(db, 'set_delivery', o[2], 'Αγίου Μελετίου 5', 38.0, 23.73)
+    db.commit()
+    rid = post(api, '/api/deliveries/runs', {'vehicle_id': v, 'date': TODAY.isoformat()})['id']
+    post(api, f'/api/deliveries/runs/{rid}/stops', {'order_id': o[0]})
+    # no shop yet: no routes
+    assert get(api, '/api/deliveries')['routing'] == {'lat': None, 'lon': None, 'start': '09:00', 'service': 3, 'on': True}
+    assert post(api, '/api/deliveries/plan', {'date': TODAY.isoformat()}, status=400)['error'] == 'no_depot'
+    # the settings: a manager (DELIVERIES.VEHICLES), not a cashier; their rules
+    assert post(api, '/api/deliveries/routing', {'lat': 37.9, 'lon': 23.7}, token='CASHIER', status=403)['error'] == 'forbidden'
+    assert post(api, '/api/deliveries/routing', {'lat': 37.9, 'lon': 23.7, 'start': '9'}, status=400)['error'] == 'MM-206'
+    assert post(api, '/api/deliveries/routing', {'lat': 37.9, 'lon': 23.7, 'service': 90}, status=400)['error'] == 'MM-206'
+    r = post(api, '/api/deliveries/routing', {'lat': 37.966, 'lon': 23.728, 'start': '00:05', 'service': 4})
+    assert r == {'lat': 37.966, 'lon': 23.728, 'start': '00:05', 'service': 4, 'on': True}
+    Vroom.asked.clear()
+    out = post(api, '/api/deliveries/plan', {'date': TODAY.isoformat()})
+    req = Vroom.asked[0]
+    veh = [x for x in req['vehicles'] if x['id'] == rid][0]
+    assert veh['start'] == veh['end'] == [23.728, 37.966] and veh['capacity'] == [2] and veh['profile'] == 'car'
+    jobs = {j['id']: j for j in req['jobs']}
+    assert set(o) <= set(jobs) and jobs[o[0]]['location'] == [A[1], A[0]] and jobs[o[0]]['service'] == 240
+    assert jobs[o[0]]['time_windows'] == [[18 * 3600, 20 * 3600]] and 'time_windows' not in jobs[o[1]]
+    # the answer: the two largest ids into the run of the van (2 it takes), the other waits again (out of the run)
+    mine = sorted(j for j in jobs if j in o)
+    want = [mine[2], mine[1]]
+    run = [x for x in out['day']['runs'] if x['id'] == rid][0]
+    assert [s['order_id'] for s in run['stops']] == want and run['km'] == 3 and run['minutes'] == 20
+    t0 = veh['time_window'][0]
+    eta = datetime.datetime.combine(TODAY, datetime.time()) + datetime.timedelta(seconds=t0 + 600)
+    assert run['stops'][0]['eta'].startswith(eta.strftime('%Y-%m-%dT%H:%M'))
+    assert mine[0] in out['unassigned'] and mine[0] in [p['id'] for p in out['day']['pending']]
+    # again: the same (nothing twice)
+    run2 = [x for x in post(api, '/api/deliveries/plan', {'date': TODAY.isoformat()})['day']['runs'] if x['id'] == rid][0]
+    assert [s['order_id'] for s in run2['stops']] == want
+    # on the road: not planned again; a day with no run: nothing to plan
+    post(api, f'/api/deliveries/runs/{rid}/start')
+    assert post(api, '/api/deliveries/plan', {'date': TODAY.isoformat()}, status=400)['error'] == 'no_runs'

@@ -57,6 +57,8 @@ spec:
             # no wallet here (the one of the domain is on forms1): the user and its password above
             - name: MM_TNS_ADMIN
               value: ""
+            - name: MM_VROOM_URL            # the routes of the deliveries (routing.yaml)
+              value: "http://vroom.routing.svc.cluster.local:8400"
             - name: MM_MYDATA_CONFIG
               value: /etc/mm/mydata.properties
           ports:

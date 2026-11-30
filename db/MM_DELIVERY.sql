@@ -5,7 +5,7 @@
 -- No COMMIT inside: the caller commits. Errors: raise_application_error -20201 .. -20209, the text in Greek,
 -- the code first ("MM-203: ..."), as MM_CORE:
 --   MM-201 a vehicle            MM-202 the address of an order     MM-203 a run
---   MM-204 a stop of a run      MM-205 the driver on the road
+--   MM-204 a stop of a run      MM-205 the driver on the road     MM-206 the settings of the routes
 -- (P_USER: who calls, its username; given, it must be the driver of the vehicle: the phone of the driver.
 -- Null: the shop, its rights checked before, by the REST layer.)
 
@@ -40,6 +40,10 @@ create or replace package mm_delivery as
   procedure start_run(p_run_id number, p_user varchar2 default null);
   procedure stop_done(p_stop_id number, p_status varchar2, p_note varchar2 default null,
                       p_user varchar2 default null);
+
+  -- the settings of the routes (MM_SETTING): where the vehicles start and end (the shop: DEPOT_LAT, DEPOT_LON), the
+  -- time a run starts (DELIVERY_START, HH:MI; today: not before now) and the minutes at each stop (DELIVERY_SERVICE)
+  procedure set_routing(p_lat number, p_lon number, p_start varchar2, p_service number);
 
 end mm_delivery;
 /
@@ -348,6 +352,27 @@ create or replace package body mm_delivery as
     if n = 0 then
       update mm_delivery_run set status = 'D', finished_at = sysdate where id = r.id;
     end if;
+  end;
+
+  procedure set_routing(p_lat number, p_lon number, p_start varchar2, p_service number) is
+    procedure put(n varchar2, v varchar2) is
+    begin
+      merge into mm_setting s using (select n name from dual) x on (s.name = x.name)
+      when matched then update set s.value = v
+      when not matched then insert (name, value) values (n, v);
+    end;
+  begin
+    if p_lat is null or p_lon is null or p_lat not between -90 and 90 or p_lon not between -180 and 180 then
+      fail(6, 'Η αφετηρία: το σημείο του μαγαζιού στον χάρτη');
+    elsif p_start is not null and not hhmi_ok(p_start) then
+      fail(6, 'Η ώρα έναρξης: ΩΩ:ΛΛ, π.χ. 09:00');
+    elsif p_service is not null and (p_service <> trunc(p_service) or p_service not between 0 and 60) then
+      fail(6, 'Τα λεπτά σε κάθε στάση: 0 ως 60');
+    end if;
+    put('DEPOT_LAT', to_char(round(p_lat, 6), 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,'''));
+    put('DEPOT_LON', to_char(round(p_lon, 6), 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,'''));
+    put('DELIVERY_START', nvl(p_start, '09:00'));
+    put('DELIVERY_SERVICE', to_char(nvl(p_service, 3)));
   end;
 
 end mm_delivery;

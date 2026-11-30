@@ -63,6 +63,9 @@ if [ -f "$HERE/mydata.properties" ]; then
   $K -n $N rollout restart deploy/mm-api >/dev/null 2>&1 || true
 fi
 
+# the routes of the deliveries (OSRM, VROOM: their own namespace; the first time OSRM prepares the map of Attica:
+# some minutes, by itself, not waited here)
+[ -f "$HERE/routing.yaml" ] && $K apply -f "$HERE/routing.yaml" >/dev/null && echo "== routing.yaml (osrm, vroom)"
 sed -e "s#@TAG@#$TAG#g" -e "s#@DB_URL@#$DB_URL#g" "$HERE/mm-api.yaml" | $K apply -f -
 $K -n $N rollout status deploy/mm-api --timeout=300s
 status
