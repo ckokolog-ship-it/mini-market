@@ -70,6 +70,12 @@ def test_the_routes_of_the_deliveries():
     assert osrm['containers'][0]['args'][:3] == ['osrm-routed', '--algorithm', 'mld']
     conf = [d for d in docs if d['kind'] == 'ConfigMap'][0]['data']['config.yml']
     assert "host: 'osrm.routing.svc.cluster.local'" in conf and "port: '5000'" in conf
+    # VROOM writes its access.log beside its config.yml: the ConfigMap copied into a folder it may write
+    vroom = [d for d in docs if d['kind'] == 'Deployment' and d['metadata']['name'] == 'vroom'][0]['spec']['template']['spec']
+    vols = {v['name']: v for v in vroom['volumes']}
+    assert 'emptyDir' in vols['conf'] and vols['conf-src']['configMap'] == {'name': 'vroom-conf'}
+    assert vroom['initContainers'][0]['command'][-1] == 'cp /conf-src/config.yml /conf/config.yml'
+    assert {'name': 'conf', 'mountPath': '/conf'} in vroom['containers'][0]['volumeMounts']
     svc = [d for d in docs if d['kind'] == 'Service' and d['metadata']['name'] == 'vroom'][0]['spec']
     assert svc['type'] == 'LoadBalancer' and svc['ports'] == [{'port': 8400, 'targetPort': 3000}]
     assert 'http://vroom.routing.svc.cluster.local:8400' in text('k3s', 'mm-api.yaml')
