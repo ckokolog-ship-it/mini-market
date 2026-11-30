@@ -131,6 +131,15 @@ spec:
     metadata:
       labels: {app: vroom}
     spec:
+      # (its config.yml in a folder it may write: it writes its access.log beside it -- in the ConfigMap itself,
+      # read only: EROFS, it stopped at once)
+      initContainers:
+        - name: conf
+          image: ghcr.io/vroom-project/vroom-docker:v1.14.0
+          command: ["sh", "-c", "cp /conf-src/config.yml /conf/config.yml"]
+          volumeMounts:
+            - {name: conf-src, mountPath: /conf-src}
+            - {name: conf, mountPath: /conf}
       containers:
         - name: vroom
           image: ghcr.io/vroom-project/vroom-docker:v1.14.0
@@ -142,8 +151,10 @@ spec:
             periodSeconds: 10
           volumeMounts: [{name: conf, mountPath: /conf}]
       volumes:
-        - name: conf
+        - name: conf-src
           configMap: {name: vroom-conf}
+        - name: conf
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
