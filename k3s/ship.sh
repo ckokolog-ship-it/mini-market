@@ -52,7 +52,7 @@ done
 N1=${NODES[0]}
 echo "== k3s/ to $N1:mm-k3s/"
 ssh_n "$N1" 'mkdir -p mm-k3s'
-for f in mm-api.yaml deploy.sh; do ssh_n "$N1" "cat > mm-k3s/$f" < "$HERE/$f"; done
+for f in mm-api.yaml routing.yaml deploy.sh; do ssh_n "$N1" "cat > mm-k3s/$f" < "$HERE/$f"; done
 ssh_n "$N1" 'chmod +x mm-k3s/deploy.sh'
 if [ -n "$MYDATA" ]; then
   [ -f "$MYDATA_FILE" ] || die "no $MYDATA_FILE (MM_MYDATA_FILE=<the file of the account>)"

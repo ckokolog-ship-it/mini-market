@@ -88,6 +88,19 @@ function watch(page, errors) {
   await page.waitForSelector(`.run tr:has-text("${NAME}")`);
   ok((await page.textContent('.run')).includes('18:00–20:00'), 'the run: its stop, with its hours');
   if (SHOTS) await page.screenshot({ path: SHOTS + '/deliveries.png', fullPage: true });
+  // the settings of the routes: the shop from the map; then the best routes (all the orders of the day in the run)
+  await page.click('button:has-text("Από τον χάρτη")');
+  await page.click('.map.big', { position: { x: 300, y: 200 } });
+  await page.waitForSelector('text=(Αποθήκευση)');
+  await page.click('section:has(h2:has-text("Ρυθμίσεις διαδρομών")) button:has-text("Αποθήκευση")');
+  await page.waitForSelector('.map.big .depot');
+  ok(true, 'the shop: its point from the map, its mark');
+  await page.click('button:has-text("Βέλτιστη διαδρομή")');
+  await page.waitForFunction(() => document.querySelectorAll('.run tbody tr').length === 3);
+  const etas = await page.$$eval('.run tbody tr', (rs) => rs.map((r) => r.cells[4].textContent));
+  ok(etas.every((x) => /^\d\d:\d\d$/.test(x)), 'the best routes: three stops, each its ETA: ' + etas.join(' '));
+  ok(/\d+(\.\d)? km/.test(await page.textContent('.run')), 'the run: its km');
+  if (SHOTS) await page.screenshot({ path: SHOTS + '/deliveries_plan.png', fullPage: true });
   await page.click('.run button:has-text("Στον δρόμο")');
   await page.waitForSelector('.run .badge:has-text("στον δρόμο")');
   ok(true, 'the run: on the road');
@@ -107,8 +120,8 @@ function watch(page, errors) {
   ok(nav2.includes('destination=37.97549,23.73491'), 'the navigation: to its point');
   if (SHOTS) await p2.screenshot({ path: SHOTS + '/driver.png', fullPage: true });
   await p2.click(`.stop:has-text("${NAME}") button:has-text("Παραδόθηκε")`);
-  await p2.waitForSelector('text=Κανένα δρομολόγιο για σήμερα.');
-  ok(true, 'delivered: the run done, off the phone');
+  await p2.waitForSelector(`.stop.done:has-text("${NAME}")`);
+  ok((await p2.textContent('h2')).includes('1/3'), 'delivered: one of three');
 
   ok(!errors.length && !errors2.length, 'no error in the console: ' + errors.concat(errors2).join(' | '));
   await browser.close();

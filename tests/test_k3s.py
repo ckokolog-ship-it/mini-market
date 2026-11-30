@@ -8,6 +8,8 @@ import os
 import re
 import subprocess
 
+import yaml
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 
 
@@ -53,3 +55,23 @@ def test_deploy_at_the_dr_site_dbdr_first():
     lab, dr = re.findall(r"DG_URL='([^']*)'", d)
     assert lab.index('192.168.178.221') < lab.index('192.168.182.221')
     assert dr.index('192.168.182.221') < dr.index('192.168.178.221')
+
+
+def test_the_routes_of_the_deliveries():
+    """routing.yaml: OSRM (the map of Attica prepared once, in its volume) and VROOM on it, the port 8400 for the
+    shop; deploy.sh applies it, ship.sh takes it; mm-api finds VROOM in the cluster"""
+    docs = list(yaml.safe_load_all(text('k3s', 'routing.yaml')))
+    kinds = [(d['kind'], d['metadata']['name']) for d in docs]
+    assert ('Deployment', 'osrm') in kinds and ('Deployment', 'vroom') in kinds and ('PersistentVolumeClaim', 'osrm-data') in kinds
+    osrm = [d for d in docs if d['kind'] == 'Deployment' and d['metadata']['name'] == 'osrm'][0]['spec']['template']['spec']
+    fetch, prep = osrm['initContainers']
+    assert '[ -s /data/attica.osm.pbf ]' in fetch['args'][0] and 'osmium extract -b' in fetch['args'][0]
+    assert '[ -s /data/attica.osrm.mldgr ]' in prep['args'][0] and 'osrm-customize' in prep['args'][0]
+    assert osrm['containers'][0]['args'][:3] == ['osrm-routed', '--algorithm', 'mld']
+    conf = [d for d in docs if d['kind'] == 'ConfigMap'][0]['data']['config.yml']
+    assert "host: 'osrm.routing.svc.cluster.local'" in conf and "port: '5000'" in conf
+    svc = [d for d in docs if d['kind'] == 'Service' and d['metadata']['name'] == 'vroom'][0]['spec']
+    assert svc['type'] == 'LoadBalancer' and svc['ports'] == [{'port': 8400, 'targetPort': 3000}]
+    assert 'http://vroom.routing.svc.cluster.local:8400' in text('k3s', 'mm-api.yaml')
+    assert '$K apply -f "$HERE/routing.yaml"' in text('k3s', 'deploy.sh')
+    assert 'for f in mm-api.yaml routing.yaml deploy.sh' in text('k3s', 'ship.sh')

@@ -365,6 +365,7 @@ dialog.materials { width: min(760px, calc(100vw - 32px)); }
 .map { height: 280px; border: 1px solid var(--line); border-radius: 10px; margin: 10px 0; z-index: 0; }
 .map.big { height: 420px; }
 .leaflet-container { font: inherit; }
+.depot { background: #111827; border: 3px solid #fff; border-radius: 3px; box-shadow: 0 0 0 1px #000; }
 .pin { background: var(--bad); border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000; }
 .leaflet-tooltip.seq { background: transparent; border: 0; box-shadow: none; color: #fff; font-weight: 700; padding: 0; }
 .leaflet-tooltip.seq::before { display: none; }

@@ -150,7 +150,8 @@ final class Rights {
                 case "note" -> "NOTE";
                 default -> null;
             }, "W");
-            case "deliveries" -> need(u, "DELIVERIES", n >= 2 && "vehicles".equals(p[1]) ? "VEHICLES" : null, "W");
+            case "deliveries" -> need(u, "DELIVERIES", n >= 2 && ("vehicles".equals(p[1]) || "routing".equals(p[1]))
+                    ? "VEHICLES" : null, "W");
             case "driver" -> need(u, "DRIVER", null, "W");
             case "docs" -> {
                 if (n == 1) {

@@ -6,6 +6,7 @@
 #                                                                             jar again after a git pull)
 #   powershell -ExecutionPolicy Bypass -File install_service.ps1 -Bind 127.0.0.1   (this computer only)
 #   powershell -ExecutionPolicy Bypass -File install_service.ps1 -Status
+#   ... -VroomUrl off                 (no best routes of the deliveries; by default: the VROOM of k3s)
 #   powershell -ExecutionPolicy Bypass -File install_service.ps1 -Uninstall
 #
 # The service: "mm-api" (services.msc: "Mini market API"), run by WinSW 2.12.0 (MIT,
@@ -16,6 +17,7 @@
 # This file is ASCII on purpose: Windows PowerShell 5 reads a file without BOM as ANSI.
 param(
   [int]$Port = 8300,
+  [string]$VroomUrl = 'http://192.168.178.211:8400',
   [string]$Bind = '0.0.0.0',
   [string]$Domain = 'C:\Oracle\Middleware\Oracle_Home\user_projects\domains\forms_domain',
   [string]$TnsAdmin = '',
@@ -142,6 +144,7 @@ $xml = @"
   <env name="MM_DB_URL" value="jdbc:oracle:thin:/@MM_DB" />
   <env name="MM_API_PORT" value="$Port" />
   <env name="MM_API_BIND" value="$(X $Bind)" />
+  <env name="MM_VROOM_URL" value="$(X $VroomUrl)" />
 $depend  <startmode>Automatic</startmode>
   <delayedAutoStart>true</delayedAutoStart>
   <onfailure action="restart" delay="10 sec" />
