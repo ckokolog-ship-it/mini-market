@@ -45,3 +45,11 @@ def test_mydata_one_sender_at_a_time():
     assert "for update skip locked" in m and 'MYDATA_SENDER' in m and 'static boolean takeTurn' in m
     main = text('api', 'src', 'main', 'java', 'mm', 'api', 'Main.java')
     assert 'MyData.takeTurn(turn)' in main and 'turn.rollback()' in main
+
+
+def test_deploy_at_the_dr_site_dbdr_first():
+    d = text('k3s', 'deploy.sh')
+    assert 'if [ "$(hostname -s)" = appdr ]' in d
+    lab, dr = re.findall(r"DG_URL='([^']*)'", d)
+    assert lab.index('192.168.178.221') < lab.index('192.168.182.221')
+    assert dr.index('192.168.182.221') < dr.index('192.168.178.221')
