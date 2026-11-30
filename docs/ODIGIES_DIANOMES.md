@@ -44,6 +44,27 @@ FRITZ!Box) και σημειώνει κάθε στάση: παραδόθηκε, 
 Ο χάρτης έρχεται από το OpenStreetMap (οι εικόνες στον browser, η αναζήτηση μέσω του mm-api): θέλει internet στο PC ή
 στο κινητό, και στον server για το «Βρες». Χωρίς internet η πινέζα μπαίνει με το χέρι, αλλά χωρίς δρόμους στον χάρτη.
 
+## Διανομές επίδειξης
+
+Για να δεις τις σελίδες με δεδομένα, χωρίς πραγματικές παραγγελίες: το `db/MM_DEMO_DELIVERIES.sql` βάζει ένα αυτοκίνητο
+«Βαν demo», **10 παραγγελίες της ημέρας** σε διευθύνσεις της Αθήνας (Σύνταγμα, Κολωνάκι, Κυψέλη, Καλλιθέα…, κάποιες με
+ώρες) και ένα δρομολόγιο του βαν με τις 4 πρώτες. Οι άλλες 6 περιμένουν στις «Διανομές».
+
+```bat
+cd C:\Users\chris\eclipse-workspace\mini-market\db
+set NLS_LANG=GREEK_GREECE.AL32UTF8
+"C:\Oracle\Middleware\Oracle_Home\bin\sqlplus.exe" mm@FREEPDB1 @MM_DEMO_DELIVERIES.sql
+"C:\Oracle\Middleware\Oracle_Home\bin\sqlplus.exe" mm@FREEPDB1 @MM_DEMO_DELIVERIES.sql remove
+```
+
+Στο lab (forms1): `sudo -iu oracle bash -c 'cd ~/mini-market/db && NLS_LANG=AMERICAN_AMERICA.AL32UTF8 sqlplus /@MM_DB @MM_DEMO_DELIVERIES.sql'`
+(και `... @MM_DEMO_DELIVERIES.sql remove`).
+
+- Ξανά την επόμενη μέρα: οι παραγγελίες ξαναγράφονται για τη νέα ημέρα.
+- Οι παραγγελίες λέγονται «Demo ...» και δεσμεύουν ένα κομμάτι από δύο είδη η καθεμία. Το απόθεμα δεν αλλάζει, μόνο τα
+  «διαθέσιμα», ώσπου να τις βγάλει το `remove`. **Στη βάση του μαγαζιού: `remove` μόλις τελειώσεις.**
+- Το βαν δεν έχει οδηγό. Για να δεις και τη σελίδα του οδηγού, βάλε έναν χρήστη στο «Βαν demo» (Διανομές → Αυτοκίνητα).
+
 ## Δικαιώματα
 
 | Οθόνη | Ποιος | Τι |
