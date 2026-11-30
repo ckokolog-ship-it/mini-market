@@ -47,11 +47,23 @@ spec:
               set -e
               [ -s /data/attica.osm.pbf ] && { echo "== the map: there already"; exit 0; }
               apt-get update -qq && apt-get install -y -qq --no-install-recommends osmium-tool curl ca-certificates >/dev/null
-              curl -fsSL -o /data/greece.osm.pbf https://download.geofabrik.de/europe/greece-latest.osm.pbf
-              osmium extract -b 23.30,37.65,24.15,38.30 /data/greece.osm.pbf -o /data/attica.osm.pbf --overwrite
+              # Greece once (a try that failed later: not fetched again); whole, then renamed
+              if [ ! -s /data/greece.osm.pbf ]; then
+                curl -fsSL -o /data/greece.osm.pbf.part https://download.geofabrik.de/europe/greece-latest.osm.pbf
+                mv /data/greece.osm.pbf.part /data/greece.osm.pbf
+              fi
+              # strategy simple: one pass, only the ids inside the box kept (complete_ways, the default, kept those of
+              # all of Greece: 2.7 GB, the kernel killed it, the node choked)
+              osmium extract -s simple -b 23.30,37.65,24.15,38.30 /data/greece.osm.pbf -o /data/attica.osm.pbf.part \
+                -f pbf --overwrite
+              mv /data/attica.osm.pbf.part /data/attica.osm.pbf
               rm -f /data/greece.osm.pbf
               echo "== the map of Attica: $(du -h /data/attica.osm.pbf | cut -f1)"
           volumeMounts: [{name: data, mountPath: /data}]
+          # (over it: this container killed, not the node)
+          resources:
+            requests: {memory: 256Mi}
+            limits: {memory: 1Gi}
         - name: prepare
           image: ghcr.io/project-osrm/osrm-backend:v5.27.1
           command: ["bash", "-c"]
@@ -65,6 +77,7 @@ spec:
           volumeMounts: [{name: data, mountPath: /data}]
           resources:
             requests: {memory: 1Gi}
+            limits: {memory: 2Gi}
       containers:
         - name: osrm
           image: ghcr.io/project-osrm/osrm-backend:v5.27.1
