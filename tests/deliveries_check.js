@@ -100,6 +100,9 @@ function watch(page, errors) {
   const etas = await page.$$eval('.run tbody tr', (rs) => rs.map((r) => r.cells[4].textContent));
   ok(etas.every((x) => /^\d\d:\d\d$/.test(x)), 'the best routes: three stops, each its ETA: ' + etas.join(' '));
   ok(/\d+(\.\d)? km/.test(await page.textContent('.run')), 'the run: its km');
+  // the route on the roads: a line of the map with its points decoded (the polyline of the little VROOM: 3)
+  const road = await page.$$eval('.map.big path.leaflet-interactive', (ps) => ps.map((p) => (p.getAttribute('d') || '').split(/[ML]/).length - 1));
+  ok(road.some((n) => n === 3), 'the map: the route on the roads, decoded: ' + road.join(','));
   if (SHOTS) await page.screenshot({ path: SHOTS + '/deliveries_plan.png', fullPage: true });
   await page.click('.run button:has-text("Στον δρόμο")');
   await page.waitForSelector('.run .badge:has-text("στον δρόμο")');

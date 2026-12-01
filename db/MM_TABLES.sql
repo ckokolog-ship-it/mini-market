@@ -1355,5 +1355,8 @@ begin
           || 'constraint mm_reservation_wfrom_ck check (regexp_like(window_from, ''^([01][0-9]|2[0-3]):[0-5][0-9]$''))');
   add_col('MM_RESERVATION', 'WINDOW_TO', 'window_to varchar2(5) '
           || 'constraint mm_reservation_wto_ck check (regexp_like(window_to, ''^([01][0-9]|2[0-3]):[0-5][0-9]$''))');
+  -- the route of a run on the roads (VROOM, OSRM: an encoded polyline, from the shop to the shop), for the maps;
+  -- gone when its stops or their order change by hand
+  add_col('MM_DELIVERY_RUN', 'GEOMETRY', 'geometry clob');
 end;
 /

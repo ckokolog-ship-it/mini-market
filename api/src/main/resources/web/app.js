@@ -2603,6 +2603,30 @@ async function newMap(div, center, zoom) {
   }).addTo(m);
   return m;
 }
+// an encoded polyline (OSRM, VROOM: precision 5) to [[lat, lon], ...]
+function decodePolyline(str) {
+  const out = [];
+  let i = 0;
+  let lat = 0;
+  let lon = 0;
+  const next = () => {
+    let b;
+    let shift = 0;
+    let result = 0;
+    do {
+      b = str.charCodeAt(i++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20 && i < str.length);
+    return result & 1 ? ~(result >> 1) : result >> 1;
+  };
+  while (i < str.length) {
+    lat += next();
+    lon += next();
+    out.push([lat / 1e5, lon / 1e5]);
+  }
+  return out;
+}
 const RUN_COLORS = ['#1f6feb', '#c2410c', '#15803d', '#7c3aed', '#b91c1c', '#0e7490'];
 const RUN_ST = { P: 'σχεδιάζεται', S: 'στον δρόμο', D: 'τελείωσε' };
 const STOP_ST = { P: 'περιμένει', D: 'παραδόθηκε', F: 'δεν παραδόθηκε' };
@@ -2720,7 +2744,12 @@ async function deliveriesPage(params) {
           L.circleMarker([s.lat, s.lon], { radius: 10, color: c, fillOpacity: s.status === 'P' ? 0.8 : 0.25 })
             .bindTooltip(String(s.seq), { permanent: true, direction: 'center', className: 'seq' }).addTo(layer);
         });
-        if (line.length > 1) L.polyline(line, { color: c, weight: 3, opacity: 0.6 }).addTo(layer);
+        // the route on the roads (the best routes); else, the order by hand: straight, dashed
+        const road = r.geometry ? decodePolyline(r.geometry) : null;
+        if (road && road.length > 1) {
+          road.forEach((p) => pts.push(p));
+          L.polyline(road, { color: c, weight: 5, opacity: 0.75 }).addTo(layer);
+        } else if (line.length > 1) L.polyline(line, { color: c, weight: 3, opacity: 0.6, dashArray: '6 8' }).addTo(layer);
       });
       const dp = d.routing;
       if (dp && dp.lat !== null) {

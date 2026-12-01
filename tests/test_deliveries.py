@@ -53,6 +53,10 @@ class Nominatim(http.server.BaseHTTPRequestHandler):
         pass
 
 
+# a route on the roads, encoded (the example of the format: 38.5,-120.2 / 40.7,-120.95 / 43.252,-126.453)
+POLYLINE = '_p~iF~ps|U_ulLnnqC_mqNvxq`@'
+
+
 class Vroom(http.server.BaseHTTPRequestHandler):
     """a little VROOM: the jobs by their id from the largest, into the vehicles in their order as far as their
     capacity goes (1 a job), 10 minutes apart from the start of the vehicle, 1.5 km each; the rest unassigned"""
@@ -72,7 +76,10 @@ class Vroom(http.server.BaseHTTPRequestHandler):
             steps += [{'type': 'job', 'id': j['id'], 'location': j['location'], 'arrival': t0 + 600 * (k + 1)}
                       for k, j in enumerate(take)]
             steps.append({'type': 'end', 'location': v['end'], 'arrival': t0 + 600 * (len(take) + 1)})
-            routes.append({'vehicle': v['id'], 'steps': steps, 'distance': 1500 * len(take), 'duration': 600 * len(take)})
+            route = {'vehicle': v['id'], 'steps': steps, 'distance': 1500 * len(take), 'duration': 600 * len(take)}
+            if req.get('options', {}).get('g'):
+                route['geometry'] = POLYLINE
+            routes.append(route)
         b = json.dumps({'code': 0, 'summary': {'unassigned': len(jobs)}, 'routes': routes,
                         'unassigned': [{'id': j['id'], 'type': 'job'} for j in jobs]}).encode()
         self.send_response(200)
@@ -407,6 +414,7 @@ def test_the_best_routes_of_a_day(api, users, dv):
     want = [mine[2], mine[1]]
     run = [x for x in out['day']['runs'] if x['id'] == rid][0]
     assert [s['order_id'] for s in run['stops']] == want and run['km'] == 3 and run['minutes'] == 20
+    assert req['options'] == {'g': True} and run['geometry'] == POLYLINE         # the route on the roads, kept
     t0 = veh['time_window'][0]
     eta = datetime.datetime.combine(TODAY, datetime.time()) + datetime.timedelta(seconds=t0 + 600)
     assert run['stops'][0]['eta'].startswith(eta.strftime('%Y-%m-%dT%H:%M'))
@@ -414,6 +422,10 @@ def test_the_best_routes_of_a_day(api, users, dv):
     # again: the same (nothing twice)
     run2 = [x for x in post(api, '/api/deliveries/plan', {'date': TODAY.isoformat()})['day']['runs'] if x['id'] == rid][0]
     assert [s['order_id'] for s in run2['stops']] == want
+    # an order by hand: the route on the roads gone (straight lines again, until the best routes again)
+    ids2 = [s['id'] for s in run2['stops']]
+    assert post(api, f'/api/deliveries/runs/{rid}/order', {'stops': ids2[::-1]})['geometry'] is None
+    post(api, '/api/deliveries/plan', {'date': TODAY.isoformat()})
     # on the road: not planned again; a day with no run: nothing to plan
     post(api, f'/api/deliveries/runs/{rid}/start')
     assert post(api, '/api/deliveries/plan', {'date': TODAY.isoformat()}, status=400)['error'] == 'no_runs'

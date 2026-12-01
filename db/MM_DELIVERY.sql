@@ -45,6 +45,9 @@ create or replace package mm_delivery as
   -- time a run starts (DELIVERY_START, HH:MI; today: not before now) and the minutes at each stop (DELIVERY_SERVICE)
   procedure set_routing(p_lat number, p_lon number, p_start varchar2, p_service number);
 
+  -- the route of a run on the roads (an encoded polyline: the best routes), after its order (set_order: gone)
+  procedure set_geometry(p_run_id number, p_geometry clob);
+
 end mm_delivery;
 /
 
@@ -238,7 +241,7 @@ create or replace package body mm_delivery as
     -- (a stop failed before, in this run: again)
     delete from mm_delivery_stop where run_id = r.id and reservation_id = p_res_id;
     insert into mm_delivery_stop (run_id, reservation_id, seq) values (r.id, p_res_id, v + 1) returning id into v;
-    update mm_delivery_run set km = null, minutes = null where id = r.id;     -- the route: to find again
+    update mm_delivery_run set km = null, minutes = null, geometry = null where id = r.id;     -- the route: to find again
     return v;
   end;
 
@@ -249,7 +252,7 @@ create or replace package body mm_delivery as
     select run_id into rid from mm_delivery_stop where id = p_stop_id;
     r := planned_(rid);
     delete from mm_delivery_stop where id = p_stop_id;
-    update mm_delivery_run set km = null, minutes = null where id = r.id;
+    update mm_delivery_run set km = null, minutes = null, geometry = null where id = r.id;
   exception
     when no_data_found then
       fail(4, 'Δεν υπάρχει στάση ' || p_stop_id);
@@ -286,7 +289,7 @@ create or replace package body mm_delivery as
     if p_km < 0 or p_minutes < 0 then
       fail(4, 'Το μήκος και ο χρόνος της διαδρομής: όχι αρνητικά');
     end if;
-    update mm_delivery_run set km = round(p_km, 1), minutes = round(p_minutes) where id = r.id;
+    update mm_delivery_run set km = round(p_km, 1), minutes = round(p_minutes), geometry = null where id = r.id;
   end;
 
   procedure set_eta(p_stop_id number, p_eta date) is
@@ -352,6 +355,12 @@ create or replace package body mm_delivery as
     if n = 0 then
       update mm_delivery_run set status = 'D', finished_at = sysdate where id = r.id;
     end if;
+  end;
+
+  procedure set_geometry(p_run_id number, p_geometry clob) is
+    r mm_delivery_run%rowtype := planned_(p_run_id);
+  begin
+    update mm_delivery_run set geometry = p_geometry where id = r.id;
   end;
 
   procedure set_routing(p_lat number, p_lon number, p_start varchar2, p_service number) is

@@ -56,7 +56,7 @@ final class Deliveries {
             where s.run_id = ? order by s.seq""";
 
     private static final String RUNS = """
-            select u.id, u.vehicle_id, v.name vehicle, v.plate, v.driver, u.run_date, u.status, u.km, u.minutes,
+            select u.id, u.vehicle_id, v.name vehicle, v.plate, v.driver, u.run_date, u.status, u.km, u.minutes, u.geometry,
                    u.created_by, u.started_at, u.finished_at
             from mm_delivery_run u join mm_vehicle v on v.id = u.vehicle_id
             """;
