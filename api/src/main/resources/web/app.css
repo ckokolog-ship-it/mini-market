@@ -379,3 +379,10 @@ a.button { display: inline-block; border: 1px solid var(--line); background: var
 .stop.done { opacity: .6; }
 .stop-head { display: flex; justify-content: space-between; gap: 8px; }
 .stop .row a.button, .stop .row button { padding: 10px 14px; }
+/* the vehicle on the maps (the deliveries, the page of the customer), the states of a delivery for its customer */
+.car { background: var(--accent); border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px var(--accent), 0 0 10px rgba(0,0,0,.4); }
+body.track main { max-width: 720px; margin: 0 auto; padding: 12px; }
+.track-state h1 { margin: 4px 0; }
+.track-state.next { border-color: var(--good); background: color-mix(in srgb, var(--good) 12%, var(--panel)); }
+.track-state.next h1 { color: var(--good); }
+.track-state.bad h1 { color: var(--bad); }

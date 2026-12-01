@@ -2641,7 +2641,8 @@ function deliveryBox(o, save) {
     box.replaceChildren(el('h2', {}, 'Παράδοση'), o.delivery === 'Y'
       ? el('dl', { class: 'kv' }, el('dt', {}, 'Διεύθυνση'), el('dd', {}, o.address),
         el('dt', {}, 'Ώρες'), el('dd', {}, windowText(o) || 'όλη τη μέρα'),
-        el('dt', {}, 'Χάρτης'), el('dd', {}, el('a', { href: navUrl(o.lat, o.lon), target: '_blank', rel: 'noopener' }, `${o.lat}, ${o.lon}`)))
+        el('dt', {}, 'Χάρτης'), el('dd', {}, el('a', { href: navUrl(o.lat, o.lon), target: '_blank', rel: 'noopener' }, `${o.lat}, ${o.lon}`)),
+        o.track_token ? [el('dt', {}, 'Για τον πελάτη'), el('dd', {}, trackLink(o.track_token))] : null)
       : el('p', { class: 'muted' }, 'Παραλαβή από το μαγαζί.'),
     o.status !== 'C' ? el('p', { class: 'row' }, el('button', { type: 'button', onclick: edit }, o.delivery === 'Y' ? 'Αλλαγή διεύθυνσης' : 'Για παράδοση στο σπίτι'),
       o.delivery === 'Y' ? el('button', { type: 'button', onclick: () => save({ address: null }) }, 'Παραλαβή από το μαγαζί') : null) : null);
@@ -2702,6 +2703,18 @@ function deliveryBox(o, save) {
   return box;
 }
 
+// the link of a delivery for its customer (/track/#<token>): to send it (SMS, Viber), copied with a press
+function trackLink(token) {
+  const url = (APP ? server : location.origin) + '/track/#' + token;
+  return el('span', { class: 'row' }, el('a', { href: url, target: '_blank', rel: 'noopener' }, 'Πού είναι η παράδοση'),
+    el('button', {
+      type: 'button',
+      onclick: async () => {
+        try { await navigator.clipboard.writeText(url); toast('Ο σύνδεσμος αντιγράφηκε: στείλ\' τον στον πελάτη'); } catch (e) { prompt('Ο σύνδεσμος για τον πελάτη:', url); }
+      },
+    }, 'Αντιγραφή συνδέσμου'));
+}
+
 async function deliveriesPage(params) {
   const date = params.get('date') || isoToday();
   const go = (d) => { location.hash = '#/deliveries?date=' + d; };
@@ -2718,6 +2731,73 @@ async function deliveriesPage(params) {
   let depotPick = null;            // the next press on the map: the point of the shop (the settings below)
   try { map = await newMap(div, ATHENS, 12); layer = window.L.layerGroup().addTo(map); } catch (e) { div.hidden = true; }
   if (map) map.on('click', (ev) => { if (depotPick) depotPick(ev.latlng); });
+  // the vehicles on the road: their own layer (not redrawn with the rest), asked again every 5 seconds
+  const carLayer = map ? window.L.layerGroup().addTo(map) : null;
+  const cars = {};
+  const sims = {};                 // the simulations running here: run -> its timer
+  const putCars = (runs) => {
+    if (!carLayer) return;
+    const seen = new Set();
+    runs.filter((r) => r.status === 'S' && r.pos_lat !== null && r.pos_lat !== undefined).forEach((r) => {
+      seen.add(r.id);
+      const at = [Number(r.pos_lat), Number(r.pos_lon)];
+      if (cars[r.id]) cars[r.id].setLatLng(at);
+      else cars[r.id] = window.L.marker(at, { icon: window.L.divIcon({ className: 'car', iconSize: [22, 22] }), zIndexOffset: 1000 })
+        .bindTooltip(`${r.vehicle} · ${hhmi(r.pos_at)}`).addTo(carLayer);
+    });
+    Object.keys(cars).forEach((k) => { if (!seen.has(Number(k))) { cars[k].remove(); delete cars[k]; } });
+  };
+  const carTimer = setInterval(async () => {
+    if (!location.hash.startsWith('#/deliveries')) { clearInterval(carTimer); Object.values(sims).forEach(clearInterval); return; }
+    try { putCars((await api('deliveries?date=' + date)).runs); } catch (e) { /* the next time */ }
+  }, 5000);
+  // a simulation of the drive (no driver, no GPS yet): the vehicle along its route, a stop "delivered" as it reaches
+  // it, the positions to the server as a phone would send them (the page of the customer sees it too)
+  const simulate = async (shown) => {
+    if (sims[shown.id]) { clearInterval(sims[shown.id]); delete sims[shown.id]; draw(); return; }
+    // the run as it is now (the driver may have marked stops since this page was drawn)
+    let r;
+    try { r = await api('deliveries/runs/' + shown.id); } catch (e) { fail(e); return; }
+    if (r.status !== 'S') { draw(); return; }
+    const left = r.stops.filter((x) => x.status === 'P');
+    const path = r.geometry ? decodePolyline(r.geometry) : left.map((x) => [Number(x.lat), Number(x.lon)]);
+    if (!path.length || !left.length) return;
+    const near = (pt, from) => {      // the point of the path nearest to a stop, from where the vehicle is
+      let best = from;
+      let bd = Infinity;
+      for (let i = from; i < path.length; i++) {
+        const dd = (path[i][0] - pt[0]) ** 2 + (path[i][1] - pt[1]) ** 2;
+        if (dd < bd) { bd = dd; best = i; }
+      }
+      return best;
+    };
+    let i = 0;
+    let k = 0;
+    let wait = 0;
+    let target = near([Number(left[0].lat), Number(left[0].lon)], 0);
+    const step = Math.max(1, Math.round(path.length / 90));      // the whole route in about a minute and a half
+    let busy = false;                // (a tick while the one before still waits for the server: skipped)
+    const stop = () => { clearInterval(sims[r.id]); delete sims[r.id]; };
+    const tick = async () => {
+      if (wait > 0) { wait -= 1; return; }
+      i = Math.min(i + step, target);
+      try { await api(`deliveries/runs/${r.id}/position`, { lat: path[i][0], lon: path[i][1] }); } catch (e) { fail(e); stop(); return; }
+      if (cars[r.id]) cars[r.id].setLatLng(path[i]);
+      if (i < target) return;
+      try { await api(`deliveries/stops/${left[k].id}`, { status: 'D' }); } catch (e) { fail(e); }
+      k += 1;
+      wait = 3;
+      if (k >= left.length) { stop(); toast('Η προσομοίωση τελείωσε: όλες οι στάσεις παραδόθηκαν'); }
+      else target = near([Number(left[k].lat), Number(left[k].lon)], i);
+      await draw();
+    };
+    sims[r.id] = setInterval(async () => {
+      if (busy || !sims[r.id]) return;
+      busy = true;
+      try { await tick(); } finally { busy = false; }
+    }, 1000);
+    draw();
+  };
   const call = async (path, body) => {
     try { await api(path, body); await draw(); } catch (e) { fail(e); }
   };
@@ -2823,6 +2903,10 @@ async function deliveriesPage(params) {
                   onclick: () => { const n = prompt('Γιατί δεν παραδόθηκε;'); if (n) call(`deliveries/stops/${s.id}`, { status: 'F', note: n }); },
                 }, '✗')] : null))))
           : el('p', { class: 'muted' }, 'Καμία στάση ακόμα.'),
+        r.status === 'S' ? el('p', { class: 'row' },
+          el('button', { type: 'button', class: sims[r.id] ? 'danger' : null, onclick: () => simulate(r) },
+            sims[r.id] ? 'Σταμάτα την προσομοίωση' : 'Προσομοίωση της διαδρομής'),
+          el('span', { class: 'muted' }, r.pos_at ? `Θέση: ${hhmi(r.pos_at)}` : 'Καμία θέση ακόμα (το κινητό του οδηγού, ή η προσομοίωση)')) : null,
         open ? el('p', { class: 'row' },
           el('button', { type: 'button', class: 'primary', disabled: !r.stops.length, onclick: () => call(`deliveries/runs/${r.id}/start`, {}) }, 'Στον δρόμο'),
           el('button', {
@@ -2833,6 +2917,7 @@ async function deliveriesPage(params) {
     out.replaceChildren(best || '', pending, ...runs, act('DELIVERIES', 'VEHICLES') ? vehiclesBox(d.vehicles, draw) : null,
       act('DELIVERIES', 'VEHICLES') ? routingBox(routing, (fn) => { depotPick = fn; }, draw) : null);
     out.querySelectorAll('.dot').forEach((x) => { x.style.background = x.dataset.color; });
+    putCars(d.runs);
   }
   await draw();
 }
@@ -2905,6 +2990,7 @@ function vehiclesBox(rows, done) {
 // the phone of the driver: the runs of today, the stops in their order; asks again every minute (a new stop,
 // another order: the shop changed the run)
 let driverTimer = null;
+let driverGps = null;
 async function driverPage() {
   const out = el('div');
   show(el('h1', {}, 'Διανομή'), out);
@@ -2944,6 +3030,19 @@ async function driverPage() {
   }
   await draw();
   if (!driverTimer) driverTimer = setInterval(draw, 60000);
+  // its GPS, when the browser gives it (a secure page: https, or the app; on http: not offered), every 20 s
+  if (navigator.geolocation && window.isSecureContext && !driverGps) {
+    let last = 0;
+    driverGps = navigator.geolocation.watchPosition(async (pos) => {
+      if (Date.now() - last < 20000 || !location.hash.startsWith('#/driver')) return;
+      last = Date.now();
+      try {
+        const d = await api('driver');
+        const r = d.runs.find((x) => x.status === 'S');
+        if (r) await api(`driver/runs/${r.id}/position`, { lat: pos.coords.latitude, lon: pos.coords.longitude });
+      } catch (e) { /* the next time */ }
+    }, () => { /* no GPS: the shop sees no position */ }, { enableHighAccuracy: true, maximumAge: 10000 });
+  }
 }
 
 // -- the office: the documents but the retail receipts (as the form «Τιμολόγια»), the receipts and

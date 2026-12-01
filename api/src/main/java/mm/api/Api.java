@@ -140,6 +140,8 @@ final class Api {
                         body = login(c, in, ex);
                     } else if ("GET".equals(method) && p.length == 1 && "health".equals(p[0])) {
                         body = route(c, null, p, q);
+                    } else if ("track".equals(p[0]) && "GET".equals(method)) {    // where a delivery is: no login
+                        body = Track.get(c, p);
                     } else if ("shop".equals(p[0])) {         // the page of the customers: no login
                         body = "POST".equals(method) ? Shop.post(c, p, in, ex.getRemoteAddress().getAddress().getHostAddress())
                                 : Shop.get(c, p, q);
