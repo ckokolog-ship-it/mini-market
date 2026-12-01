@@ -1,6 +1,6 @@
 # routing.yaml -- the routes of the deliveries in k3s (docs/ODIGIES_DIANOMES.md, step 3): the namespace routing,
 #   osrm   the roads of Attica (OpenStreetMap): the first time its init containers fetch the map of Greece
-#          (download.geofabrik.de, ~450 MB), cut Attica (osmium), and prepare it (osrm-extract, -partition, -customize:
+#          (download.geofabrik.de, ~450 MB), cut Attica (osmconvert, in 400 MB), and prepare it (osrm-extract, -partition, -customize:
 #          some minutes); kept in its volume (local-path), the next start: at once. Inside the cluster only.
 #   vroom  the best order of the stops, which order in which vehicle (VROOM, on osrm): the mm-api of k3s at
 #          http://vroom.routing.svc.cluster.local:8400; the mm-api of the shop (Windows) at http://<a node>:8400.
@@ -46,16 +46,16 @@ spec:
             - |
               set -e
               [ -s /data/attica.osm.pbf ] && { echo "== the map: there already"; exit 0; }
-              apt-get update -qq && apt-get install -y -qq --no-install-recommends osmium-tool curl ca-certificates >/dev/null
+              apt-get update -qq && apt-get install -y -qq --no-install-recommends osmctools curl ca-certificates >/dev/null
               # Greece once (a try that failed later: not fetched again); whole, then renamed
               if [ ! -s /data/greece.osm.pbf ]; then
                 curl -fsSL -o /data/greece.osm.pbf.part https://download.geofabrik.de/europe/greece-latest.osm.pbf
                 mv /data/greece.osm.pbf.part /data/greece.osm.pbf
               fi
-              # strategy simple: one pass, only the ids inside the box kept (complete_ways, the default, kept those of
-              # all of Greece: 2.7 GB, the kernel killed it, the node choked)
-              osmium extract -s simple -b 23.30,37.65,24.15,38.30 /data/greece.osm.pbf -o /data/attica.osm.pbf.part \
-                -f pbf --overwrite
+              # osmconvert: its tables in a fixed memory (--hash-memory, MB). osmium kept tables of every id of Greece:
+              # 2.7 GB by default, 1 GB with -s simple -- both killed (the node choked, then its limit)
+              osmconvert /data/greece.osm.pbf -b=23.30,37.65,24.15,38.30 --hash-memory=400 --drop-broken-refs \
+                --out-pbf -o=/data/attica.osm.pbf.part
               mv /data/attica.osm.pbf.part /data/attica.osm.pbf
               rm -f /data/greece.osm.pbf
               echo "== the map of Attica: $(du -h /data/attica.osm.pbf | cut -f1)"
