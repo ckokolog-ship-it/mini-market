@@ -143,12 +143,13 @@ final class Route {
         Map<String, Object> req = new LinkedHashMap<>();
         req.put("vehicles", vehicles);
         req.put("jobs", jobs);
-        req.put("options", Map.of("g", false));
+        req.put("options", Map.of("g", true));            // (the route on the roads too: for the maps)
         Map<?, ?> res = ask(req);
 
         // the answer: for each run its orders in their order, with their arrival
         Map<Long, List<long[]>> plan = new LinkedHashMap<>();
         Map<Long, double[]> totals = new HashMap<>();
+        Map<Long, String> geometry = new HashMap<>();
         if (res.get("routes") instanceof List<?> routes) {
             for (Object x : routes) {
                 Map<?, ?> route = (Map<?, ?>) x;
@@ -162,6 +163,9 @@ final class Route {
                 }
                 plan.put(run, steps);
                 totals.put(run, new double[] {num(route.get("distance")), num(route.get("duration"))});
+                if (route.get("geometry") instanceof String g && !g.isEmpty()) {
+                    geometry.put(run, g);
+                }
             }
         }
         // written: first every stop that moves out of its run, then into the runs, in their order
@@ -214,6 +218,15 @@ final class Route {
                 cs.setBigDecimal(3, BigDecimal.valueOf(t[0] / 1000.0));
                 cs.setBigDecimal(4, BigDecimal.valueOf(t[1] / 60.0));
                 cs.execute();
+            }
+            if (geometry.containsKey(run)) {
+                java.sql.Clob g = c.createClob();
+                g.setString(1, geometry.get(run));
+                try (CallableStatement cs = c.prepareCall("begin mm_delivery.set_geometry(?, ?); end;")) {
+                    cs.setLong(1, run);
+                    cs.setClob(2, g);
+                    cs.execute();
+                }
             }
             for (long[] s : e.getValue()) {
                 LocalDateTime at = day.atStartOfDay().plusSeconds(s[1]);
