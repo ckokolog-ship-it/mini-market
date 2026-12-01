@@ -104,6 +104,9 @@ final class Deliveries {
         if (n == 2 && "routing".equals(p[1])) {
             return Route.setRouting(c, in);
         }
+        if (n == 2 && "track-url".equals(p[1])) {
+            return Route.setTrackUrl(c, in);
+        }
         if (n >= 2 && "vehicles".equals(p[1]) && n <= 3) {
             try (CallableStatement cs = c.prepareCall("begin ? := mm_delivery.vehicle_save(?, ?, ?, ?, ?, ?); end;")) {
                 cs.registerOutParameter(1, Types.NUMERIC);

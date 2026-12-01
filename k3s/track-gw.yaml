@@ -1,0 +1,84 @@
+# track-gw.yaml -- the only door of the mini market to the internet: the page of the customer for its delivery
+# (/track/#<token>, docs/ODIGIES_DIANOMES.md), and nothing else. An nginx that lets through only
+#   GET /track/                                              the page
+#   GET /web/app.css, leaflet.css, leaflet.js, track.js      its files
+#   GET /api/track/<token>                                   where the delivery is (no login: the token is the key)
+# to mm-api; anything else (the login, the till, the rest of /api/): 404. At most 10 requests a second in all (burst
+# 40). On the port 8500 of every node (ServiceLB); k3s/funnel.sh puts it on the internet with https (Tailscale Funnel).
+# Applied by k3s/deploy.sh, with mm-api.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: track-gw
+  namespace: mm
+data:
+  default.conf: |
+    limit_req_zone $server_name zone=all:1m rate=10r/s;
+    upstream mm_api {
+      server mm-api.mm.svc.cluster.local:8300;
+    }
+    server {
+      listen 8080;
+      server_tokens off;
+      client_max_body_size 1k;
+      limit_req zone=all burst=40 nodelay;
+      limit_req_status 429;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header Authorization "";
+      proxy_set_header Cookie "";
+
+      location = /track { return 301 /track/; }
+      location = /track/ {
+        limit_except GET { deny all; }
+        proxy_pass http://mm_api;
+      }
+      location ~ ^/web/(app\.css|leaflet\.css|leaflet\.js|track\.js)$ {
+        limit_except GET { deny all; }
+        proxy_pass http://mm_api;
+      }
+      location ~ "^/api/track/[0-9a-z]{32,48}$" {     # (in quotes: its braces)
+        limit_except GET { deny all; }
+        proxy_pass http://mm_api;
+      }
+      location / { return 404; }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: track-gw
+  namespace: mm
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: track-gw}
+  template:
+    metadata:
+      labels: {app: track-gw}
+    spec:
+      containers:
+        - name: nginx
+          image: docker.io/nginxinc/nginx-unprivileged:1.27-alpine
+          ports: [{containerPort: 8080}]
+          readinessProbe:
+            tcpSocket: {port: 8080}
+            periodSeconds: 10
+          resources:
+            requests: {memory: 16Mi}
+            limits: {memory: 64Mi}
+          volumeMounts:
+            - {name: conf, mountPath: /etc/nginx/conf.d}
+      volumes:
+        - name: conf
+          configMap: {name: track-gw}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: track-gw
+  namespace: mm
+spec:
+  type: LoadBalancer              # (ServiceLB: the port 8500 of every node, for k3s/funnel.sh)
+  selector: {app: track-gw}
+  ports: [{port: 8500, targetPort: 8080}]

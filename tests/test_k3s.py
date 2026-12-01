@@ -84,4 +84,24 @@ def test_the_routes_of_the_deliveries():
     assert svc['type'] == 'LoadBalancer' and svc['ports'] == [{'port': 8400, 'targetPort': 3000}]
     assert 'http://vroom.routing.svc.cluster.local:8400' in text('k3s', 'mm-api.yaml')
     assert '$K apply -f "$HERE/routing.yaml"' in text('k3s', 'deploy.sh')
-    assert 'for f in mm-api.yaml routing.yaml deploy.sh' in text('k3s', 'ship.sh')
+    assert 'for f in mm-api.yaml routing.yaml track-gw.yaml deploy.sh' in text('k3s', 'ship.sh')
+
+
+def test_the_door_to_the_internet():
+    """track-gw.yaml: only the page of the customer through (the paths, GET), a limit of requests, on the port 8500;
+    deploy.sh applies it, ship.sh takes it; funnel.sh (forms1): Tailscale Funnel to it, after it answers"""
+    docs = list(yaml.safe_load_all(text('k3s', 'track-gw.yaml')))
+    conf = [d for d in docs if d['kind'] == 'ConfigMap'][0]['data']['default.conf']
+    locs = re.findall(r'^\s*location (.+?) \{', conf, re.M)
+    assert [x.strip() for x in locs] == ['= /track', '= /track/', '~ ^/web/(app\\.css|leaflet\\.css|leaflet\\.js|track\\.js)$',
+                                         '~ "^/api/track/[0-9a-z]{32,48}$"', '/']
+    assert conf.count('limit_except GET { deny all; }') == 3 and 'location / { return 404; }' in conf
+    assert 'limit_req zone=all burst=40 nodelay;' in conf and 'proxy_set_header Authorization "";' in conf
+    svc = [d for d in docs if d['kind'] == 'Service'][0]['spec']
+    assert svc['type'] == 'LoadBalancer' and svc['ports'] == [{'port': 8500, 'targetPort': 8080}]
+    assert '$K apply -f "$HERE/track-gw.yaml"' in text('k3s', 'deploy.sh')
+    assert 'for f in mm-api.yaml routing.yaml track-gw.yaml deploy.sh' in text('k3s', 'ship.sh')
+    f = text('k3s', 'funnel.sh')
+    assert 'TARGET=${TRACK_TARGET:-http://192.168.178.211:8500}' in f and 'sudo tailscale funnel --bg "$TARGET"' in f
+    assert f.index('"$TARGET/track/"') < f.index('install.sh')                    # the door first, then the internet
+    subprocess.run(['bash', '-n', os.path.join(ROOT, 'k3s', 'funnel.sh')], check=True)

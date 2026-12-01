@@ -51,6 +51,10 @@ create or replace package mm_delivery as
   -- where the vehicle of a run on the road is now (the phone of its driver; the shop: a simulation)
   procedure set_position(p_run_id number, p_lat number, p_lon number, p_user varchar2 default null);
 
+  -- the address of the page of the customers on the internet (TRACK_URL: https://..., e.g. Tailscale Funnel); null:
+  -- the links of the orders by the address of this server
+  procedure set_track_url(p_url varchar2);
+
 end mm_delivery;
 /
 
@@ -378,6 +382,17 @@ create or replace package body mm_delivery as
       fail(5, 'Η θέση: πλάτος -90 ως 90, μήκος -180 ως 180');
     end if;
     update mm_delivery_run set pos_lat = round(p_lat, 6), pos_lon = round(p_lon, 6), pos_at = sysdate where id = r.id;
+  end;
+
+  procedure set_track_url(p_url varchar2) is
+    u varchar2(200) := rtrim(trim(p_url), '/');
+  begin
+    if u is not null and not regexp_like(u, '^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$') then
+      fail(6, 'Η δημόσια διεύθυνση: https://όνομα, π.χ. https://track.tail1234.ts.net');
+    end if;
+    merge into mm_setting s using (select 'TRACK_URL' name from dual) x on (s.name = x.name)
+    when matched then update set s.value = u
+    when not matched then insert (name, value) values ('TRACK_URL', u);
   end;
 
   procedure set_routing(p_lat number, p_lon number, p_start varchar2, p_service number) is

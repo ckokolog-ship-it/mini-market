@@ -68,4 +68,7 @@ fi
 [ -f "$HERE/routing.yaml" ] && $K apply -f "$HERE/routing.yaml" >/dev/null && echo "== routing.yaml (osrm, vroom)"
 sed -e "s#@TAG@#$TAG#g" -e "s#@DB_URL@#$DB_URL#g" "$HERE/mm-api.yaml" | $K apply -f -
 $K -n $N rollout status deploy/mm-api --timeout=300s
+# the only door to the internet: the page of the customers (track-gw.yaml; after mm-api: its namespace)
+[ -f "$HERE/track-gw.yaml" ] && $K apply -f "$HERE/track-gw.yaml" >/dev/null && $K -n $N rollout restart deploy/track-gw >/dev/null \
+  && echo "== track-gw.yaml (the page of the customers: the port 8500)"
 status

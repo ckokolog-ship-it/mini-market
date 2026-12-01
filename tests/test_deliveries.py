@@ -15,10 +15,14 @@ import os
 import shutil
 import subprocess
 import threading
+import time
+import urllib.error
 import urllib.parse
+import urllib.request
 
 import oracledb
 import pytest
+import yaml
 
 import test_api
 from test_api import get, post
@@ -396,14 +400,15 @@ def test_the_best_routes_of_a_day(api, users, dv):
     rid = post(api, '/api/deliveries/runs', {'vehicle_id': v, 'date': TODAY.isoformat()})['id']
     post(api, f'/api/deliveries/runs/{rid}/stops', {'order_id': o[0]})
     # no shop yet: no routes
-    assert get(api, '/api/deliveries')['routing'] == {'lat': None, 'lon': None, 'start': '09:00', 'service': 3, 'on': True}
+    assert get(api, '/api/deliveries')['routing'] == {'lat': None, 'lon': None, 'start': '09:00', 'service': 3, 'on': True,
+                                                      'track_url': None}
     assert post(api, '/api/deliveries/plan', {'date': TODAY.isoformat()}, status=400)['error'] == 'no_depot'
     # the settings: a manager (DELIVERIES.VEHICLES), not a cashier; their rules
     assert post(api, '/api/deliveries/routing', {'lat': 37.9, 'lon': 23.7}, token='CASHIER', status=403)['error'] == 'forbidden'
     assert post(api, '/api/deliveries/routing', {'lat': 37.9, 'lon': 23.7, 'start': '9'}, status=400)['error'] == 'MM-206'
     assert post(api, '/api/deliveries/routing', {'lat': 37.9, 'lon': 23.7, 'service': 90}, status=400)['error'] == 'MM-206'
     r = post(api, '/api/deliveries/routing', {'lat': 37.966, 'lon': 23.728, 'start': '00:05', 'service': 4})
-    assert r == {'lat': 37.966, 'lon': 23.728, 'start': '00:05', 'service': 4, 'on': True}
+    assert r == {'lat': 37.966, 'lon': 23.728, 'start': '00:05', 'service': 4, 'on': True, 'track_url': None}
     Vroom.asked.clear()
     out = post(api, '/api/deliveries/plan', {'date': TODAY.isoformat()})
     req = Vroom.asked[0]
@@ -482,3 +487,65 @@ def test_where_the_delivery_is_for_its_customer(api, users, dv):
     # the page itself: no login, the same rules of security
     r = test_api.NO_PROXY.open(api + '/track/', timeout=10)
     assert r.status == 200 and b'track.js' in r.read() and "img-src 'self' data: https://tile.openstreetmap.org" in r.headers['Content-Security-Policy']
+
+
+def test_the_address_on_the_internet_and_the_door(api, users, dv):
+    """TRACK_URL (the links of the customers by the address on the internet), and the door of k3s (track-gw.yaml): the
+    real nginx in Docker before this mm-api lets through only the page of the customer, its files and its delivery"""
+    db, ids, v, o = dv
+    assert post(api, '/api/deliveries/track-url', {'url': 'http://x.example'}, status=400)['error'] == 'MM-206'
+    assert post(api, '/api/deliveries/track-url', {'url': 'https://x'}, token='CASHIER', status=403)['error'] == 'forbidden'
+    r = post(api, '/api/deliveries/track-url', {'url': 'https://track.tail1234.ts.net/'})
+    assert r['track_url'] == 'https://track.tail1234.ts.net'
+    assert get(api, f'/api/orders/{o[0]}')['track_url'] == 'https://track.tail1234.ts.net'
+    assert post(api, '/api/deliveries/track-url', {'url': None})['track_url'] is None
+    token = db.one('select track_token from mm_reservation where id = :i', i=o[0])[0]
+
+    if not shutil.which('docker') or subprocess.run(['docker', 'info'], capture_output=True).returncode:
+        pytest.skip('no Docker: the door not tried')
+    conf = yaml.safe_load(open(os.path.join(HERE, '..', 'k3s', 'track-gw.yaml'), encoding='utf-8').read().split('---')[0])
+    text = conf['data']['default.conf']
+    port = api.rsplit(':', 1)[1]
+    text = text.replace('server mm-api.mm.svc.cluster.local:8300;', f'server 127.0.0.1:{port};')
+    d = os.path.join(os.environ.get('TMPDIR', '/tmp'), 'mm-track-gw-' + ids['tag'])
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, 'default.conf'), 'w') as f:
+        f.write(text.replace('listen 8080;', 'listen 18500;'))
+    image = [c for c in yaml.safe_load_all(open(os.path.join(HERE, '..', 'k3s', 'track-gw.yaml'), encoding='utf-8'))
+             if c['kind'] == 'Deployment'][0]['spec']['template']['spec']['containers'][0]['image']
+    run = subprocess.run(['docker', 'run', '-d', '--rm', '--network', 'host', '-v', d + ':/etc/nginx/conf.d:ro', image],
+                         capture_output=True, text=True)
+    if run.returncode:
+        pytest.skip('the image of nginx: ' + run.stderr[-200:])
+    cid = run.stdout.strip()
+    try:
+        gw = 'http://127.0.0.1:18500'
+        for _ in range(40):
+            try:
+                test_api.NO_PROXY.open(gw + '/track/', timeout=2)
+                break
+            except Exception:  # noqa: BLE001  (still starting)
+                time.sleep(0.25)
+
+        def code(path, method='GET', headers=None):
+            req = urllib.request.Request(gw + path, method=method, headers=headers or {},
+                                         data=b'{}' if method == 'POST' else None)
+            try:
+                return test_api.NO_PROXY.open(req, timeout=5).status
+            except urllib.error.HTTPError as e:
+                return e.code
+        # through: the page, its four files, the delivery by its token
+        for p in ('/track/', '/web/app.css', '/web/leaflet.css', '/web/leaflet.js', '/web/track.js', '/api/track/' + token):
+            assert code(p) == 200, p
+        assert json.loads(test_api.NO_PROXY.open(gw + '/api/track/' + token, timeout=5).read())['state'] == 'waiting'
+        # not through: the rest of the mini market, a login, a write, a token of a session
+        for p in ('/web/', '/web/index.html', '/web/app.js', '/shop/', '/api/health', '/api/items', '/api/orders',
+                  '/api/track/', '/api/track/' + token + '/x', '/api/auth/me', '/', '/track/../api/items'):
+            assert code(p) == 404, p
+        assert code('/api/auth/login', 'POST') == 404
+        assert code('/api/track/' + token, 'POST') == 403
+        mgr = test_api.TOKENS['MANAGER']
+        assert code('/api/items', headers={'Authorization': 'Bearer ' + mgr}) == 404
+    finally:
+        subprocess.run(['docker', 'stop', cid], capture_output=True)
+        shutil.rmtree(d, ignore_errors=True)
