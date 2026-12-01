@@ -28,6 +28,7 @@ import java.util.Map;
  *   POST /api/deliveries/runs/{id}/order {stops: [ids], km, minutes, etas: {id: "YYYY-MM-DDTHH:MI"}}
  *                                               the order of its stops (the route), its length and time
  *   POST /api/deliveries/runs/{id}/start        on the road
+ *   POST /api/deliveries/runs/{id}/position {lat, lon}      where it is (the shop: a simulation)
  *   POST /api/deliveries/runs/{id}/cancel       out (only planned)
  *   POST /api/deliveries/stops/{id}/delete      a stop out of a planned run
  *   POST /api/deliveries/stops/{id} {status D|F, note}      delivered, or not (the shop for the driver)
@@ -37,6 +38,7 @@ import java.util.Map;
  *   GET  /api/driver                            the phone of the driver: its runs of today (planned, on the
  *                                               road), their stops with the address, the phone, the window
  *   POST /api/driver/runs/{id}/start            its run on the road
+ *   POST /api/driver/runs/{id}/position {lat, lon}          where it is (the GPS of the phone)
  *   POST /api/driver/stops/{id} {status D|F, note}          a stop delivered, or not       (DRIVER)
  * </pre>
  * The driver: a user of the shop with the role DRIVER, the driver of a vehicle (MM_VEHICLE.DRIVER); only the
@@ -57,6 +59,7 @@ final class Deliveries {
 
     private static final String RUNS = """
             select u.id, u.vehicle_id, v.name vehicle, v.plate, v.driver, u.run_date, u.status, u.km, u.minutes, u.geometry,
+                   u.pos_lat, u.pos_lon, u.pos_at,
                    u.created_by, u.started_at, u.finished_at
             from mm_delivery_run u join mm_vehicle v on v.id = u.vehicle_id
             """;
@@ -156,6 +159,10 @@ final class Deliveries {
                     Db.exec(c, "begin mm_delivery.start_run(?); end;", id);
                     return run(c, id);
                 }
+                case "position" -> {                    // (the shop: a simulation of the drive)
+                    position(c, id, in, null);
+                    return Map.of("ok", true);
+                }
                 case "cancel" -> {
                     Db.exec(c, "begin mm_delivery.cancel_run(?); end;", id);
                     return Map.of("ok", true, "id", id);
@@ -177,13 +184,14 @@ final class Deliveries {
 
     /** POST /api/orders/{id}/delivery: the address of an order */
     static void setDelivery(Connection c, long order, Map<String, Object> in) throws SQLException {
-        try (CallableStatement cs = c.prepareCall("begin mm_delivery.set_delivery(?, ?, ?, ?, ?, ?); end;")) {
+        try (CallableStatement cs = c.prepareCall("begin mm_delivery.set_delivery(?, ?, ?, ?, ?, ?, ?); end;")) {
             cs.setLong(1, order);
             cs.setString(2, Http.text(in, "address", false));
             cs.setBigDecimal(3, Http.decimal(in, "lat", null));
             cs.setBigDecimal(4, Http.decimal(in, "lon", null));
             cs.setString(5, Http.text(in, "from", false));
             cs.setString(6, Http.text(in, "to", false));
+            cs.setString(7, Track.newToken());          // (its link for the customer: kept if it has one)
             cs.execute();
         }
     }
@@ -208,7 +216,21 @@ final class Deliveries {
         if (p.length == 3 && "stops".equals(p[1])) {
             return done(c, Http.id(p[2]), in, u.username());
         }
+        if (p.length == 4 && "runs".equals(p[1]) && "position".equals(p[3])) {     // its GPS
+            position(c, Http.id(p[2]), in, u.username());
+            return Map.of("ok", true);
+        }
         throw new Http.Fail(404, "not_found", "no such endpoint");
+    }
+
+    private static void position(Connection c, long run, Map<String, Object> in, String user) throws SQLException {
+        try (CallableStatement cs = c.prepareCall("begin mm_delivery.set_position(?, ?, ?, ?); end;")) {
+            cs.setLong(1, run);
+            cs.setBigDecimal(2, Http.decimal(in, "lat", null));
+            cs.setBigDecimal(3, Http.decimal(in, "lon", null));
+            cs.setString(4, user);
+            cs.execute();
+        }
     }
 
     private static Object done(Connection c, long stop, Map<String, Object> in, String user) throws SQLException {

@@ -1358,5 +1358,11 @@ begin
   -- the route of a run on the roads (VROOM, OSRM: an encoded polyline, from the shop to the shop), for the maps;
   -- gone when its stops or their order change by hand
   add_col('MM_DELIVERY_RUN', 'GEOMETRY', 'geometry clob');
+  -- where the vehicle of a run on the road is now (the phone of the driver, or a simulation): its last point
+  add_col('MM_DELIVERY_RUN', 'POS_LAT', 'pos_lat number(9,6)');
+  add_col('MM_DELIVERY_RUN', 'POS_LON', 'pos_lon number(9,6)');
+  add_col('MM_DELIVERY_RUN', 'POS_AT', 'pos_at date');
+  -- the page of the customer: where its delivery is (/track/#<token>: random, given with its address)
+  add_col('MM_RESERVATION', 'TRACK_TOKEN', 'track_token varchar2(48) constraint mm_reservation_track_uk unique');
 end;
 /

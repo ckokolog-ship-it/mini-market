@@ -17,17 +17,19 @@ import java.util.Map;
  * maps, leaflet.js and leaflet.css: the deliveries, from the tiles of OpenStreetMap).
  */
 final class Web {
-    private static final Map<String, String> FILES = Map.of(
-            "index.html", "text/html; charset=utf-8",
-            "app.js", "text/javascript; charset=utf-8",
-            "codes.js", "text/javascript; charset=utf-8",
-            "scan.js", "text/javascript; charset=utf-8",
-            "shop.html", "text/html; charset=utf-8",
-            "shop.js", "text/javascript; charset=utf-8",
-            "zxing.min.js", "text/javascript; charset=utf-8",
-            "leaflet.js", "text/javascript; charset=utf-8",
-            "leaflet.css", "text/css; charset=utf-8",
-            "app.css", "text/css; charset=utf-8");
+    private static final Map<String, String> FILES = Map.ofEntries(
+            Map.entry("index.html", "text/html; charset=utf-8"),
+            Map.entry("app.js", "text/javascript; charset=utf-8"),
+            Map.entry("codes.js", "text/javascript; charset=utf-8"),
+            Map.entry("scan.js", "text/javascript; charset=utf-8"),
+            Map.entry("shop.html", "text/html; charset=utf-8"),
+            Map.entry("shop.js", "text/javascript; charset=utf-8"),
+            Map.entry("zxing.min.js", "text/javascript; charset=utf-8"),
+            Map.entry("leaflet.js", "text/javascript; charset=utf-8"),
+            Map.entry("leaflet.css", "text/css; charset=utf-8"),
+            Map.entry("app.css", "text/css; charset=utf-8"),
+            Map.entry("track.html", "text/html; charset=utf-8"),
+            Map.entry("track.js", "text/javascript; charset=utf-8"));
     private static final String CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; "
             + "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
@@ -46,8 +48,8 @@ final class Web {
                 ex.sendResponseHeaders(405, -1);
                 return;
             }
-            if ("/".equals(path) || "/web".equals(path) || "/shop".equals(path)) {
-                ex.getResponseHeaders().set("Location", "/shop".equals(path) ? "/shop/" : "/web/");
+            if ("/".equals(path) || "/web".equals(path) || "/shop".equals(path) || "/track".equals(path)) {
+                ex.getResponseHeaders().set("Location", "/shop".equals(path) ? "/shop/" : "/track".equals(path) ? "/track/" : "/web/");
                 ex.sendResponseHeaders(302, -1);
                 return;
             }
@@ -57,6 +59,9 @@ final class Web {
             }
             if ("/shop/".equals(path)) {                  // the page of the customers (no login)
                 name = "shop.html";
+            }
+            if ("/track/".equals(path)) {                 // where a delivery is (no login: its token)
+                name = "track.html";
             }
             String type = name == null ? null : FILES.get(name);
             InputStream in = type == null ? null : Web.class.getResourceAsStream("/web/" + name);

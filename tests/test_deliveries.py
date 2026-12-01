@@ -380,6 +380,9 @@ def test_the_pages_in_a_browser(api, users, dv):
     row = db.one('select r.delivery, r.address, r.window_from, s.status from mm_reservation r '
                  'join mm_delivery_stop s on s.reservation_id = r.id where r.id = :i', i=o[2])
     assert row == ('Y', 'Σταδίου 1', '18:00', 'D')
+    # the simulation delivered the rest: the run done
+    assert db.one("select count(*) from mm_delivery_stop s join mm_delivery_run u on u.id = s.run_id "
+                  "where u.vehicle_id = :v and s.status = 'P'", v=v)[0] == 0
 
 
 def test_the_best_routes_of_a_day(api, users, dv):
@@ -429,3 +432,53 @@ def test_the_best_routes_of_a_day(api, users, dv):
     # on the road: not planned again; a day with no run: nothing to plan
     post(api, f'/api/deliveries/runs/{rid}/start')
     assert post(api, '/api/deliveries/plan', {'date': TODAY.isoformat()}, status=400)['error'] == 'no_runs'
+
+
+def test_where_the_delivery_is_for_its_customer(api, users, dv):
+    """the position of a vehicle on the road (the shop: a simulation; the driver: its GPS), and the page of the
+    customer (GET /api/track/{token}, no login): its state, the stops before it, the vehicle; nothing else"""
+    db, ids, v, o = dv
+    tok = {x: db.one('select track_token from mm_reservation where id = :i', i=x)[0] for x in o[:2]}
+    assert all(t and len(t) >= 32 for t in tok.values()) and tok[o[0]] != tok[o[1]]
+    assert db.one('select track_token from mm_reservation where id = :i', i=o[2])[0] is None      # (no address)
+    track = lambda t, status=200: get(api, '/api/track/' + t, token=None, status=status)       # noqa: E731
+    assert track('0' * 40, 404)['error'] == 'not_found' and track('x', 404)['error'] == 'not_found'
+    t0 = track(tok[o[0]])
+    assert t0['state'] == 'waiting' and t0['vehicle'] is None and t0['name'] == 'Test'
+    assert (t0['window_from'], t0['window_to']) == ('18:00', '20:00') and float(t0['dest']['lat']) == A[0]
+    assert set(t0) == {'shop', 'name', 'state', 'before', 'eta', 'window_from', 'window_to', 'done_at', 'note',
+                       'vehicle', 'dest'}                                    # (no phone, no address in words)
+    # a run: o[1] first, o[0] second
+    rid = post(api, '/api/deliveries/runs', {'vehicle_id': v, 'date': TODAY.isoformat()})['id']
+    for x in (o[1], o[0]):
+        post(api, f'/api/deliveries/runs/{rid}/stops', {'order_id': x})
+    assert post(api, f'/api/deliveries/runs/{rid}/position', {'lat': 37.97, 'lon': 23.72}, status=400)['error'] == 'MM-205'
+    assert track(tok[o[0]])['state'] == 'waiting'                          # planned: not on the road yet
+    run = post(api, f'/api/deliveries/runs/{rid}/start')
+    assert run['pos_lat'] is None and track(tok[o[1]])['vehicle'] is None
+    # where it is: the shop (a simulation), its rules; the driver: only its own
+    assert post(api, f'/api/deliveries/runs/{rid}/position', {'lat': 95, 'lon': 23.7}, status=400)['error'] == 'MM-205'
+    assert post(api, f'/api/deliveries/runs/{rid}/position', {'lat': 37.97, 'lon': 23.72}, token='CASHIER',
+                status=403)['error'] == 'forbidden'
+    assert post(api, f'/api/deliveries/runs/{rid}/position', {'lat': 37.97, 'lon': 23.72})['ok'] is True
+    drv = post(api, '/api/auth/login', {'username': driver_user(db, ids), 'password': test_api.PW}, token=None)['token']
+    assert post(api, f'/api/driver/runs/{rid}/position', {'lat': 37.98, 'lon': 23.73}, token=drv, status=400)['error'] == 'MM-205'
+    fn(db, 'vehicle_save', int, v, 'TST Van ' + ids['tag'], None, driver_user(db, ids), None, None)
+    db.commit()
+    assert post(api, f'/api/driver/runs/{rid}/position', {'lat': 37.98, 'lon': 23.73}, token=drv)['ok'] is True
+    run = get(api, f'/api/deliveries/runs/{rid}')
+    assert (float(run['pos_lat']), float(run['pos_lon'])) == (37.98, 23.73) and run['pos_at']
+    # the customer: next ("coming to you now"), or the stops before it; the vehicle while on the road
+    t1, t0 = track(tok[o[1]]), track(tok[o[0]])
+    assert (t1['state'], t1['before']) == ('next', 0) and (t0['state'], t0['before']) == ('on_the_way', 1)
+    assert float(t1['vehicle']['lat']) == 37.98 and float(t0['vehicle']['lon']) == 23.73
+    stops = {s['order_id']: s['id'] for s in run['stops']}
+    post(api, f'/api/deliveries/stops/{stops[o[1]]}', {'status': 'D'})
+    t1, t0 = track(tok[o[1]]), track(tok[o[0]])
+    assert t1['state'] == 'delivered' and t1['vehicle'] is None and t1['done_at'] and t0['state'] == 'next'
+    post(api, f'/api/deliveries/stops/{stops[o[0]]}', {'status': 'F', 'note': 'Κλειστά'})
+    t0 = track(tok[o[0]])
+    assert t0['state'] == 'failed' and t0['note'] == 'Κλειστά' and t0['vehicle'] is None
+    # the page itself: no login, the same rules of security
+    r = test_api.NO_PROXY.open(api + '/track/', timeout=10)
+    assert r.status == 200 and b'track.js' in r.read() and "img-src 'self' data: https://tile.openstreetmap.org" in r.headers['Content-Security-Policy']

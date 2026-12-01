@@ -65,6 +65,9 @@ function watch(page, errors) {
   await page.fill('input[name=to]', '20:00');
   await page.click('button:has-text("Αποθήκευση")');
   await page.waitForSelector('text=Αλλαγή διεύθυνσης');
+  // its link for the customer
+  const trackUrl = await page.getAttribute('a:has-text("Πού είναι η παράδοση")', 'href');
+  ok(/\/track\/#[0-9a-z]{40,48}$/.test(trackUrl), 'the order: the link for its customer');
   const box = await page.textContent('main');
   ok(box.includes('Σταδίου 1') && box.includes('18:00–20:00'), 'the order: its address, its hours');
   if (SHOTS) await page.screenshot({ path: SHOTS + '/delivery_order.png' });
@@ -108,6 +111,17 @@ function watch(page, errors) {
   await page.waitForSelector('.run .badge:has-text("στον δρόμο")');
   ok(true, 'the run: on the road');
 
+  // the customer, on its phone: the first stop is its own -- coming now
+  const cust = await browser.newContext({ ...devices['Pixel 7'] });
+  await cust.route('https://tile.openstreetmap.org/**', blank);
+  const p3 = await cust.newPage();
+  const errors3 = [];
+  watch(p3, errors3);
+  await p3.goto(trackUrl);
+  await p3.waitForSelector('h1:has-text("Έρχεται τώρα σε εσάς!")');
+  ok((await p3.textContent('main')).includes('επόμενη στάση'), 'the customer: coming to you now');
+  if (SHOTS) await p3.screenshot({ path: SHOTS + '/track_next.png' });
+
   // the driver, on a phone: its run, the stop, the navigation, delivered
   const phone = await browser.newContext({ ...devices['Pixel 7'] });
   await phone.route('https://tile.openstreetmap.org/**', blank);
@@ -125,8 +139,19 @@ function watch(page, errors) {
   await p2.click(`.stop:has-text("${NAME}") button:has-text("Παραδόθηκε")`);
   await p2.waitForSelector(`.stop.done:has-text("${NAME}")`);
   ok((await p2.textContent('h2')).includes('1/3'), 'delivered: one of three');
+  await p3.reload();
+  await p3.waitForSelector('h1:has-text("Παραδόθηκε")');
+  ok(true, 'the customer: delivered');
 
-  ok(!errors.length && !errors2.length, 'no error in the console: ' + errors.concat(errors2).join(' | '));
+  // the simulation: the vehicle along its route, the two stops left delivered, the run done
+  await page.bringToFront();
+  await page.click('.run button:has-text("Προσομοίωση της διαδρομής")');
+  await page.waitForSelector('.map.big .car', { timeout: 20000 });
+  ok(true, 'the simulation: the vehicle on the map');
+  await page.waitForSelector('.run .badge:has-text("τελείωσε")', { timeout: 60000 });
+  ok(true, 'the simulation: every stop delivered, the run done');
+
+  ok(!errors.length && !errors2.length && !errors3.length, 'no error in the console: ' + errors.concat(errors2, errors3).join(' | '));
   await browser.close();
   if (failed) { console.log(`== ${failed} FAILED`); process.exit(1); }
   console.log('== deliveries OK');

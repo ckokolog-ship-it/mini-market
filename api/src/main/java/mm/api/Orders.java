@@ -198,7 +198,7 @@ final class Orders {
         List<Map<String, Object>> r = Db.rows(c, """
                 select r.id, r.name, r.phone, r.customer_id, cu.name customer, r.pickup_date, r.status, r.deposit,
                        r.notes, r.created_by, r.created_at, r.ready_at, r.source, r.confirmed_at, r.doc_id,
-                       r.delivery, r.address, r.lat, r.lon, r.window_from, r.window_to,
+                       r.delivery, r.address, r.lat, r.lon, r.window_from, r.window_to, r.track_token,
                        case when d.id is not null then d.doc_type || ' ' || d.doc_no end doc_text,
                        d.status doc_status
                 from mm_reservation r

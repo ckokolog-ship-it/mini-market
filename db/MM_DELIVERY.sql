@@ -19,7 +19,7 @@ create or replace package mm_delivery as
   -- an order to deliver: its address, its point on the map, its window (HH:MI, both or none); an empty
   -- address: no delivery (picked up at the shop) -- not while it is in a run that waits for it
   procedure set_delivery(p_res_id number, p_address varchar2, p_lat number, p_lon number,
-                         p_from varchar2 default null, p_to varchar2 default null);
+                         p_from varchar2 default null, p_to varchar2 default null, p_token varchar2 default null);
 
   -- a run of a vehicle on a day (today or later); out again while planned (its stops with it)
   function new_run(p_vehicle_id number, p_date date, p_created_by varchar2 default null) return number;
@@ -47,6 +47,9 @@ create or replace package mm_delivery as
 
   -- the route of a run on the roads (an encoded polyline: the best routes), after its order (set_order: gone)
   procedure set_geometry(p_run_id number, p_geometry clob);
+
+  -- where the vehicle of a run on the road is now (the phone of its driver; the shop: a simulation)
+  procedure set_position(p_run_id number, p_lat number, p_lon number, p_user varchar2 default null);
 
 end mm_delivery;
 /
@@ -138,7 +141,7 @@ create or replace package body mm_delivery as
   end;
 
   procedure set_delivery(p_res_id number, p_address varchar2, p_lat number, p_lon number,
-                         p_from varchar2 default null, p_to varchar2 default null) is
+                         p_from varchar2 default null, p_to varchar2 default null, p_token varchar2 default null) is
     r mm_reservation%rowtype;
     n number;
   begin
@@ -176,8 +179,10 @@ create or replace package body mm_delivery as
     elsif p_from >= p_to then
       fail(2, 'Το διάστημα της παράδοσης: το «από» πριν από το «ως»');
     end if;
+    -- its link for the customer, once (the REST layer gives a random one; else, e.g. a demo: dbms_random)
     update mm_reservation set delivery = 'Y', address = trim(p_address), lat = round(p_lat, 6), lon = round(p_lon, 6),
-                              window_from = p_from, window_to = p_to
+                              window_from = p_from, window_to = p_to,
+                              track_token = nvl(track_token, nvl(p_token, lower(dbms_random.string('X', 40))))
     where id = p_res_id;
   end;
 
@@ -361,6 +366,18 @@ create or replace package body mm_delivery as
     r mm_delivery_run%rowtype := planned_(p_run_id);
   begin
     update mm_delivery_run set geometry = p_geometry where id = r.id;
+  end;
+
+  procedure set_position(p_run_id number, p_lat number, p_lon number, p_user varchar2 default null) is
+    r mm_delivery_run%rowtype := run_(p_run_id);
+  begin
+    driver_(r, p_user);
+    if r.status <> 'S' then
+      fail(5, 'Το δρομολόγιο ' || r.id || ' δεν είναι στον δρόμο');
+    elsif p_lat is null or p_lon is null or p_lat not between -90 and 90 or p_lon not between -180 and 180 then
+      fail(5, 'Η θέση: πλάτος -90 ως 90, μήκος -180 ως 180');
+    end if;
+    update mm_delivery_run set pos_lat = round(p_lat, 6), pos_lon = round(p_lon, 6), pos_at = sysdate where id = r.id;
   end;
 
   procedure set_routing(p_lat number, p_lon number, p_start varchar2, p_service number) is
