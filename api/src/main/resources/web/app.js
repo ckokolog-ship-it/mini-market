@@ -2991,6 +2991,36 @@ function vehiclesBox(rows, done) {
 // another order: the shop changed the run)
 let driverTimer = null;
 let driverGps = null;
+// the app (Android): its own GPS, a foreground service that sends also behind Google Maps (DriverGpsPlugin.java)
+let nativeGps;
+let nativeRun = 0;
+function driverNative() {
+  if (nativeGps === undefined) {
+    const C = window.Capacitor;
+    nativeGps = APP && C && C.registerPlugin && C.isPluginAvailable && C.isPluginAvailable('DriverGps') ? C.registerPlugin('DriverGps') : null;
+  }
+  return nativeGps;
+}
+// its run on the road: the GPS on for it; none: off. The line of the page says which.
+async function driverGpsFor(runs, line) {
+  const gps = driverNative();
+  if (!gps) return;
+  const r = runs.find((x) => x.status === 'S');
+  try {
+    if (r && nativeRun !== r.id) {
+      await gps.start({ server, token: session.token, run: r.id });
+      nativeRun = r.id;
+    } else if (!r && nativeRun) {
+      await gps.stop();
+      nativeRun = 0;
+    }
+  } catch (e) {
+    line.textContent = '⚠ ' + (e.message || e);
+    line.className = 'neg';
+    return;
+  }
+  line.textContent = nativeRun ? '📡 Η θέση σας στέλνεται στο μαγαζί (GPS), και πίσω από το Google Maps.' : '';
+}
 async function driverPage() {
   const out = el('div');
   show(el('h1', {}, 'Διανομή'), out);
@@ -3001,7 +3031,9 @@ async function driverPage() {
     if (!location.hash.startsWith('#/driver')) { clearInterval(driverTimer); driverTimer = null; return; }
     let d;
     try { d = await api('driver'); } catch (e) { fail(e); return; }
-    out.replaceChildren(...(d.runs.length ? d.runs.map((r) => {
+    const gpsLine = el('p', { class: 'muted' });
+    driverGpsFor(d.runs, gpsLine);
+    out.replaceChildren(gpsLine, ...(d.runs.length ? d.runs.map((r) => {
       const left = r.stops.filter((s) => s.status === 'P');
       // the whole route in Google Maps: the stops left, in their order (its waypoints: up to 9)
       const route = left.length ? 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='
@@ -3010,7 +3042,7 @@ async function driverPage() {
       return el('section', { class: 'panel' },
         el('h2', {}, `${r.vehicle} · ${RUN_ST[r.status]}`, el('span', { class: 'badge' }, `${r.stops.length - left.length}/${r.stops.length}`)),
         el('p', { class: 'row' },
-          r.status === 'P' ? el('button', { type: 'button', class: 'primary', onclick: () => call(`driver/runs/${r.id}/start`, {}) }, 'Ξεκινάω') : null,
+          r.status === 'P' ? el('button', { type: 'button', class: 'primary', onclick: () => call(`driver/runs/${r.id}/start`, {}) }, 'Ξεκινάω') : null,  // (draw: its GPS on)
           route ? el('a', { class: 'button', href: route, target: '_blank', rel: 'noopener' }, 'Όλη η διαδρομή στον χάρτη') : null),
         r.stops.map((s) => el('div', { class: 'stop' + (s.status !== 'P' ? ' done' : '') },
           el('div', { class: 'stop-head' }, el('strong', {}, `${s.seq}. ${s.name}`), el('span', { class: 'badge' }, STOP_ST[s.status])),
@@ -3031,7 +3063,7 @@ async function driverPage() {
   await draw();
   if (!driverTimer) driverTimer = setInterval(draw, 60000);
   // its GPS, when the browser gives it (a secure page: https, or the app; on http: not offered), every 20 s
-  if (navigator.geolocation && window.isSecureContext && !driverGps) {
+  if (navigator.geolocation && window.isSecureContext && !driverGps && !driverNative()) {
     let last = 0;
     driverGps = navigator.geolocation.watchPosition(async (pos) => {
       if (Date.now() - last < 20000 || !location.hash.startsWith('#/driver')) return;

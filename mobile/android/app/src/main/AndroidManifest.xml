@@ -24,6 +24,12 @@
 
         </activity>
 
+        <!-- the GPS of the driver (DriverGpsService): while its run is on the road, also behind Google Maps -->
+        <service
+            android:name=".DriverGpsService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -35,9 +41,17 @@
         </provider>
     </application>
 
-    <!-- Permissions: the network (the REST service of the shop), the camera (the scans; asked the first time) -->
+    <!-- Permissions: the network (the REST service of the shop), the camera (the scans; asked the first time), the location (below) -->
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- the deliveries: where the phone of the driver is (asked the first time its run is on the road), sent by a
+         foreground service with its notification -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 </manifest>
