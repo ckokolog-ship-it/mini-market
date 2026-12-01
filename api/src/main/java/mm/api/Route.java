@@ -47,7 +47,7 @@ final class Route {
         Map<String, String> v = new HashMap<>();
         for (Map<String, Object> r : Db.rows(c, """
                 select name, value from mm_setting
-                where name in ('DEPOT_LAT', 'DEPOT_LON', 'DELIVERY_START', 'DELIVERY_SERVICE')""")) {
+                where name in ('DEPOT_LAT', 'DEPOT_LON', 'DELIVERY_START', 'DELIVERY_SERVICE', 'TRACK_URL')""")) {
             v.put((String) r.get("name"), (String) r.get("value"));
         }
         Map<String, Object> out = new LinkedHashMap<>();
@@ -56,6 +56,7 @@ final class Route {
         out.put("start", v.getOrDefault("DELIVERY_START", "09:00"));
         out.put("service", Integer.valueOf(v.getOrDefault("DELIVERY_SERVICE", "3")));
         out.put("on", !"off".equalsIgnoreCase(URL));
+        out.put("track_url", v.get("TRACK_URL"));
         return out;
     }
 
@@ -67,6 +68,12 @@ final class Route {
             cs.setBigDecimal(4, Http.decimal(in, "service", null));
             cs.execute();
         }
+        return settings(c);
+    }
+
+    /** POST /api/deliveries/track-url {url}: the address of the page of the customers on the internet (null: none) */
+    static Object setTrackUrl(Connection c, Map<String, Object> in) throws SQLException {
+        Db.exec(c, "begin mm_delivery.set_track_url(?); end;", Http.text(in, "url", false));
         return settings(c);
     }
 

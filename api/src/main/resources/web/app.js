@@ -2642,7 +2642,7 @@ function deliveryBox(o, save) {
       ? el('dl', { class: 'kv' }, el('dt', {}, 'Διεύθυνση'), el('dd', {}, o.address),
         el('dt', {}, 'Ώρες'), el('dd', {}, windowText(o) || 'όλη τη μέρα'),
         el('dt', {}, 'Χάρτης'), el('dd', {}, el('a', { href: navUrl(o.lat, o.lon), target: '_blank', rel: 'noopener' }, `${o.lat}, ${o.lon}`)),
-        o.track_token ? [el('dt', {}, 'Για τον πελάτη'), el('dd', {}, trackLink(o.track_token))] : null)
+        o.track_token ? [el('dt', {}, 'Για τον πελάτη'), el('dd', {}, trackLink(o.track_token, o.track_url))] : null)
       : el('p', { class: 'muted' }, 'Παραλαβή από το μαγαζί.'),
     o.status !== 'C' ? el('p', { class: 'row' }, el('button', { type: 'button', onclick: edit }, o.delivery === 'Y' ? 'Αλλαγή διεύθυνσης' : 'Για παράδοση στο σπίτι'),
       o.delivery === 'Y' ? el('button', { type: 'button', onclick: () => save({ address: null }) }, 'Παραλαβή από το μαγαζί') : null) : null);
@@ -2703,9 +2703,10 @@ function deliveryBox(o, save) {
   return box;
 }
 
-// the link of a delivery for its customer (/track/#<token>): to send it (SMS, Viber), copied with a press
-function trackLink(token) {
-  const url = (APP ? server : location.origin) + '/track/#' + token;
+// the link of a delivery for its customer (/track/#<token>): to send it (SMS, Viber), copied with a press; by the
+// address on the internet when there is one (TRACK_URL: Tailscale Funnel), else by this server's (the house only)
+function trackLink(token, base) {
+  const url = (base || (APP ? server : location.origin)) + '/track/#' + token;
   return el('span', { class: 'row' }, el('a', { href: url, target: '_blank', rel: 'noopener' }, 'Πού είναι η παράδοση'),
     el('button', {
       type: 'button',
@@ -2950,7 +2951,24 @@ function routingBox(r, pick, done) {
         } catch (e) { fail(e); }
       },
     }, el('label', {}, 'Αφετηρία (το μαγαζί)', where), choose, el('label', {}, 'Ώρα έναρξης', start),
-    el('label', {}, 'Λεπτά σε κάθε στάση', service), el('button', { type: 'submit', class: 'primary' }, 'Αποθήκευση')));
+    el('label', {}, 'Λεπτά σε κάθε στάση', service), el('button', { type: 'submit', class: 'primary' }, 'Αποθήκευση')),
+    trackUrlForm(r));
+}
+
+// the address of the page of the customers on the internet (https: k3s/funnel.sh), for the links of the orders
+function trackUrlForm(r) {
+  const url = el('input', { name: 'track_url', type: 'url', value: r.track_url || '', class: 'grow', placeholder: 'https://track.tail1234.ts.net' });
+  return el('form', {
+    class: 'row',
+    onsubmit: async (ev) => {
+      ev.preventDefault();
+      try {
+        await api('deliveries/track-url', { url: url.value.trim() || null });
+        toast(url.value.trim() ? 'Οι σύνδεσμοι των πελατών: από το internet' : 'Οι σύνδεσμοι των πελατών: μόνο από το σπίτι');
+      } catch (e) { fail(e); }
+    },
+  }, el('label', { class: 'grow' }, 'Δημόσια διεύθυνση για τους πελάτες (https, κενό: μόνο από το σπίτι)', url),
+  el('button', { type: 'submit' }, 'Αποθήκευση διεύθυνσης'));
 }
 
 // the vehicles: their name, plate, driver (a user of the shop), how many orders a run takes, active
