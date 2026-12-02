@@ -12,7 +12,7 @@
 set -u
 cd "$(dirname "$0")" || exit 1
 HERE=$(pwd)
-REPORTS=${*:-MM_LEDGER_I MM_LEDGER_P MM_SALES MM_VAT MM_MIN_STOCK MM_TRIAL_I MM_TRIAL_C MM_TRIAL_S}
+REPORTS=${*:-MM_LEDGER_I MM_LEDGER_P MM_SALES MM_VAT MM_MIN_STOCK MM_TRIAL_I MM_TRIAL_C MM_TRIAL_S MM_NOTE}
 USERID=${USERID:-/@MM_DB}
 D=${DOMAIN_HOME:-/u01/app/oracle/config/domains/forms_domain}
 MW=${MW_HOME:-/u01/app/oracle/middleware}

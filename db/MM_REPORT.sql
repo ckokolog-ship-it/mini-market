@@ -125,6 +125,23 @@ create or replace package mm_report as
   function label(p_key varchar2) return varchar2;
   -- a quantity as text: 12, 0,215 (no zeros after the point)
   function qty(p_qty number) return varchar2;
+
+  -- the note of a document (MM_NOTE: δελτίο αποστολής / ενδοδιακίνησης, as the notes of Report Builder): its
+  -- lines with the quantities before each one (the carry-over of a page)
+  type t_nrow is record (
+    seq        number,
+    code       varchar2(20),
+    name       varchar2(100),
+    unit       varchar2(10),
+    qty        number,
+    prior_qty  number,
+    cum_qty    number);
+  type t_nrows is table of t_nrow;
+  function note_rows(p_doc_id number) return t_nrows pipelined;
+  -- its words: TITLE, NO, DATE, the issuer (SHOP, SHOP_ADDR, SHOP_AFM), the recipient (TO_NAME, TO_ADDR, TO_AFM,
+  -- TO_DOY, TO_PHONE), LOAD (the warehouse it leaves), PLACE (where it goes), PURPOSE, NOTES, the headings and
+  -- the rest of the words (CODE, NAME, UNIT, QTY, ...): null when there is nothing
+  function note_text(p_key varchar2, p_doc_id number) return varchar2;
 end mm_report;
 /
 
@@ -190,6 +207,153 @@ create or replace package body mm_report as
       when 'CUSTOMERS' then 'Πελάτες'
       when 'SUPPLIERS' then 'Προμηθευτές'
       else p_key end;
+  end;
+
+  function note_rows(p_doc_id number) return t_nrows pipelined is
+    r t_nrow;
+    n pls_integer := 0;
+    a number;
+  begin
+    select count(*) into a from mm_doc where id = p_doc_id;
+    if a = 0 then
+      raise_application_error(-20210, 'MM-210: Δεν υπάρχει παραστατικό ' || p_doc_id);
+    end if;
+    r.cum_qty := 0;
+    for x in (select i.code, i.name, i.unit, l.qty
+              from mm_doc_line l join mm_item i on i.id = l.item_id
+              where l.doc_id = p_doc_id order by l.line_no) loop
+      n := n + 1;
+      r.seq := n;
+      r.code := x.code;
+      r.name := x.name;
+      r.unit := case x.unit when 'PCS' then 'ΤΕΜ' when 'KG' then 'ΚΙΛ' when 'L' then 'ΛΙΤ' else x.unit end;
+      r.qty := x.qty;
+      r.prior_qty := r.cum_qty;
+      r.cum_qty := r.cum_qty + x.qty;
+      pipe row (r);
+    end loop;
+    return;
+  end;
+
+  function note_text(p_key varchar2, p_doc_id number) return varchar2 is
+    d mm_doc%rowtype;
+    k varchar2(20) := upper(p_key);
+    t varchar2(400);
+
+    function setting(p_name varchar2) return varchar2 is
+      v varchar2(400);
+    begin
+      select max(value) into v from mm_setting where name = p_name;
+      return v;
+    end;
+
+    function wh(p_id number) return varchar2 is
+      v varchar2(200);
+    begin
+      select max(code || ' · ' || name) into v from mm_warehouse where id = p_id;
+      return v;
+    end;
+  begin
+    case k
+      when 'CODE' then return 'Κωδικός';
+      when 'NAME' then return 'Περιγραφή';
+      when 'UNIT' then return 'Μον.';
+      when 'QTY' then return 'Ποσότητα';
+      when 'L_DATE' then return 'ΗΜΕΡΟΜΗΝΙΑ';
+      when 'L_TO' then return 'ΠΑΡΑΛΗΠΤΗΣ';
+      when 'L_ADDR' then return 'ΔΙΕΥΘΥΝΣΗ';
+      when 'L_AFM' then return 'ΑΦΜ';
+      when 'L_DOY' then return 'ΔΟΥ';
+      when 'L_PHONE' then return 'ΤΗΛΕΦΩΝΟ';
+      when 'L_LOAD' then return 'ΤΟΠΟΣ ΦΟΡΤΩΣΗΣ';
+      when 'L_PLACE' then return 'ΤΟΠΟΣ ΠΑΡΑΔΟΣΗΣ';
+      when 'L_PURPOSE' then return 'ΣΚΟΠΟΣ ΔΙΑΚΙΝΗΣΗΣ';
+      when 'L_START' then return 'ΩΡΑ ΕΝΑΡΞΗΣ: ________';
+      when 'L_CAR' then return 'ΑΡ. ΑΥΤΟΚΙΝΗΤΟΥ: ____________';
+      when 'L_BOXES' then return 'ΑΡ. ΚΙΒΩΤΙΩΝ: ________';
+      when 'L_NOTES' then return 'ΠΑΡΑΤΗΡΗΣΕΙΣ:';
+      when 'PAGE_TOTAL' then return 'ΣΥΝΟΛΟ ΣΕΛΙΔΑΣ:';
+      when 'FROM_CARRY' then return 'ΑΠΟ ΜΕΤΑΦΟΡΑ:';
+      when 'TO_CARRY' then return 'ΣΕ ΜΕΤΑΦΟΡΑ:';
+      when 'GRAND' then return 'ΓΕΝΙΚΟ ΣΥΝΟΛΟ:';
+      when 'SENDER' then return 'Ο ΑΠΟΣΤΕΛΛΩΝ';
+      when 'RECEIVER' then return 'Ο ΠΑΡΑΛΑΒΩΝ';
+      when 'PAGE' then return 'ΣΕΛΙΔΑ';
+      when 'CONTINUES' then return 'ΤΟ ΠΑΡΑΣΤΑΤΙΚΟ ΣΥΝΕΧΙΖΕΤΑΙ ΣΤΗΝ ΕΠΟΜΕΝΗ ΣΕΛΙΔΑ';
+      -- the issuer: the shop of the lab (MM_SETTING SHOP_NAME, SHOP_ADDRESS; its ΑΦΜ the one of myDATA)
+      when 'SHOP' then return nvl(setting('SHOP_NAME'), 'MINI MARKET (εργαστήριο)');
+      when 'SHOP_ADDR' then return setting('SHOP_ADDRESS');
+      when 'SHOP_AFM' then
+        t := setting('MYDATA_AFM');
+        return case when t is not null then 'ΑΦΜ: ' || t end;
+      else null;
+    end case;
+    select * into d from mm_doc where id = p_doc_id;
+    case k
+      when 'TITLE' then
+        select upper(name) into t from mm_doc_type where code = d.doc_type;
+        return t;
+      when 'NO' then
+        return 'ΑΡ. ΠΑΡΑΣΤΑΤΙΚΟΥ: ' || d.doc_type || ' ' || nvl(to_char(d.doc_no), '(πρόχειρο)');
+      when 'DATE' then
+        return to_char(d.doc_date, 'DD/MM/YYYY');
+      when 'TO_NAME' then
+        if d.to_warehouse_id is not null then
+          return wh(d.to_warehouse_id);
+        end if;
+        select max(name) into t from mm_customer where id = d.customer_id;
+        if t is null then
+          select max(name) into t from mm_supplier where id = d.supplier_id;
+        end if;
+        return t;
+      when 'TO_ADDR' then
+        select max(address) into t from mm_customer where id = d.customer_id;
+        if t is null and d.supplier_id is not null then
+          select max(address) into t from mm_supplier where id = d.supplier_id;
+        end if;
+        return t;
+      when 'TO_AFM' then
+        select max(afm) into t from mm_customer where id = d.customer_id;
+        if t is null and d.supplier_id is not null then
+          select max(afm) into t from mm_supplier where id = d.supplier_id;
+        end if;
+        return t;
+      when 'TO_DOY' then
+        select max(doy) into t from mm_customer where id = d.customer_id;
+        if t is null and d.supplier_id is not null then
+          select max(doy) into t from mm_supplier where id = d.supplier_id;
+        end if;
+        return t;
+      when 'TO_PHONE' then
+        select max(phone) into t from mm_customer where id = d.customer_id;
+        if t is null and d.supplier_id is not null then
+          select max(phone) into t from mm_supplier where id = d.supplier_id;
+        end if;
+        return t;
+      when 'LOAD' then
+        if d.warehouse_id is not null then
+          return wh(d.warehouse_id);
+        end if;
+        select max(code || ' · ' || name) into t from mm_warehouse where main = 'Y';  -- (none: the main one)
+        return t;
+      when 'PLACE' then
+        if d.to_warehouse_id is not null then
+          return wh(d.to_warehouse_id);
+        end if;
+        return note_text('TO_ADDR', p_doc_id);
+      when 'PURPOSE' then
+        return case d.doc_type when 'DAP' then 'ΠΩΛΗΣΗ' when 'TDA' then 'ΠΩΛΗΣΗ' when 'DEN' then 'ΕΝΔΟΔΙΑΚΙΝΗΣΗ'
+                               when 'DEP' then 'ΕΠΙΣΤΡΟΦΗ ΑΠΟ ΠΕΛΑΤΗ' when 'DEA' then 'ΕΠΙΣΤΡΟΦΗ ΣΕ ΠΡΟΜΗΘΕΥΤΗ'
+                               when 'DPA' then 'ΑΓΟΡΑ' when 'TAD' then 'ΑΓΟΡΑ' when 'DAN' then 'ΑΝΑΛΩΣΗ'
+                               else d.doc_type end;
+      when 'NOTES' then
+        return d.notes;
+      else
+        return p_key;
+    end case;
+  exception
+    when no_data_found then
+      return null;
   end;
 
   function qty(p_qty number) return varchar2 is

@@ -1,0 +1,606 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<report name="mm_note" DTDVersion="9.0.2.0.10" unitOfMeasurement="inch">
+  <data>
+    <userParameter name="P_DOC" datatype="number" width="12"/>
+    <dataSource name="Q_LINES">
+      <select>
+      <![CDATA[select seq, code, name, unit, qty, prior_qty, cum_qty
+from table(mm_report.note_rows(:P_DOC))
+order by seq]]>
+      </select>
+      <group name="G_LINES">
+        <dataItem name="SEQ" datatype="number" columnOrder="11" width="22" defaultLabel="Seq">
+          <dataDescriptor expression="seq" descriptiveExpression="SEQ" order="1" width="22"/>
+        </dataItem>
+        <dataItem name="CODE" datatype="vchar2" columnOrder="12" width="20" defaultLabel="Code">
+          <dataDescriptor expression="code" descriptiveExpression="CODE" order="2" width="20"/>
+        </dataItem>
+        <dataItem name="NAME" datatype="vchar2" columnOrder="13" width="100" defaultLabel="Name">
+          <dataDescriptor expression="name" descriptiveExpression="NAME" order="3" width="100"/>
+        </dataItem>
+        <dataItem name="UNIT" datatype="vchar2" columnOrder="14" width="10" defaultLabel="Unit">
+          <dataDescriptor expression="unit" descriptiveExpression="UNIT" order="4" width="10"/>
+        </dataItem>
+        <dataItem name="QTY" datatype="number" columnOrder="15" width="22" defaultLabel="Qty">
+          <dataDescriptor expression="qty" descriptiveExpression="QTY" order="5" width="22"/>
+        </dataItem>
+        <dataItem name="PRIOR_QTY" datatype="number" columnOrder="16" width="22" defaultLabel="Prior_Qty">
+          <dataDescriptor expression="prior_qty" descriptiveExpression="PRIOR_QTY" order="6" width="22"/>
+        </dataItem>
+        <dataItem name="CUM_QTY" datatype="number" columnOrder="17" width="22" defaultLabel="Cum_Qty">
+          <dataDescriptor expression="cum_qty" descriptiveExpression="CUM_QTY" order="7" width="22"/>
+        </dataItem>
+      </group>
+    </dataSource>
+    <summary name="CS_PF_QTY" source="PRIOR_QTY" function="first" width="22" precision="15" scale="3" reset="page" compute="report"/>
+    <summary name="CS_PAGE_QTY" source="QTY" function="sum" width="22" precision="15" scale="3" reset="page" compute="report"/>
+    <summary name="CS_PL_QTY" source="CUM_QTY" function="last" width="22" precision="15" scale="3" reset="page" compute="report"/>
+    <summary name="CS_T_QTY" source="QTY" function="sum" width="22" precision="15" scale="3" reset="report" compute="report"/>
+    <formula name="CF_N_TITLE" source="cf_n_titleformula" datatype="character" width="400"/>
+    <formula name="CF_N_NO" source="cf_n_noformula" datatype="character" width="400"/>
+    <formula name="CF_N_DATE" source="cf_n_dateformula" datatype="character" width="400"/>
+    <formula name="CF_N_SHOP" source="cf_n_shopformula" datatype="character" width="400"/>
+    <formula name="CF_N_SHOP_ADDR" source="cf_n_shop_addrformula" datatype="character" width="400"/>
+    <formula name="CF_N_SHOP_AFM" source="cf_n_shop_afmformula" datatype="character" width="400"/>
+    <formula name="CF_N_TO_NAME" source="cf_n_to_nameformula" datatype="character" width="400"/>
+    <formula name="CF_N_TO_ADDR" source="cf_n_to_addrformula" datatype="character" width="400"/>
+    <formula name="CF_N_TO_AFM" source="cf_n_to_afmformula" datatype="character" width="400"/>
+    <formula name="CF_N_TO_DOY" source="cf_n_to_doyformula" datatype="character" width="400"/>
+    <formula name="CF_N_TO_PHONE" source="cf_n_to_phoneformula" datatype="character" width="400"/>
+    <formula name="CF_N_LOAD" source="cf_n_loadformula" datatype="character" width="400"/>
+    <formula name="CF_N_PLACE" source="cf_n_placeformula" datatype="character" width="400"/>
+    <formula name="CF_N_PURPOSE" source="cf_n_purposeformula" datatype="character" width="400"/>
+    <formula name="CF_N_NOTES" source="cf_n_notesformula" datatype="character" width="400"/>
+    <formula name="CF_N_CODE" source="cf_n_codeformula" datatype="character" width="400"/>
+    <formula name="CF_N_NAME" source="cf_n_nameformula" datatype="character" width="400"/>
+    <formula name="CF_N_UNIT" source="cf_n_unitformula" datatype="character" width="400"/>
+    <formula name="CF_N_QTY" source="cf_n_qtyformula" datatype="character" width="400"/>
+    <formula name="CF_N_L_DATE" source="cf_n_l_dateformula" datatype="character" width="400"/>
+    <formula name="CF_N_L_TO" source="cf_n_l_toformula" datatype="character" width="400"/>
+    <formula name="CF_N_L_ADDR" source="cf_n_l_addrformula" datatype="character" width="400"/>
+    <formula name="CF_N_L_AFM" source="cf_n_l_afmformula" datatype="character" width="400"/>
+    <formula name="CF_N_L_DOY" source="cf_n_l_doyformula" datatype="character" width="400"/>
+    <formula name="CF_N_L_PHONE" source="cf_n_l_phoneformula" datatype="character" width="400"/>
+    <formula name="CF_N_L_LOAD" source="cf_n_l_loadformula" datatype="character" width="400"/>
+    <formula name="CF_N_L_PLACE" source="cf_n_l_placeformula" datatype="character" width="400"/>
+    <formula name="CF_N_L_PURPOSE" source="cf_n_l_purposeformula" datatype="character" width="400"/>
+    <formula name="CF_N_L_START" source="cf_n_l_startformula" datatype="character" width="400"/>
+    <formula name="CF_N_L_CAR" source="cf_n_l_carformula" datatype="character" width="400"/>
+    <formula name="CF_N_L_BOXES" source="cf_n_l_boxesformula" datatype="character" width="400"/>
+    <formula name="CF_N_L_NOTES" source="cf_n_l_notesformula" datatype="character" width="400"/>
+    <formula name="CF_N_PAGE_TOTAL" source="cf_n_page_totalformula" datatype="character" width="400"/>
+    <formula name="CF_N_FROM_CARRY" source="cf_n_from_carryformula" datatype="character" width="400"/>
+    <formula name="CF_N_TO_CARRY" source="cf_n_to_carryformula" datatype="character" width="400"/>
+    <formula name="CF_N_GRAND" source="cf_n_grandformula" datatype="character" width="400"/>
+    <formula name="CF_N_SENDER" source="cf_n_senderformula" datatype="character" width="400"/>
+    <formula name="CF_N_RECEIVER" source="cf_n_receiverformula" datatype="character" width="400"/>
+    <formula name="CF_N_PAGE" source="cf_n_pageformula" datatype="character" width="400"/>
+  </data>
+  <layout>
+  <section name="main" width="8.27000" height="11.69000">
+    <body width="7.47000" height="7.59000">
+      <location x="0.40000" y="3.05000"/>
+      <frame name="M_LINES">
+        <geometryInfo x="0.00000" y="0.00000" width="7.30000" height="2.80000"/>
+        <generalLayout verticalElasticity="variable"/>
+        <repeatingFrame name="R_LINES" source="G_LINES" printDirection="down" minWidowRecords="1" columnMode="no">
+          <geometryInfo x="0.00000" y="0.00000" width="7.30000" height="0.20000"/>
+          <generalLayout verticalElasticity="expand"/>
+          <field name="F_CODE" source="CODE" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Arial" size="8"/>
+            <geometryInfo x="0.00000" y="0.00000" width="1.10000" height="0.17000"/>
+          </field>
+          <field name="F_NAME" source="NAME" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Arial" size="8"/>
+            <geometryInfo x="1.15000" y="0.00000" width="4.20000" height="0.17000"/>
+          </field>
+          <field name="F_UNIT" source="UNIT" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Arial" size="8"/>
+            <geometryInfo x="5.40000" y="0.00000" width="0.55000" height="0.17000"/>
+          </field>
+          <field name="F_QTY" source="QTY" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D000">
+            <font face="Arial" size="8"/>
+            <geometryInfo x="6.00000" y="0.00000" width="1.30000" height="0.17000"/>
+          </field>
+        </repeatingFrame>
+        <frame name="M_FOOT">
+          <geometryInfo x="0.00000" y="0.30000" width="7.30000" height="2.20000"/>
+          <field name="F_L_GRAND" source="CF_N_GRAND" minWidowLines="1" spacing="0" alignment="end">
+            <font face="Arial" size="8" bold="yes"/>
+            <geometryInfo x="3.40000" y="0.35000" width="2.50000" height="0.17000"/>
+          </field>
+          <field name="F_T_QTY" source="CS_T_QTY" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D000">
+            <font face="Arial" size="8" bold="yes"/>
+            <geometryInfo x="6.00000" y="0.35000" width="1.30000" height="0.17000"/>
+          </field>
+          <field name="F_L_BOXES" source="CF_N_L_BOXES" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Arial" size="8"/>
+            <geometryInfo x="0.00000" y="0.67000" width="3.00000" height="0.17000"/>
+          </field>
+          <field name="F_L_NOTES" source="CF_N_L_NOTES" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Arial" size="8" bold="yes"/>
+            <geometryInfo x="0.00000" y="0.93000" width="1.30000" height="0.17000"/>
+          </field>
+          <field name="F_NOTES" source="CF_N_NOTES" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Arial" size="8"/>
+            <geometryInfo x="1.35000" y="0.93000" width="5.95000" height="0.40000"/>
+          </field>
+          <field name="F_SENDER" source="CF_N_SENDER" minWidowLines="1" spacing="0" alignment="center">
+            <font face="Arial" size="8" bold="yes"/>
+            <geometryInfo x="0.60000" y="1.73000" width="2.00000" height="0.17000"/>
+          </field>
+          <field name="F_RECEIVER" source="CF_N_RECEIVER" minWidowLines="1" spacing="0" alignment="center">
+            <font face="Arial" size="8" bold="yes"/>
+            <geometryInfo x="4.70000" y="1.73000" width="2.00000" height="0.17000"/>
+          </field>
+        </frame>
+      </frame>
+    </body>
+    <margin>
+        <field name="F_SHOP" source="CF_N_SHOP" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="11" bold="yes"/>
+          <geometryInfo x="0.40000" y="0.30000" width="4.60000" height="0.22000"/>
+        </field>
+        <field name="F_SHOP_ADDR" source="CF_N_SHOP_ADDR" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8"/>
+          <geometryInfo x="0.40000" y="0.52000" width="4.60000" height="0.18000"/>
+        </field>
+        <field name="F_SHOP_AFM" source="CF_N_SHOP_AFM" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8"/>
+          <geometryInfo x="0.40000" y="0.70000" width="4.60000" height="0.18000"/>
+        </field>
+        <field name="F_L_PAGE" source="CF_N_PAGE" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Arial" size="9"/>
+          <geometryInfo x="6.00000" y="0.30000" width="0.90000" height="0.20000"/>
+        </field>
+        <field name="F_PAGE" source="PageNumber" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="9"/>
+          <geometryInfo x="6.95000" y="0.30000" width="0.60000" height="0.20000"/>
+        </field>
+        <field name="F_NO" source="CF_N_NO" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Arial" size="9" bold="yes"/>
+          <geometryInfo x="4.70000" y="0.55000" width="3.00000" height="0.20000"/>
+        </field>
+        <field name="F_TITLE" source="CF_N_TITLE" minWidowLines="1" spacing="0" alignment="center">
+          <font face="Arial" size="13" bold="yes"/>
+          <geometryInfo x="0.40000" y="0.98000" width="7.30000" height="0.26000"/>
+        </field>
+        <field name="F_L_DATE" source="CF_N_L_DATE" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="0.40000" y="1.34000" width="1.55000" height="0.17000"/>
+        </field>
+        <field name="F_DATE" source="CF_N_DATE" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8"/>
+          <geometryInfo x="2.00000" y="1.34000" width="3.30000" height="0.17000"/>
+        </field>
+        <field name="F_L_TO" source="CF_N_L_TO" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="0.40000" y="1.53000" width="1.55000" height="0.17000"/>
+        </field>
+        <field name="F_TO_NAME" source="CF_N_TO_NAME" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8"/>
+          <geometryInfo x="2.00000" y="1.53000" width="3.30000" height="0.17000"/>
+        </field>
+        <field name="F_L_ADDR" source="CF_N_L_ADDR" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="0.40000" y="1.72000" width="1.55000" height="0.17000"/>
+        </field>
+        <field name="F_TO_ADDR" source="CF_N_TO_ADDR" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8"/>
+          <geometryInfo x="2.00000" y="1.72000" width="2.90000" height="0.17000"/>
+        </field>
+        <field name="F_L_PHONE" source="CF_N_L_PHONE" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="0.40000" y="1.91000" width="1.55000" height="0.17000"/>
+        </field>
+        <field name="F_TO_PHONE" source="CF_N_TO_PHONE" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8"/>
+          <geometryInfo x="2.00000" y="1.91000" width="2.90000" height="0.17000"/>
+        </field>
+        <field name="F_L_LOAD" source="CF_N_L_LOAD" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="0.40000" y="2.10000" width="1.55000" height="0.17000"/>
+        </field>
+        <field name="F_LOAD" source="CF_N_LOAD" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8"/>
+          <geometryInfo x="2.00000" y="2.10000" width="2.90000" height="0.17000"/>
+        </field>
+        <field name="F_L_PLACE" source="CF_N_L_PLACE" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="0.40000" y="2.29000" width="1.55000" height="0.17000"/>
+        </field>
+        <field name="F_PLACE" source="CF_N_PLACE" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8"/>
+          <geometryInfo x="2.00000" y="2.29000" width="2.90000" height="0.17000"/>
+        </field>
+        <field name="F_L_PURPOSE" source="CF_N_L_PURPOSE" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="0.40000" y="2.48000" width="1.55000" height="0.17000"/>
+        </field>
+        <field name="F_PURPOSE" source="CF_N_PURPOSE" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8"/>
+          <geometryInfo x="2.00000" y="2.48000" width="2.90000" height="0.17000"/>
+        </field>
+        <field name="F_L_AFM" source="CF_N_L_AFM" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="5.00000" y="1.72000" width="0.60000" height="0.17000"/>
+        </field>
+        <field name="F_TO_AFM" source="CF_N_TO_AFM" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8"/>
+          <geometryInfo x="5.65000" y="1.72000" width="2.05000" height="0.17000"/>
+        </field>
+        <field name="F_L_DOY" source="CF_N_L_DOY" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="5.00000" y="1.91000" width="0.60000" height="0.17000"/>
+        </field>
+        <field name="F_TO_DOY" source="CF_N_TO_DOY" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8"/>
+          <geometryInfo x="5.65000" y="1.91000" width="2.05000" height="0.17000"/>
+        </field>
+        <field name="F_L_START" source="CF_N_L_START" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="5.00000" y="2.10000" width="2.70000" height="0.17000"/>
+        </field>
+        <field name="F_L_CAR" source="CF_N_L_CAR" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="5.00000" y="2.29000" width="2.70000" height="0.17000"/>
+        </field>
+        <field name="F_H_CODE" source="CF_N_CODE" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="0.40000" y="2.72000" width="1.10000" height="0.17000"/>
+        </field>
+        <field name="F_H_NAME" source="CF_N_NAME" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="1.55000" y="2.72000" width="4.20000" height="0.17000"/>
+        </field>
+        <field name="F_H_UNIT" source="CF_N_UNIT" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="5.80000" y="2.72000" width="0.55000" height="0.17000"/>
+        </field>
+        <field name="F_H_QTY" source="CF_N_QTY" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="6.40000" y="2.72000" width="1.30000" height="0.17000"/>
+        </field>
+        <field name="F_FROM" source="CF_N_FROM_CARRY" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="3.80000" y="2.88000" width="2.50000" height="0.17000"/>
+        </field>
+        <field name="F_PF_QTY" source="CS_PF_QTY" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D000">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="6.40000" y="2.88000" width="1.30000" height="0.17000"/>
+        </field>
+        <field name="F_PAGE_TOTAL" source="CF_N_PAGE_TOTAL" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="3.80000" y="10.74000" width="2.50000" height="0.17000"/>
+        </field>
+        <field name="F_CS_PAGE_QTY" source="CS_PAGE_QTY" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D000">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="6.40000" y="10.74000" width="1.30000" height="0.17000"/>
+        </field>
+        <field name="F_TO_CARRY" source="CF_N_TO_CARRY" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="3.80000" y="10.94000" width="2.50000" height="0.17000"/>
+        </field>
+        <field name="F_CS_PL_QTY" source="CS_PL_QTY" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D000">
+          <font face="Arial" size="8" bold="yes"/>
+          <geometryInfo x="6.40000" y="10.94000" width="1.30000" height="0.17000"/>
+        </field>
+    </margin>
+  </section>
+  </layout>
+  <programUnits>
+    <function name="cf_n_titleformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_titleformula return Char is
+begin
+  return mm_report.note_text('TITLE', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_noformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_noformula return Char is
+begin
+  return mm_report.note_text('NO', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_dateformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_dateformula return Char is
+begin
+  return mm_report.note_text('DATE', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_shopformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_shopformula return Char is
+begin
+  return mm_report.note_text('SHOP', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_shop_addrformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_shop_addrformula return Char is
+begin
+  return mm_report.note_text('SHOP_ADDR', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_shop_afmformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_shop_afmformula return Char is
+begin
+  return mm_report.note_text('SHOP_AFM', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_to_nameformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_to_nameformula return Char is
+begin
+  return mm_report.note_text('TO_NAME', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_to_addrformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_to_addrformula return Char is
+begin
+  return mm_report.note_text('TO_ADDR', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_to_afmformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_to_afmformula return Char is
+begin
+  return mm_report.note_text('TO_AFM', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_to_doyformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_to_doyformula return Char is
+begin
+  return mm_report.note_text('TO_DOY', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_to_phoneformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_to_phoneformula return Char is
+begin
+  return mm_report.note_text('TO_PHONE', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_loadformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_loadformula return Char is
+begin
+  return mm_report.note_text('LOAD', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_placeformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_placeformula return Char is
+begin
+  return mm_report.note_text('PLACE', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_purposeformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_purposeformula return Char is
+begin
+  return mm_report.note_text('PURPOSE', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_notesformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_notesformula return Char is
+begin
+  return mm_report.note_text('NOTES', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_codeformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_codeformula return Char is
+begin
+  return mm_report.note_text('CODE', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_nameformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_nameformula return Char is
+begin
+  return mm_report.note_text('NAME', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_unitformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_unitformula return Char is
+begin
+  return mm_report.note_text('UNIT', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_qtyformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_qtyformula return Char is
+begin
+  return mm_report.note_text('QTY', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_l_dateformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_l_dateformula return Char is
+begin
+  return mm_report.note_text('L_DATE', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_l_toformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_l_toformula return Char is
+begin
+  return mm_report.note_text('L_TO', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_l_addrformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_l_addrformula return Char is
+begin
+  return mm_report.note_text('L_ADDR', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_l_afmformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_l_afmformula return Char is
+begin
+  return mm_report.note_text('L_AFM', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_l_doyformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_l_doyformula return Char is
+begin
+  return mm_report.note_text('L_DOY', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_l_phoneformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_l_phoneformula return Char is
+begin
+  return mm_report.note_text('L_PHONE', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_l_loadformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_l_loadformula return Char is
+begin
+  return mm_report.note_text('L_LOAD', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_l_placeformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_l_placeformula return Char is
+begin
+  return mm_report.note_text('L_PLACE', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_l_purposeformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_l_purposeformula return Char is
+begin
+  return mm_report.note_text('L_PURPOSE', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_l_startformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_l_startformula return Char is
+begin
+  return mm_report.note_text('L_START', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_l_carformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_l_carformula return Char is
+begin
+  return mm_report.note_text('L_CAR', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_l_boxesformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_l_boxesformula return Char is
+begin
+  return mm_report.note_text('L_BOXES', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_l_notesformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_l_notesformula return Char is
+begin
+  return mm_report.note_text('L_NOTES', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_page_totalformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_page_totalformula return Char is
+begin
+  return mm_report.note_text('PAGE_TOTAL', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_from_carryformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_from_carryformula return Char is
+begin
+  return mm_report.note_text('FROM_CARRY', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_to_carryformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_to_carryformula return Char is
+begin
+  return mm_report.note_text('TO_CARRY', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_grandformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_grandformula return Char is
+begin
+  return mm_report.note_text('GRAND', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_senderformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_senderformula return Char is
+begin
+  return mm_report.note_text('SENDER', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_receiverformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_receiverformula return Char is
+begin
+  return mm_report.note_text('RECEIVER', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_n_pageformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_n_pageformula return Char is
+begin
+  return mm_report.note_text('PAGE', :P_DOC);
+end;]]>
+      </textSource>
+    </function>
+  </programUnits>
+  <reportPrivate defaultReportType="tabular" versionFlags2="0" templateName=""/>
+</report>

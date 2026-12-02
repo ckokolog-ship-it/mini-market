@@ -434,6 +434,8 @@ FORMS['MM_INVOICES'] = dict(
          ('L_DISC', 'text', 1062, 376, 50, 'Έκπτ. %', {'num': True}),
          ('ADDLINE', 'button', 910, 410, 220, 'Βάλε γραμμή', {}),
          ('DELLINE', 'button', 910, 444, 220, 'Σβήσε τη γραμμή', {}),
+         # the note of the document on the screen (MM_NOTE: δελτίο αποστολής, ενδοδιακίνησης, ...)
+         ('PRINTNOTE', 'button', 910, 478, 220, 'Εκτύπωση δελτίου', {}),
          ('S_SERIAL', 'text', 300, 540, 200, 'Serial (σάρωση)', {'len': 40}),
          ('S_PIN', 'secret', 506, 540, 120, 'PIN (αγορά)', {'len': 20}),
          ('ADDSER', 'button', 632, 538, 140, 'Βάλε serial', {}),

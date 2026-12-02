@@ -180,3 +180,41 @@ def test_trial_balances(env):
     assert {r['GRP'] for r in cust} == {'Πελάτες'}
     for r in cust:                                             # the balance: the carry-over and the period
         assert round(r['OPEN_BAL'] + r['DEBIT'] - r['CREDIT'], 2) == round(r['CLOSE_BAL'], 2)
+
+
+def test_the_note_has_its_frame_under_the_rows():
+    """MM_NOTE: the grand total, the notes and the signatures in a frame inside the one of the lines, after the
+    repeating frame (pushed down with the rows, as the anchors of Report Builder); the page totals in the margin"""
+    root = ET.fromstring(BUILT['MM_NOTE'])
+    assert [p.get('name') for p in root.iter('userParameter')] == ['P_DOC']
+    lines = root.find('.//frame[@name="M_LINES"]')
+    assert [c.tag for c in lines if c.tag in ('repeatingFrame', 'frame')] == ['repeatingFrame', 'frame']
+    foot = {f.get('name') for f in lines.find('frame[@name="M_FOOT"]').iter('field')}
+    assert {'F_T_QTY', 'F_NOTES', 'F_SENDER', 'F_RECEIVER'} <= foot
+    margin = {f.get('source') for f in root.find('layout/section/margin').iter('field')}
+    assert {'CS_PAGE_QTY', 'CS_PL_QTY', 'CS_PF_QTY', 'PageNumber'} <= margin
+
+
+@needs_db
+def test_the_note_of_a_document(env):
+    """mm_report.note_rows / note_text: the lines of a delivery note with the carry-over, its words"""
+    db, ids = env
+    d = db.fn('new_doc', int, 'DAP', ids['customer'])
+    db.fn('add_line', int, d, ids['b'], 3)
+    db.fn('add_line', int, d, ids['a'], 2)
+    db.commit()
+    db.cur.execute('select * from table(mm_report.note_rows(:d)) order by seq', d=d)
+    cols = [c[0].lower() for c in db.cur.description]
+    rows = [dict(zip(cols, r)) for r in db.cur]
+    assert [(r['qty'], r['prior_qty'], r['cum_qty']) for r in rows] == [(3, 0, 3), (2, 3, 5)]
+    assert rows[0]['code'] == 'TST%sB' % ids['tag'] and rows[0]['unit'] == 'ΤΕΜ'
+    t = lambda k: db.cur.callfunc('mm_report.note_text', str, [k, d])  # noqa: E731
+    assert t('TITLE') == 'ΔΕΛΤΙΟ ΑΠΟΣΤΟΛΗΣ' and t('PURPOSE') == 'ΠΩΛΗΣΗ'
+    assert t('TO_NAME') == 'Test %s' % ids['tag'] and t('NO') == 'ΑΡ. ΠΑΡΑΣΤΑΤΙΚΟΥ: DAP (πρόχειρο)'
+    assert t('LOAD').startswith('K ·')                     # the main warehouse
+    assert t('SHOP') and t('GRAND') == 'ΓΕΝΙΚΟ ΣΥΝΟΛΟ:'
+    for k in mkreports.NTEXTS:
+        assert t(k) != k, k                                # no key left as it is
+    with pytest.raises(Exception, match='MM-210'):
+        db.cur.execute('select * from table(mm_report.note_rows(-1))')
+        db.cur.fetchall()
