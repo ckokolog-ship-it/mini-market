@@ -635,6 +635,14 @@ PACKAGE BODY ui IS
       forms_ddl('COMMIT');
       show_only(v);
       message('Σε αναμονή για το myDATA: το mm-api το στέλνει μέσα σε ένα λεπτό (Αναζήτηση για να δεις το MARK)');
+    -- the note of the document on the screen, as the notes of Report Builder (MM_NOTE)
+    ELSIF p_item = 'CTL.PRINTNOTE' THEN
+      v := num('DOC.ID');
+      IF v IS NULL THEN
+        message('Πρώτα ένα παραστατικό από πάνω');
+      ELSE
+        open_report('MM_NOTE', '&P_DOC=' || to_char(v));
+      END IF;
     ELSIF p_item = 'CTL.CANCELDOC' THEN
       v := num('DOC.ID');
       mm_core.cancel_doc(v);

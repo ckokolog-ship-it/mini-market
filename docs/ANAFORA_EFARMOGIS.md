@@ -465,6 +465,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `MM_TRIAL_I` | `table(mm_ledger.trial_rows` | P_FROM, P_TO |
 | `MM_TRIAL_C` | `table(mm_ledger.trial_rows` | P_FROM, P_TO |
 | `MM_TRIAL_S` | `table(mm_ledger.trial_rows` | P_FROM, P_TO |
+| `MM_NOTE` | `table(mm_report.note_rows` | P_DOC |
 
 ## Tests
 

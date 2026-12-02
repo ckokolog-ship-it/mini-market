@@ -11,6 +11,10 @@ the .rdf: build_reports.ps1 on Windows):
                 ledger (from the carry-over, in, out, the stock at the end), no moves (P_FROM, P_TO)
   MM_TRIAL_C    ... of the customers (from the carry-over, debit, credit, balance; the grand totals)
   MM_TRIAL_S    ... of the suppliers
+  MM_NOTE       the note (δελτίο αποστολής, ενδοδιακίνησης, επιστροφής ...) of one document (P_DOC), as the notes of
+                Report Builder: the shop, the recipient, where it is loaded and where it goes, why; its lines
+                (code, name, unit, quantity); the totals of the page, the carry-over, the grand total, the notes,
+                the signatures (a frame under the rows, pushed down with them); mm_report.note_rows / note_text
 
 The parameters: P_KIND (I, C, S), P_ID, P_FROM and P_TO (DD/MM/YYYY). The rows: mm_ledger.report_rows
 of the database (db/MM_LEDGER.sql). On every page, on top "from the carry-over" (από μεταφορά): the
@@ -394,9 +398,138 @@ def build_table(name, t):
     return xml
 
 
+# -- the note of a document (MM_NOTE) ------------------------------------------------------------
+NCOLS = [('CODE', 0.00, 1.10, 'start'), ('NAME', 1.15, 4.20, 'start'), ('UNIT', 5.40, 0.55, 'start'),
+         ('QTY', 6.00, 1.30, 'end')]
+NX = {c: (x, w, a) for c, x, w, a in NCOLS}
+NITEMS = [('SEQ', 'number', 22), ('CODE', 'vchar2', 20), ('NAME', 'vchar2', 100), ('UNIT', 'vchar2', 10),
+          ('QTY', 'number', 22), ('PRIOR_QTY', 'number', 22), ('CUM_QTY', 'number', 22)]
+NSUMMARIES = [('CS_PF_QTY', 'PRIOR_QTY', 'first', 'page'), ('CS_PAGE_QTY', 'QTY', 'sum', 'page'),
+              ('CS_PL_QTY', 'CUM_QTY', 'last', 'page'), ('CS_T_QTY', 'QTY', 'sum', 'report')]
+NTEXTS = ['TITLE', 'NO', 'DATE', 'SHOP', 'SHOP_ADDR', 'SHOP_AFM', 'TO_NAME', 'TO_ADDR', 'TO_AFM', 'TO_DOY',
+          'TO_PHONE', 'LOAD', 'PLACE', 'PURPOSE', 'NOTES', 'CODE', 'NAME', 'UNIT', 'QTY', 'L_DATE', 'L_TO', 'L_ADDR',
+          'L_AFM', 'L_DOY', 'L_PHONE', 'L_LOAD', 'L_PLACE', 'L_PURPOSE', 'L_START', 'L_CAR', 'L_BOXES', 'L_NOTES',
+          'PAGE_TOTAL', 'FROM_CARRY', 'TO_CARRY', 'GRAND', 'SENDER', 'RECEIVER', 'PAGE']
+NQUERY = ("select seq, code, name, unit, qty, prior_qty, cum_qty\nfrom table(mm_report.note_rows(:P_DOC))\n"
+          "order by seq")
+QTY = 'NNNGNNNGNN0D000'
+NROW_H = 0.20
+NBODY_Y = 3.05
+
+
+def ntext(key):
+    return 'CF_N_' + key
+
+
+def build_note():
+    out = ['<?xml version="1.0" encoding="UTF-8" ?>',
+           '<report name="mm_note" DTDVersion="9.0.2.0.10" unitOfMeasurement="inch">',
+           '  <data>',
+           '    <userParameter %s/>' % attrs(dict(name='P_DOC', datatype='number', width=12)),
+           '    <dataSource name="Q_LINES">',
+           '      <select>',
+           '      <![CDATA[%s]]>' % NQUERY,
+           '      </select>',
+           '      <group name="G_LINES">']
+    for i, (n, dt, w) in enumerate(NITEMS, 1):
+        out += ['        <dataItem %s>' % attrs(dict(name=n, datatype=dt, columnOrder=10 + i, width=w,
+                                                       defaultLabel=n.title())),
+                '          <dataDescriptor %s/>' % attrs(dict(expression=n.lower(), descriptiveExpression=n,
+                                                                order=i, width=w)),
+                '        </dataItem>']
+    out += ['      </group>', '    </dataSource>']
+    for n, src, fn, reset in NSUMMARIES:
+        out.append('    <summary %s/>' % attrs(dict(name=n, source=src, function=fn, width=22, precision=15,
+                                                    scale=3, reset=reset, compute='report')))
+    for k in NTEXTS:
+        out.append('    <formula %s/>' % attrs(dict(name=ntext(k), source=ntext(k).lower() + 'formula',
+                                                    datatype='character', width=400)))
+    out.append('  </data>')
+
+    body_h = PAGE_H - NBODY_Y - 1.05
+    qx, qw, _ = NX['QTY']
+    out += ['  <layout>',
+            '  <section name="main" width="%.5f" height="%.5f">' % (PAGE_W, PAGE_H),
+            '    <body width="%.5f" height="%.5f">' % (PAGE_W - 2 * LEFT, body_h),
+            '      <location x="%.5f" y="%.5f"/>' % (LEFT, NBODY_Y),
+            '      <frame name="M_LINES">',
+            '        ' + geo(0, 0, 7.30, NROW_H * 14),
+            '        <generalLayout verticalElasticity="variable"/>',
+            '        <repeatingFrame name="R_LINES" source="G_LINES" printDirection="down" minWidowRecords="1" '
+            'columnMode="no">',
+            '          ' + geo(0, 0, 7.30, NROW_H),
+            '          <generalLayout verticalElasticity="expand"/>']
+    for c, x, w, a in NCOLS:
+        out.append(field('F_' + c, c, x, 0, w, align=a, mask=QTY if c == 'QTY' else None, pad='          '))
+    out.append('        </repeatingFrame>')
+    # under the last line, pushed down with the rows: the grand total, the boxes, the notes, the signatures
+    y = NROW_H * 1.5
+    out += ['        <frame name="M_FOOT">',
+            '          ' + geo(0, y, 7.30, NROW_H * 11)]
+    yy = y + 0.05
+    out.append(field('F_L_GRAND', ntext('GRAND'), qx - 2.6, yy, 2.5, align='end', bold=True, pad='          '))
+    out.append(field('F_T_QTY', 'CS_T_QTY', qx, yy, qw, align='end', mask=QTY, bold=True, pad='          '))
+    yy += NROW_H * 1.6
+    out.append(field('F_L_BOXES', ntext('L_BOXES'), 0, yy, 3.0, pad='          '))
+    yy += NROW_H * 1.3
+    out.append(field('F_L_NOTES', ntext('L_NOTES'), 0, yy, 1.3, bold=True, pad='          '))
+    out.append(field('F_NOTES', ntext('NOTES'), 1.35, yy, 5.95, h=NROW_H * 2, pad='          '))
+    yy += NROW_H * 4
+    out.append(field('F_SENDER', ntext('SENDER'), 0.6, yy, 2.0, align='center', bold=True, pad='          '))
+    out.append(field('F_RECEIVER', ntext('RECEIVER'), 4.7, yy, 2.0, align='center', bold=True, pad='          '))
+    out += ['        </frame>', '      </frame>', '    </body>', '    <margin>']
+
+    # the heading of each page: the shop on the left, the page on the right; the title; the recipient, where
+    # from and where to, why; the headings of the columns; from the carry-over
+    out.append(field('F_SHOP', ntext('SHOP'), LEFT, 0.30, 4.6, h=0.22, bold=True, size=11))
+    out.append(field('F_SHOP_ADDR', ntext('SHOP_ADDR'), LEFT, 0.52, 4.6, h=0.18, size=8))
+    out.append(field('F_SHOP_AFM', ntext('SHOP_AFM'), LEFT, 0.70, 4.6, h=0.18, size=8))
+    out.append(field('F_L_PAGE', ntext('PAGE'), LEFT + 5.6, 0.30, 0.9, h=0.2, align='end', size=9))
+    out.append(field('F_PAGE', 'PageNumber', LEFT + 6.55, 0.30, 0.6, h=0.2, size=9))
+    out.append(field('F_NO', ntext('NO'), LEFT + 4.3, 0.55, 3.0, h=0.2, align='end', bold=True, size=9))
+    out.append(field('F_TITLE', ntext('TITLE'), LEFT, 0.98, 7.30, h=0.26, align='center', bold=True, size=13))
+    left = [('L_DATE', 'DATE'), ('L_TO', 'TO_NAME'), ('L_ADDR', 'TO_ADDR'), ('L_PHONE', 'TO_PHONE'),
+            ('L_LOAD', 'LOAD'), ('L_PLACE', 'PLACE'), ('L_PURPOSE', 'PURPOSE')]
+    for k, (lb, val) in enumerate(left):
+        yy = 1.34 + k * 0.19
+        out.append(field('F_' + lb, ntext(lb), LEFT, yy, 1.55, size=8, bold=True))
+        out.append(field('F_' + val, ntext(val), LEFT + 1.6, yy, 3.3 if k < 2 else 2.9, size=8))
+    for yy, items in ((1.34 + 2 * 0.19, [('L_AFM', 'TO_AFM')]), (1.34 + 3 * 0.19, [('L_DOY', 'TO_DOY')])):
+        for lb, val in items:
+            out.append(field('F_' + lb, ntext(lb), LEFT + 4.6, yy, 0.6, size=8, bold=True))
+            out.append(field('F_' + val, ntext(val), LEFT + 5.25, yy, 2.05, size=8))
+    # by hand, as on paper: the hour it leaves, the car
+    out.append(field('F_L_START', ntext('L_START'), LEFT + 4.6, 1.34 + 4 * 0.19, 2.7, size=8, bold=True))
+    out.append(field('F_L_CAR', ntext('L_CAR'), LEFT + 4.6, 1.34 + 5 * 0.19, 2.7, size=8, bold=True))
+    for c, x, w, a in NCOLS:
+        out.append(field('F_H_' + c, ntext(c), LEFT + x, 2.72, w, align=a, bold=True))
+    out.append(field('F_FROM', ntext('FROM_CARRY'), LEFT + qx - 2.6, 2.88, 2.5, align='end', bold=True))
+    out.append(field('F_PF_QTY', 'CS_PF_QTY', LEFT + qx, 2.88, qw, align='end', mask=QTY, bold=True))
+    # the foot of each page: its total, and to the carry-over
+    fy = NBODY_Y + body_h + 0.1
+    for k, (lb, src) in enumerate((('PAGE_TOTAL', 'CS_PAGE_QTY'), ('TO_CARRY', 'CS_PL_QTY'))):
+        out.append(field('F_' + lb, ntext(lb), LEFT + qx - 2.6, fy + k * 0.2, 2.5, align='end', bold=True))
+        out.append(field('F_' + src, src, LEFT + qx, fy + k * 0.2, qw, align='end', mask=QTY, bold=True))
+    out += ['    </margin>', '  </section>', '  </layout>', '  <programUnits>']
+    for k in NTEXTS:
+        out.extend(['    <function name="%s" returnType="character">' % (ntext(k).lower() + 'formula'),
+                    '      <textSource>',
+                    "      <![CDATA[function %sformula return Char is\nbegin\n  return mm_report.note_text('%s', "
+                    ":P_DOC);\nend;]]>" % (ntext(k).lower(), k),
+                    '      </textSource>',
+                    '    </function>'])
+    out += ['  </programUnits>',
+            '  <reportPrivate defaultReportType="tabular" versionFlags2="0" templateName=""/>',
+            '</report>']
+    xml = '\n'.join(out) + '\n'
+    assert all(ord(c) < 128 for c in xml), 'MM_NOTE'
+    return xml
+
+
 def build_all():
     made = {name: build(name, r) for name, r in REPORTS.items()}
     made.update({name: build_table(name, t) for name, t in TABLES.items()})
+    made['MM_NOTE'] = build_note()
     return made
 
 
