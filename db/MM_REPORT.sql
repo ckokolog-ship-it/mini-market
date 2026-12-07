@@ -291,7 +291,8 @@ create or replace package body mm_report as
     select * into d from mm_doc where id = p_doc_id;
     case k
       when 'TITLE' then
-        select upper(name) into t from mm_doc_type where code = d.doc_type;
+        -- Greek capitals without accents (upper keeps them: ΔΕΛΤΊΟ)
+        select translate(upper(name), 'ΆΈΉΊΌΎΏΪΫ', 'ΑΕΗΙΟΥΩΙΥ') into t from mm_doc_type where code = d.doc_type;
         return t;
       when 'NO' then
         return 'ΑΡ. ΠΑΡΑΣΤΑΤΙΚΟΥ: ' || d.doc_type || ' ' || nvl(to_char(d.doc_no), '(πρόχειρο)');
