@@ -120,6 +120,7 @@ final class Rights {
                 case "chart" -> need(u, "CHART", null, "R");
                 case "day", "backup" -> need(u, "DAY", null, "R");
                 case "dash" -> need(u, "DASH", null, "R");
+                case "monitor" -> need(u, "MONITOR", null, "R");
                 case "reports" -> {
                     if (n == 2 && report(p[1]) != null) {          // (another: not found)
                         need(u, report(p[1]), null, "R");
@@ -169,6 +170,7 @@ final class Rights {
                     || "track-url".equals(p[1]))
                     ? "VEHICLES" : null, "W");
             case "driver" -> need(u, "DRIVER", null, "W");
+            case "monitor" -> need(u, "MONITOR", n == 2 && "check".equals(p[1]) ? null : "EDIT", n == 2 && "check".equals(p[1]) ? "R" : "W");
             case "docs" -> {
                 if (n == 1) {
                     need(u, "DOCS", "CREATE", "W");

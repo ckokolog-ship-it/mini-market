@@ -51,6 +51,7 @@ import java.util.Optional;
  *                                              (MANAGER, Chart.java)
  *   /api/day?date=                             the summary of a day: its Z, sales, VAT, items, scratch, orders,
  *                                              myDATA, minimum stock, backup (MANAGER, Day.java)
+ *   /api/monitor                             the services watched, their state (MONITOR, Monitor.java)
  *   /api/backup                              the last backup (db/backup.ps1, db/backup.sh): state OK, OLD, FAILED,
  *                                            NEVER; os: windows or linux, of this server (MANAGER)
  *   /api/reports/trial-items|trial-customers|trial-suppliers?from=&to=&all=1   the trial balances
@@ -252,6 +253,9 @@ final class Api {
             }
             Db.exec(c, "begin update mm_item set weight_g = ?, age_check = ? where id = ?; end;", w, age, id.get(0).get("id"));
             return Rights.mask(u, new String[] {"items", p[1]}, item(c, code));
+        }
+        if ("monitor".equals(p[0])) {
+            return Monitor.post(c, p, in);
         }
         if ("sco".equals(p[0])) {
             return Sco.post(c, u, p, in);
@@ -741,6 +745,9 @@ final class Api {
                 if (n == 1) {
                     return Dash.get(c);
                 }
+            }
+            case "monitor" -> {
+                return Monitor.get(c, p);
             }
             case "backup" -> {
                 if (n == 1) {
