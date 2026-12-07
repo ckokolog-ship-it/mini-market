@@ -19,7 +19,7 @@ import java.util.Map;
  *     orders    the orders of the customers: new today (of the pages), open, to confirm
  *     top       the 5 items of today with the most sales
  *     attention what waits: items under their minimum, expired or soon, myDATA waiting or failed, the backup,
- *               a Z left open from a day before
+ *               a Z left open from a day before, the services down (MM_MONITOR)
  * </pre>
  */
 final class Dash {
@@ -86,6 +86,7 @@ final class Dash {
                 select r.code, z.z_no, z.opened_at from mm_z z join mm_register r on r.id = z.register_id
                 where z.status = 'O' and z.opened_at < trunc(sysdate) order by z.opened_at"""));
         att.put("backup", Db.rows(c, "select state, days, ok_at from mm_backup_state").get(0));
+        att.put("down", Db.rows(c, "select name, since from mm_monitor where active = 'Y' and state = 'DOWN' order by sort_no, code"));
         out.put("attention", att);
         return out;
     }

@@ -4,9 +4,9 @@
 
 ## Περιεχόμενα
 
-- [Πίνακες](#πίνακες) (60)
+- [Πίνακες](#πίνακες) (62)
 - [Όψεις](#όψεις) (30)
-- [Πακέτα](#πακέτα) (11)
+- [Πακέτα](#πακέτα) (12)
 - [Triggers](#triggers) (20)
 - [Είδη παραστατικών](#είδη-παραστατικών)
 - [Λάθη MM-xxx](#λάθη-mm-xxx)
@@ -38,6 +38,8 @@
 | [`MM_ITEM_OPTION`](#mm_item_option) | Ποιες ομάδες επιλογών έχει κάθε είδος. |
 | [`MM_KIT_COMPONENT`](#mm_kit_component) | Η σύνθεση ενός καλαθιού ή σετ: ποια είδη και πόσα από το καθένα. |
 | [`MM_LEDGER_ROW`](#mm_ledger_row) | Προσωρινές γραμμές για τα reports των καρτελών (μέσα στη συναλλαγή που τις τυπώνει). |
+| [`MM_MONITOR`](#mm_monitor) |  |
+| [`MM_MONITOR_EVENT`](#mm_monitor_event) |  |
 | [`MM_OBJECT`](#mm_object) | Το μενού: ομάδες και οθόνες, με σελίδα web και/ή φόρμα, όνομα, σειρά, ενεργό. |
 | [`MM_OBJECT_ITEM`](#mm_object_item) | Τα πεδία και οι ενέργειες κάθε οθόνης, για τα δικαιώματα. |
 | [`MM_OPTION`](#mm_option) | Οι επιλογές μιας ομάδας: όνομα, έξτρα τιμή με ΦΠΑ, προεπιλογή, σειρά. |
@@ -588,6 +590,43 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `debit` | NUMBER | ναι |  |  |  |
 | `credit` | NUMBER | ναι |  |  |  |
 | `balance` | NUMBER | ναι |  |  |  |
+
+### MM_MONITOR
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `code` | VARCHAR2(30) | όχι |  |  |  |
+| `name` | VARCHAR2(100) | όχι |  |  |  |
+| `url` | VARCHAR2(400) | όχι |  |  |  |
+| `kind` | VARCHAR2(6) | όχι | 'HEALTH' |  |  |
+| `sort_no` | NUMBER(4) | όχι | 100 |  |  |
+| `active` | VARCHAR2(1) | όχι | 'Y' |  |  |
+| `state` | VARCHAR2(4) | ναι |  |  |  |
+| `since` | DATE | ναι |  |  |  |
+| `checked_at` | DATE | ναι |  |  |  |
+| `ms` | NUMBER(6) | ναι |  |  |  |
+| `http` | NUMBER(3) | ναι |  |  |  |
+| `error` | VARCHAR2(400) | ναι |  |  |  |
+| `checked_by` | VARCHAR2(100) | ναι |  |  |  |
+
+- μοναδικό: `code`
+- έλεγχος: `active in ('Y', 'N')`
+- έλεγχος: `kind in ('HEALTH', 'HTTP')`
+- έλεγχος: `state in ('UP', 'DOWN')`
+- έλεγχος: `regexp_like(url, '^https?://[^ ]+$')`
+
+### MM_MONITOR_EVENT
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `monitor_id` | NUMBER | όχι |  | FK → [`MM_MONITOR`](#mm_monitor) (on delete cascade) |  |
+| `at` | DATE | όχι | sysdate |  |  |
+| `state` | VARCHAR2(4) | όχι |  |  |  |
+| `error` | VARCHAR2(400) | ναι |  |  |  |
+
+- έλεγχος: `state in ('UP', 'DOWN')`
 
 ### MM_OBJECT
 
@@ -1977,6 +2016,8 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
   function t(p_key varchar2) return varchar2;
 ```
 
+### MM_WATCH
+
 ## Triggers
 
 | Trigger | Πίνακας | Πότε | Τι κάνει |
@@ -2028,10 +2069,10 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 
 | Κωδικός | Μηνύματα |
 |---|---|
-| MM-101 | Άγνωστο είδος παραστατικού |
-| MM-102 | Το παραστατικό |
-| MM-103 | Δεν υπάρχει παραστατικό |
-| MM-104 | Το |
+| MM-101 | Άγνωστο είδος παραστατικού<br>Ο κωδικός και το όνομα χρειάζονται |
+| MM-102 | Το παραστατικό<br>Η διεύθυνση: http:// ή https:// |
+| MM-103 | Δεν υπάρχει παραστατικό<br>Δεν υπάρχει: |
+| MM-104 | Το<br>Είδος HEALTH ή HTTP, ενεργός Y ή N |
 | MM-105 | Οι αγορές δεν περνούν από ταμείο |
 | MM-106 | Δεν υπάρχει είδος |
 | MM-107 | Το είδος |

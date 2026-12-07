@@ -72,6 +72,12 @@ public final class Main {
                 System.err.println("== sco-sim: " + e.getMessage());
             }
         }, simEvery, simEvery, java.util.concurrent.TimeUnit.SECONDS);
+        // the services watched (Monitor): every 15 seconds the turn, the targets asked when due (MONITOR_EVERY)
+        Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "monitor");
+            t.setDaemon(true);
+            return t;
+        }).scheduleWithFixedDelay(() -> Monitor.tick(db), 5, 15, java.util.concurrent.TimeUnit.SECONDS);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.stop(1);
             db.close();

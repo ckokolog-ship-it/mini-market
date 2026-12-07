@@ -332,6 +332,7 @@ cd /u01/app/oracle/mini-market/mobile && sh build_apk.sh   # Linux (node, JDK 21
 | Οι παραγγελίες των πελατών | `<βάση>/shop/` | πελάτες (και το QR της αφίσας) |
 | Η παράδοση, για τον πελάτη | `<βάση>/track/` · από το internet: `https://track.<tailnet>.ts.net` | πελάτες |
 | Έλεγχος ότι ζει | `<βάση>/api/health` → `{"status":"ok","db":"ok"}` | — |
+| Όλες οι υπηρεσίες και το backup | `<βάση>/web/#/monitor` | διαχειριστής |
 | Φόρμες (Windows) | `http://192.168.178.165:9001/forms/frmservlet?config=mm&form=MM_MAIN` | γραφείο |
 | Φόρμες (forms1) | `http://forms1.home.lan:9001/forms/frmservlet?config=mm&form=MM_MAIN` | γραφείο |
 | Το FSAL (jar) | `http://forms1.home.lan:9001/forms/java/frmsal.jar` · οδηγίες: `/forms/html/fsal.htm` | — |

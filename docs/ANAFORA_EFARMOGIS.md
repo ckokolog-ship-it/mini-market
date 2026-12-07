@@ -78,6 +78,7 @@
 | **Χρήστες** `USERS` | `#/users` | `MM_USERS` | N | N | ενέργεια `CREATE` Νέος (N/N)<br>ενέργεια `PASSWORD` Κωδικός (N/N)<br>ενέργεια `PLACE` Κατάστημα και ταμείο (N/N) |
 | **Ρόλοι και δικαιώματα** `ROLES` | `#/roles` |  | N | N |  |
 | **Ιστορικό ενεργειών** `AUDIT` | `#/audit` |  | N | N |  |
+| **Παρακολούθηση υπηρεσιών** `MONITOR` | `#/monitor` |  | N | N | ενέργεια `EDIT` Αλλαγή στόχων (N/N) |
 
 ## Η υπηρεσία REST
 
@@ -118,6 +119,7 @@ The endpoints (JSON). Dates in and out as YYYY-MM-DD; a period: ?from=&to= (from
                                              (MANAGER, Chart.java)
   /api/day?date=                             the summary of a day: its Z, sales, VAT, items, scratch, orders,
                                              myDATA, minimum stock, backup (MANAGER, Day.java)
+  /api/monitor                             the services watched, their state (MONITOR, Monitor.java)
   /api/backup                              the last backup (db/backup.ps1, db/backup.sh): state OK, OLD, FAILED,
                                            NEVER; os: windows or linux, of this server (MANAGER)
   /api/reports/trial-items|trial-customers|trial-suppliers?from=&to=&all=1   the trial balances
@@ -163,7 +165,7 @@ The page of the owner (#/dash, DASH): today, now, at a glance; the page asks aga
     orders    the orders of the customers: new today (of the pages), open, to confirm
     top       the 5 items of today with the most sales
     attention what waits: items under their minimum, expired or soon, myDATA waiting or failed, the backup,
-              a Z left open from a day before
+              a Z left open from a day before, the services down (MM_MONITOR)
 ```
 
 ### Day.java
@@ -271,6 +273,19 @@ An address to its point on the map (the deliveries: the pin of an order), throug
 ### Http.java
 
 The answers (JSON, UTF-8) and the errors of the service.
+
+### Monitor.java
+
+The services of the shop watched (db/MM_MONITOR.sql, the page #/monitor, MONITOR): each target asked by its address, all of them at once, every MONITOR_EVERY seconds (MM_SETTING, 60; 0: never), by one mm-api at a time (the turn: the row MONITOR_TURN, skip locked; the others see that it was asked). HEALTH: an mm-api, up when its /api/health says HTTP 200 and "db":"ok"; HTTP: up with any answer 200-399.
+
+```
+  GET  /api/monitor              the targets (their state, since when, how long, what was wrong), the last
+                                 changes, the backup, every (seconds)
+  GET  /api/monitor/down         only the targets down (the line on every page)
+  POST /api/monitor/check        all of them asked now (MONITOR: read)
+  POST /api/monitor              {code, name, url, kind HEALTH|HTTP, sort_no, active Y|N}  (MONITOR.EDIT)
+  POST /api/monitor/{code}/delete                                                        (MONITOR.EDIT)
+```
 
 ### MyData.java
 
@@ -599,6 +614,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_k3s.py` (7) | mm-api in k3s (k3s/): the scripts parse; the manifest has the image of the nodes, its password from a Secret (never in the repo), no wallet, the port 8300 outside, no token of Kubernetes; myDATA sent by one mm-api at a time (the turn of MyData). Runs everywhere. |
 | `test_kits.py` (5) | baskets and sets (kits) in MM_CORE: what one has, made before (assemble_kit) or sold before they are made (post_doc: the ready ones first, the rest from the components), the cancel back exactly. |
 | `test_ledger.py` (5) | the ledgers (MM_LEDGER): an item, a customer, a supplier for a period: the carry-over, the moves with the running balance, the totals, the balance at the end. |
+| `test_monitor.py` (4) | the services watched (db/MM_MONITOR.sql, Monitor.java, the page #/monitor) in a live database and a mm-api of the tests. |
 | `test_months.py` (5) | the totals of the months (MM_MONTHS): kept by the triggers through every change (a document posted, cancelled, its date moved; a payment cancelled; a move moved or deleted), the same as MM_MONTHS.REBUILD from all the moves, and what the ledgers take from them (their carry-over) the same as from every move one by one. Two tills on the same item do not wait for each other (reservable). |
 | `test_mydata.py` (2) | myDATA of AADE (mm-api MyData.java) against a little AADE of the tests (fake_aade.py): the XML of an invoice and of its credit note, checked against the XSD of AADE (xmllint) as well as by the service; sent (MARK, UID, QR into the document), an error of AADE, sent by itself (MYDATA_AUTO and the worker), cancelled at AADE then here; what is refused before anything goes. |
 | `test_options.py` (4) | the options of an item at the till (a cafe: sugar, milk, extras): MM_OPTION_GROUP, MM_OPTION, MM_ITEM_OPTION, MM_DOC_LINE_OPTION and MM_DOC_LINE.OPTIONS; the rules of mm_core (option_group_save, option_save, option_delete, option_move, item_option, add_line_options; errors MM-132), the number at the counter (counter_ticket, MM_DOC.TICKET_NO); the REST (POST /api/pos/{register}/item with options, a scan with the defaults, the receipt and its ticket, /api/tiles/options...); the dialog in a browser (tests/tiles_check.js, with test_tiles.py). |

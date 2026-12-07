@@ -16,7 +16,7 @@ const MENU = [
     ['#/driver', 'Διανομή (οδηγός)', 'CASHIER']]],
   ['Αποθήκη', [['#/items', 'Είδη', 'CASHIER'], ['#/labels', 'Ετικέτες', 'CASHIER'], ['#/counts', 'Απογραφή', 'CASHIER'], ['#/scratch', 'Σκρατς', 'MANAGER'], ['#/expiry', 'Λήξεις', 'MANAGER'],
     ['#/warehouses', 'Αποθήκες', 'MANAGER']]],
-  ['Διαχείριση', [['#/users', 'Χρήστες', 'ADMIN'], ['#/roles', 'Ρόλοι και δικαιώματα', 'ADMIN'], ['#/audit', 'Ιστορικό ενεργειών', 'ADMIN']]],
+  ['Διαχείριση', [['#/users', 'Χρήστες', 'ADMIN'], ['#/roles', 'Ρόλοι και δικαιώματα', 'ADMIN'], ['#/audit', 'Ιστορικό ενεργειών', 'ADMIN'], ['#/monitor', 'Παρακολούθηση υπηρεσιών', 'ADMIN']]],
   ['Γραφείο', [['#/docs', 'Τιμολόγια', 'MANAGER'], ['#/payments', 'Εισπράξεις', 'MANAGER'],
     ['#/partners/customers', 'Πελάτες', 'MANAGER'], ['#/partners/suppliers', 'Προμηθευτές', 'MANAGER']]],
   ['Αναφορές', [['#/dash', 'Πίνακας: σήμερα, τώρα', 'MANAGER'], ['#/day', 'Σύνοψη ημέρας', 'MANAGER'], ['#/chart', 'Γράφημα πωλήσεων', 'MANAGER'], ['#/reports/sales', 'Πωλήσεις', 'MANAGER'], ['#/reports/vat', 'ΦΠΑ', 'MANAGER'],
@@ -244,10 +244,24 @@ function bellStart() {
 }
 // -- the backup (db/backup.ps1, db/backup.sh): a manager sees on every page when the last good one is too old or the
 // last one failed; asked at the login and every 30 minutes
-const backupCheck = { timer: null };
-async function backupNotice() {
+const backupCheck = { timer: null, monitor: null };
+// the red line on top: the backup, the services down (MONITOR: the page #/monitor), each its own line
+const notices = { backup: null, monitor: null };
+function noticeShow() {
   const box = $('#notice');
-  if (!session || !may('DAY')) { box.hidden = true; return; }
+  box.replaceChildren(...Object.values(notices).filter(Boolean).map((x) => el('div', {}, x)));
+  box.hidden = !box.childElementCount;
+}
+async function monitorNotice() {
+  if (!session || !may('MONITOR')) { notices.monitor = null; noticeShow(); return; }
+  let r;
+  try { r = await api('monitor/down'); } catch (e) { return; }
+  notices.monitor = r.length ? el('a', { href: '#/monitor', class: 'notice-link' },
+    'Εκτός λειτουργίας: ' + r.map((x) => `${x.name} (από ${day(x.since)})`).join(', ')) : null;
+  noticeShow();
+}
+async function backupNotice() {
+  if (!session || !may('DAY')) { notices.backup = null; noticeShow(); return; }
   let r;
   try { r = await api('backup'); } catch (e) { return; }
   // (the command of the server: Windows backup.ps1, Linux db/backup.sh: docs/ODIGIES_LINUX.md)
@@ -258,18 +272,22 @@ async function backupNotice() {
       + (linux ? 'db/backup.sh --status στον server.' : 'backup.ps1 -Status στο PC του μαγαζιού.'),
     FAILED: `Το τελευταίο backup της βάσης απέτυχε (${day(r.failed_at)}): ${r.error || ''}`,
   }[r.state];
-  box.textContent = text || '';
-  box.hidden = !text;
+  notices.backup = text || null;
+  noticeShow();
 }
 function backupStart() {
   if (backupCheck.timer) return;
   backupNotice();
   backupCheck.timer = setInterval(backupNotice, 30 * 60000);
+  monitorNotice();
+  backupCheck.monitor = setInterval(monitorNotice, 60000);
 }
 function bellStop() {
   clearInterval(backupCheck.timer);
-  backupCheck.timer = null;
-  $('#notice').hidden = true;
+  clearInterval(backupCheck.monitor);
+  Object.assign(backupCheck, { timer: null, monitor: null });
+  Object.assign(notices, { backup: null, monitor: null });
+  noticeShow();
   clearInterval(bell.timer);
   Object.assign(bell, { timer: null, seen: null, count: 0 });
   bellBadge();
@@ -1115,6 +1133,7 @@ async function dashPage() {
     add(a.mydata_waiting > 0, `${a.mydata_waiting} παραστατικά περιμένουν το myDATA`, '#/docs');
     a.old_z.forEach((z) => add(true, `Το Ζ ${z.z_no} του ${z.code} είναι ανοιχτό από ${day(z.opened_at)}`, '#/pos'));
     add(a.backup.state !== 'OK', 'Backup: ' + (BACKUP_STATE[a.backup.state] || a.backup.state), '#/day');
+    (a.down || []).forEach((x) => add(true, `Εκτός λειτουργίας: ${x.name} (από ${day(x.since)})`, may('MONITOR') ? '#/monitor' : null));
     side.replaceChildren(
       el('section', { class: 'panel' }, el('h2', {}, 'Από πού'),
         r.channels.length ? table([['Κανάλι'], ['Παραστατικά', 'num'], ['Σύνολο', 'num'], ['%', 'num']],
@@ -1538,6 +1557,107 @@ async function auditPage(params) {
       el('label', { class: 'grow' }, 'Κείμενο', text), el('button', { class: 'primary', type: 'submit' }, 'Αναζήτηση')),
     out);
   await go(0);
+}
+
+// -- the services of the shop (MM_MONITOR, GET /api/monitor): each mm-api, the Forms, the Reports, asked every
+// minute by the server (one mm-api at a time); down: red here and a line on every page; the backup beside them
+const MON_STATE = { UP: ['● Λειτουργεί', 'mon-up'], DOWN: ['✕ Εκτός', 'mon-down'] };
+function ago(secs) {          // 75 -> 1′ 15″, 7300 -> 2 ώρ. 1′, 90000 -> 1 ημ. 1 ώρ.
+  if (secs === null || secs === undefined) return '';
+  const s = Math.max(0, Math.round(secs));
+  if (s < 60) return s + '″';
+  if (s < 3600) return Math.floor(s / 60) + '′' + (s % 60 ? ' ' + (s % 60) + '″' : '');
+  if (s < 86400) return Math.floor(s / 3600) + ' ώρ. ' + Math.floor((s % 3600) / 60) + '′';
+  return Math.floor(s / 86400) + ' ημ. ' + Math.floor((s % 86400) / 3600) + ' ώρ.';
+}
+async function monitorPage() {
+  const edit = act('MONITOR', 'EDIT');
+  const when = el('p', { class: 'muted' });
+  const figs = el('div', { class: 'figs' });
+  const list = el('div');
+  const events = el('div');
+  const backup = el('div');
+  const f = {
+    code: el('input', { name: 'code', maxlength: 30, class: 'w11', placeholder: 'π.χ. K3S1_API', required: true }),
+    name: el('input', { name: 'name', maxlength: 100, placeholder: 'π.χ. mm-api στο k3s', required: true }),
+    url: el('input', { name: 'url', maxlength: 400, inputmode: 'url', placeholder: 'http://192.168.1.10:8090/api/health', required: true }),
+    kind: el('select', { name: 'kind' }, el('option', { value: 'HEALTH' }, 'mm-api (/api/health)'), el('option', { value: 'HTTP' }, 'Σελίδα (HTTP)')),
+    sort_no: el('input', { name: 'sort_no', type: 'number', min: 0, max: 9999, class: 'w6', value: 100 }),
+    active: el('input', { name: 'active', type: 'checkbox', checked: true }),
+  };
+  const fill = (t) => {
+    Object.entries(f).forEach(([k, i]) => { if (k !== 'active') i.value = t ? t[k] : (k === 'sort_no' ? 100 : k === 'kind' ? 'HEALTH' : ''); });
+    f.active.checked = !t || t.active === 'Y';
+    f.code.focus();
+  };
+  let r = null;
+  const draw = () => {
+    const ts = r.targets.filter((t) => t.active === 'Y');
+    const down = ts.filter((t) => t.state === 'DOWN');
+    const last = ts.map((t) => t.checked_at).filter(Boolean).sort().pop();
+    const by = (ts.find((t) => t.checked_at === last) || {}).checked_by;
+    when.textContent = (r.every ? `Ελέγχονται κάθε ${r.every}″ από τον server` : 'Ο αυτόματος έλεγχος είναι κλειστός (MONITOR_EVERY 0)')
+      + (last ? ` · τελευταίος έλεγχος ${last.slice(11, 19)}${by ? ' από ' + by : ''}` : '');
+    const b = r.backup;
+    figs.replaceChildren(
+      el('div', { class: 'fig' }, el('div', { class: 'fig-label' }, 'Λειτουργούν'),
+        el('div', { class: 'fig-value' }, `${ts.filter((t) => t.state === 'UP').length} από ${ts.length}`)),
+      el('div', { class: 'fig' + (down.length ? ' fig-bad' : '') }, el('div', { class: 'fig-label' }, 'Εκτός'),
+        el('div', { class: 'fig-value' }, String(down.length)),
+        down.length ? el('div', { class: 'fig-note down' }, down.map((t) => t.name).join(', ')) : null),
+      el('div', { class: 'fig' + (b.state === 'OK' ? '' : ' fig-bad') }, el('div', { class: 'fig-label' }, 'Backup της βάσης'),
+        el('div', { class: 'fig-value' }, BACKUP_STATE[b.state] || b.state),
+        el('div', { class: 'fig-note' }, b.ok_at ? 'τελευταίο καλό ' + day(b.ok_at) : 'κανένα ακόμα')));
+    list.replaceChildren(r.targets.length ? table([['Κατάσταση'], ['Υπηρεσία'], ['Διεύθυνση', 'hide-phone'], ['Από πότε'], ['ms', 'num'], ['Σφάλμα'], edit ? [''] : null].filter(Boolean),
+      r.targets.map((t) => {
+        const [text, cls] = t.active !== 'Y' ? ['– Ανενεργή', 'muted'] : MON_STATE[t.state] || ['… Δεν ελέγχθηκε ακόμα', 'muted'];
+        return el('tr', { class: t.active === 'Y' && t.state === 'DOWN' ? 'expired' : null, 'data-code': t.code },
+          el('td', { class: cls }, text), el('td', {}, t.name, el('div', { class: 'muted' }, t.code + ' · ' + (t.kind === 'HEALTH' ? 'mm-api' : 'HTTP'))),
+          el('td', { class: 'hide-phone wrap' }, el('a', { href: t.url, target: '_blank', rel: 'noopener' }, t.url)),
+          el('td', {}, t.since ? ago(t.secs) : ''), el('td', { class: 'num' }, t.ms === null ? '' : String(t.ms)),
+          el('td', { class: 'wrap' }, t.state === 'DOWN' ? t.error || '' : ''),
+          edit ? el('td', { class: 'row' },
+            el('button', { type: 'button', onclick: () => fill(t) }, 'Αλλαγή'),
+            el('button', {
+              type: 'button',
+              onclick: async () => {
+                if (!confirm(`Να αφαιρεθεί «${t.name}»;`)) return;
+                try { r = await api('monitor/' + encodeURIComponent(t.code) + '/delete', {}); draw(); } catch (e) { fail(e); }
+              },
+            }, 'Αφαίρεση')) : null);
+      })) : el('p', { class: 'muted' }, 'Καμία υπηρεσία ακόμα.'));
+    events.replaceChildren(r.events.length ? table([['Πότε'], ['Υπηρεσία'], ['Τι'], ['Σφάλμα']],
+      r.events.map((x) => el('tr', { class: x.state === 'DOWN' ? 'expired' : null },
+        el('td', {}, day(String(x.at).slice(0, 10)) + ' ' + String(x.at).slice(11, 19)), el('td', {}, x.name),
+        el('td', {}, x.state === 'DOWN' ? 'Έπεσε' : 'Επανήλθε'), el('td', { class: 'wrap' }, x.error || ''))))
+      : el('p', { class: 'muted' }, 'Καμία αλλαγή ακόμα.'));
+    backup.replaceChildren(el('p', {}, b.state === 'FAILED' ? `Απέτυχε ${day(b.failed_at)}: ${b.error || ''}`
+      : b.ok_at ? `Τελευταίο καλό: ${day(b.ok_at)} (${b.ok_file || ''})` : 'Δεν έχει γίνει ακόμα backup.'));
+  };
+  const load = async (path, body) => {
+    if (!document.body.contains(list)) { clearInterval(timer); return false; }
+    try { r = await api(path || 'monitor', body); draw(); return true; } catch (e) { fail(e); return false; }
+  };
+  const now = el('button', {
+    type: 'button',
+    onclick: async () => { now.disabled = true; await load('monitor/check', {}); now.disabled = false; monitorNotice(); },
+  }, 'Έλεγχος τώρα');
+  show(el('h1', {}, 'Παρακολούθηση υπηρεσιών'), when, el('div', { class: 'row' }, now), figs,
+    el('section', { class: 'panel' }, el('h2', {}, 'Οι υπηρεσίες'), list),
+    edit ? el('section', { class: 'panel' }, el('h2', {}, 'Νέα ή αλλαγή (ίδιος κωδικός: αλλαγή)'), el('form', {
+      class: 'row mon-form',
+      onsubmit: async (ev) => {
+        ev.preventDefault();
+        if (await load('monitor', { code: f.code.value.trim(), name: f.name.value.trim(), url: f.url.value.trim(), kind: f.kind.value,
+          sort_no: Number(f.sort_no.value || 100), active: f.active.checked ? 'Y' : 'N' })) fill(null);
+      },
+    }, el('label', {}, 'Κωδικός', f.code), el('label', {}, 'Όνομα', f.name), el('label', { class: 'grow' }, 'Διεύθυνση', f.url),
+    el('label', {}, 'Είδος', f.kind), el('label', {}, 'Σειρά', f.sort_no), el('label', { class: 'check' }, f.active, 'Ενεργή'),
+    el('button', { class: 'primary', type: 'submit' }, 'Αποθήκευση'))) : null,
+    el('section', { class: 'panel' }, el('h2', {}, 'Backup της βάσης'), backup),
+    el('section', { class: 'panel' }, el('h2', {}, 'Οι τελευταίες αλλαγές'), events));
+  const timer = setInterval(() => load(), 30000);
+  await load();
 }
 
 // -- the scratch tickets (σκρατς): bought in packs, sold one by one by the barcode of each (its game 4
@@ -3731,6 +3851,7 @@ function render() {
     case 'roles': return need('ROLES', () => rolesPage(p[1]));
     case 'menu': return need('ROLES', () => menuPage());
     case 'audit': return need('AUDIT', () => auditPage(params));
+    case 'monitor': return need('MONITOR', () => monitorPage());
     case 'count': return need('COUNTS', () => countPage(p[1]));
     default: {
       // the items, else the first page of the menu
