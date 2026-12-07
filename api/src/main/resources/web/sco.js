@@ -3,6 +3,8 @@
 // kiosk logs in once (a user of the shop that may work on the register: POS); then it stays so on this
 // browser. What waits for the attendant (help, the age of a drink, the weight, an item taken out) covers
 // the screen until it is cleared at «Αυτόματα ταμεία» of the pages. A kiosk of the simulation: only shown.
+// The scales: an item by the kilo is weighed (the scale of the kiosk: here the kilos typed, the lab); the
+// bagging area weighs the basket after each item (here: the weight it should be, or one typed: the lab).
 //
 //   /web/sco.html?r=SCO4
 import { canScan, codeOf, scanOnce } from './scan.js';
@@ -70,7 +72,11 @@ async function api(path, body) {
     loginPage();
     throw new Error('auth');
   }
-  if (!r.ok) throw new Error(data && data.message ? data.message : 'σφάλμα ' + r.status);
+  if (!r.ok) {
+    const e = new Error(data && data.message ? data.message : 'σφάλμα ' + r.status);
+    e.code = data && data.error;
+    throw e;
+  }
   return data;
 }
 const sco = (what) => `sco/${encodeURIComponent(kiosk.reg)}${what ? '/' + what : ''}`;
@@ -114,14 +120,61 @@ let step = 'shop';               // shop (scan), pay (card or cash), paying, don
 let paid = null;
 let timer = null;
 let back = null;
+let weighing = null;            // an item by the kilo on the scale: {code, name}
+let autoBag = true;             // the lab: the bagging scale reads what the basket should weigh
+try { autoBag = localStorage.getItem('mm.sco.bag') !== 'manual'; } catch (e) { /* the default */ }
+
+// the bagging scale reads (the lab: what the basket should weigh, a few grams off)
+async function bag(grams) {
+  if (!state || !state.lines.length) return;
+  const g = grams ?? Math.max(0, (state.expected_g || 0) + (state.unknown_n || 0) * 300 + Math.round(Math.random() * 10 - 5));
+  try { state = await api(sco('weigh'), { grams: g }); } catch (e) { fail(e); }
+}
+
+async function add(c, qty) {
+  try {
+    state = await api(sco('scan'), qty === undefined ? { code: c } : { code: c, qty });
+    weighing = null;
+    if (autoBag) await bag();
+  } catch (e) {
+    if (e.code === 'MM-314') weighing = { code: c, name: e.message.replace(/^Ζυγίστε:\s*/, '') };
+    else fail(e);
+  }
+  draw();
+}
+
+// the scale of the kiosk: the item by the kilo on it
+function weighBox() {
+  const kg = el('input', { name: 'kg', type: 'number', step: '0.005', min: '0.005', max: '30', inputmode: 'decimal',
+    value: (0.2 + Math.random() * 1.3).toFixed(3), 'aria-label': 'Βάρος σε κιλά' });
+  setTimeout(() => kg.focus(), 0);
+  return el('div', { class: 'panel k-weigh' }, el('h2', {}, 'Βάλτε στη ζυγαριά: ' + weighing.name),
+    el('form', { class: 'k-scan', onsubmit: (ev) => { ev.preventDefault(); add(weighing.code, Number(kg.value)); } },
+      el('label', {}, 'Η ζυγαριά (κιλά)', kg), el('button', { type: 'submit', class: 'primary' }, 'Προσθήκη'),
+      el('button', { type: 'button', onclick: () => { weighing = null; draw(); } }, 'Άκυρο')));
+}
+
+// the bagging scale of the lab: what it reads, what the basket should weigh; a weight typed (a mistake on purpose)
+function bagBox() {
+  const g = el('input', { name: 'grams', type: 'number', step: '1', min: '0', class: 'w6', 'aria-label': 'Γραμμάρια',
+    value: state.scale_g ?? '' });
+  const auto = el('input', { type: 'checkbox', checked: autoBag, onchange: () => {
+    autoBag = auto.checked;
+    try { localStorage.setItem('mm.sco.bag', autoBag ? 'auto' : 'manual'); } catch (e) { /* this time only */ }
+  } });
+  return el('details', { class: 'k-bag' }, el('summary', {}, `Ζυγαριά σακούλας: ${state.scale_g ?? '–'} g · το καλάθι ${Math.round(state.expected_g || 0)} g`
+      + (state.unknown_n ? ` (+${nf3.format(state.unknown_n)} χωρίς βάρος)` : '')),
+    el('form', { class: 'row', onsubmit: async (ev) => { ev.preventDefault(); await bag(Number(g.value)); draw(); } },
+      el('label', {}, 'Η ζυγαριά (g)', g), el('button', { type: 'submit' }, 'Ζύγισε'),
+      el('label', { class: 'check' }, auto, 'Σωστό βάρος αυτόματα (lab)')));
+}
 
 function scanBox() {
   const code = el('input', { name: 'code', inputmode: 'numeric', autocomplete: 'off', 'aria-label': 'Κωδικός είδους',
     placeholder: 'Σαρώστε ή πληκτρολογήστε τον κωδικό' });
   const go = async (text) => {
     const c = codeOf(text);
-    if (!c) return;
-    try { state = await api(sco('scan'), { code: c, qty: 1 }); draw(); } catch (e) { fail(e); draw(); }
+    if (c) await add(c);
   };
   const form = el('form', { class: 'k-scan', onsubmit: (ev) => { ev.preventDefault(); const v = code.value; code.value = ''; go(v); } },
     code, el('button', { type: 'submit', class: 'primary' }, 'Προσθήκη'),
@@ -145,7 +198,7 @@ function linesList(editable) {
     el('span', { class: 'k-sum' }, money(x.total) + ' €'),
     editable ? el('button', { type: 'button', 'aria-label': 'Αφαίρεση ' + x.name, onclick: async () => {
       if (!confirm(`Αφαίρεση: ${x.name};`)) return;
-      try { state = await api(sco('remove'), { line_id: x.id }); draw(); } catch (e) { fail(e); }
+      try { state = await api(sco('remove'), { line_id: x.id }); if (autoBag) await bag(); draw(); } catch (e) { fail(e); }
     } }, 'Αφαίρεση') : el('span', {}))));
 }
 
@@ -176,7 +229,8 @@ function draw() {
   }
   if (!state.lines.length) {
     step = 'shop';
-    show(el('div', { class: 'k-welcome' }, el('h1', {}, 'Καλώς ήρθατε'), el('p', {}, 'Σαρώστε το πρώτο σας είδος'), scanBox()), overlay());
+    show(el('div', { class: 'k-welcome' }, el('h1', {}, 'Καλώς ήρθατε'), el('p', {}, 'Σαρώστε το πρώτο σας είδος'),
+      weighing ? weighBox() : scanBox()), overlay());
     return;
   }
   if (step === 'pay' || step === 'paying') {
@@ -208,7 +262,7 @@ function draw() {
       overlay());
     return;
   }
-  show(scanBox(),
+  show(weighing ? weighBox() : scanBox(),
     el('div', { class: 'k-body' }, linesList(true),
       el('div', { class: 'k-side' },
         el('div', { class: 'k-total' }, el('div', { class: 'fig-label' }, `Σύνολο (${state.lines.length} είδη)`),
@@ -218,6 +272,7 @@ function draw() {
           if (!confirm('Ακύρωση όλης της αγοράς;')) return;
           try { state = await api(sco('cancel'), {}); draw(); } catch (e) { fail(e); }
         } }, 'Ακύρωση αγοράς'))),
+    bagBox(),
     overlay());
 }
 

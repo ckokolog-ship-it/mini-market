@@ -236,6 +236,23 @@ final class Api {
         if ("pos".equals(p[0])) {
             return Pos.post(c, u, p, in);
         }
+        if ("items".equals(p[0]) && n == 3 && "sco".equals(p[2])) {   // the self-checkout: its weight, the age
+            String code = java.net.URLDecoder.decode(p[1], java.nio.charset.StandardCharsets.UTF_8);
+            List<Map<String, Object>> id = Db.rows(c, "select mm_core.find_item(?, 'N') id from dual", code);
+            if (id.get(0).get("id") == null) {
+                throw new Http.Fail(404, "not_found", "no item " + code);
+            }
+            java.math.BigDecimal w = Http.decimal(in, "weight_g", null);
+            if (w != null && (w.signum() <= 0 || w.compareTo(new java.math.BigDecimal("100000")) > 0)) {
+                throw new Http.Fail(400, "bad_weight", "Βάρος τεμαχίου: γραμμάρια από 0,1 έως 100000");
+            }
+            String age = String.valueOf(Http.text(in, "age_check", true)).toUpperCase(java.util.Locale.ROOT);
+            if (!"Y".equals(age) && !"N".equals(age)) {
+                throw new Http.Fail(400, "bad_value", "age_check: Y or N");
+            }
+            Db.exec(c, "begin update mm_item set weight_g = ?, age_check = ? where id = ?; end;", w, age, id.get(0).get("id"));
+            return Rights.mask(u, new String[] {"items", p[1]}, item(c, code));
+        }
         if ("sco".equals(p[0])) {
             return Sco.post(c, u, p, in);
         }
@@ -781,7 +798,7 @@ final class Api {
         List<Map<String, Object>> rows = Db.rows(c, """
                 select i.id, i.code, i.barcode, i.name, c.name category, i.unit, i.vat_code, v.rate vat_rate,
                        i.price, i.wholesale_price, i.cost, i.stock + 0 stock, a.reserved, a.available, i.min_stock,
-                       i.active, i.serial_tracked, i.kit, i.max_per_sale,
+                       i.active, i.serial_tracked, i.kit, i.max_per_sale, i.weight_g, i.age_check,
                        (select count(*) from mm_serial s where s.item_id = i.id and s.status = 'A') cards
                 from mm_item i
                 join mm_category c on c.id = i.category_id

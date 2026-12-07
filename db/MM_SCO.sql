@@ -8,6 +8,12 @@
 -- page: «Προσομοίωση»); only the kiosks with SIM = Y. Each kiosk locked (skip locked): two mm-api never
 -- move the same one.
 --
+-- The scales: an item sold by the kilo is weighed at the kiosk (its quantity: the kilos); the bagging area
+-- weighs the basket (WEIGH: the grams the scale reads) against what it should be (the kilos, and the
+-- weight of a piece, MM_ITEM.WEIGHT_G, of the others). Off by more than the tolerance (SCO_SCALE_TOL_G
+-- grams, at least SCO_SCALE_TOL_PCT % of the basket): the alert WEIGHT. An item of no known weight: only a
+-- basket too light is an alert (an item not put in the bag), never one too heavy.
+--
 -- From INSTALL.sql (after MM_CORE). Errors MM-3xx.
 
 -- a register is a till (POS) or a self-checkout (SCO); an item asks for the age of the buyer (alcohol, tobacco)
@@ -23,6 +29,8 @@ declare
 begin
   add_col('MM_REGISTER', 'KIND', 'kind varchar2(3) default ''POS'' not null constraint mm_register_kind_ck check (kind in (''POS'', ''SCO''))');
   add_col('MM_ITEM', 'AGE_CHECK', 'age_check varchar2(1) default ''N'' not null constraint mm_item_age_ck check (age_check in (''Y'', ''N''))');
+  -- the weight of one piece, in grams (the bagging scale of the self-checkouts); null: not known
+  add_col('MM_ITEM', 'WEIGHT_G', 'weight_g number(8, 1) constraint mm_item_weight_ck check (weight_g > 0)');
 end;
 /
 
@@ -58,14 +66,37 @@ create table if not exists mm_sco_event (
 );
 create index if not exists mm_sco_event_reg_ix on mm_sco_event (register_id, at);
 
+-- the bagging scale of each kiosk: what it read last, when (null: nothing in the bag yet)
+declare
+  procedure add_col(t varchar2, c varchar2, ddl varchar2) is
+    n number;
+  begin
+    select count(*) into n from user_tab_cols where table_name = t and column_name = c;
+    if n = 0 then
+      execute immediate 'alter table ' || t || ' add (' || ddl || ')';
+    end if;
+  end;
+begin
+  add_col('MM_SCO_STATE', 'SCALE_G', 'scale_g number(9, 1)');
+  add_col('MM_SCO_STATE', 'SCALE_AT', 'scale_at date');
+end;
+/
+
 create or replace package mm_sco as
   -- the kiosk (the page sco.html: its user may work on the register, POS:W)
   function start_(p_register_id number, p_customer varchar2 default null) return number;  -- its draft (new or the one open)
-  function scan(p_register_id number, p_code varchar2, p_qty number default 1) return number;  -- the line
+  -- the line; p_qty: the pieces (1-99, null 1), or the kilos of an item sold by the kilo (its scale)
+  function scan(p_register_id number, p_code varchar2, p_qty number default null) return number;
   procedure remove_line(p_register_id number, p_line_id number);   -- out of the basket: the attendant checks
   procedure help(p_register_id number, p_text varchar2 default null);
   function pay(p_register_id number, p_payment varchar2) return number;  -- the receipt (its id), posted
   procedure cancel(p_register_id number);                          -- the basket out (the draft deleted)
+  -- the bagging scale: the grams it reads; what it reads less (or more) than the basket: the alert WEIGHT.
+  -- Returns the difference (grams; + too heavy)
+  function weigh(p_register_id number, p_grams number) return number;
+  -- what the basket of a draft should weigh (grams), and how many of its pieces are of no known weight
+  function expected_g(p_doc_id number) return number;
+  function unknown_n(p_doc_id number) return number;
   -- the attendant (the monitor)
   procedure clear(p_register_id number, p_note varchar2 default null);
   procedure set_on(p_register_id number, p_on varchar2);           -- Y open, N closed (OFF)
@@ -118,7 +149,7 @@ create or replace package body mm_sco as
       if n = 0 then
         update mm_sco_state set status = case when status = 'OFF' then 'OFF' else 'IDLE' end, doc_id = null,
                customer = null, started_at = null, alert = null, alert_text = null, alert_at = null, age_ok = 'N',
-               updated_at = sysdate
+               scale_g = null, scale_at = null, updated_at = sysdate
         where register_id = p_register_id;
         select * into s from mm_sco_state where register_id = p_register_id;
       end if;
@@ -168,7 +199,7 @@ create or replace package body mm_sco as
     return d;
   end;
 
-  function scan(p_register_id number, p_code varchar2, p_qty number default 1) return number is
+  function scan(p_register_id number, p_code varchar2, p_qty number default null) return number is
     s mm_sco_state%rowtype := state(p_register_id);
     item number;
     it mm_item%rowtype;
@@ -178,27 +209,31 @@ create or replace package body mm_sco as
   begin
     need_open(s);
     need_no_alert(s);
-    if nvl(p_qty, 0) <= 0 or p_qty <> trunc(p_qty) or p_qty > 99 then
-      fail(5, 'Ποσότητα από 1 έως 99');
-    end if;
     item := mm_core.find_item(trim(p_code));
     if item is null then
       fail(6, 'Δεν βρέθηκε το είδος ' || p_code);
     end if;
     select * into it from mm_item where id = item;
+    if it.unit = 'KG' then                  -- weighed at the kiosk: the kilos
+      if p_qty is null then
+        fail(14, 'Ζυγίστε: ' || it.name);
+      elsif p_qty < 0.005 or p_qty > 30 or p_qty <> round(p_qty, 3) then
+        fail(15, 'Βάρος από 0,005 έως 30 κιλά');
+      end if;
+    elsif nvl(p_qty, 1) <= 0 or nvl(p_qty, 1) <> trunc(nvl(p_qty, 1)) or nvl(p_qty, 1) > 99 then
+      fail(5, 'Ποσότητα από 1 έως 99');
+    end if;
     select count(*) into n from mm_item_option_group io join mm_option_group g on g.id = io.group_id
     where io.item_id = item and g.active = 'Y';
     if it.serial_tracked = 'Y' or n > 0 then
       fail(7, it.name || ': στο ταμείο με υπάλληλο');
     end if;
     d := nvl(s.doc_id, start_(p_register_id));
-    l := mm_core.add_line(d, item, p_qty);
-    event(p_register_id, 'SCAN', d, to_char(p_qty) || ' x ' || it.name);
+    l := mm_core.add_line(d, item, nvl(p_qty, 1));
+    event(p_register_id, 'SCAN', d, rtrim(rtrim(to_char(nvl(p_qty, 1), 'FM99990.999'), '0'), '.') || ' x ' || it.name);
     update mm_sco_state set updated_at = sysdate where register_id = p_register_id;
     if it.age_check = 'Y' and s.age_ok = 'N' then
       raise_alert(p_register_id, 'AGE', 'Έλεγχος ηλικίας: ' || it.name, d);
-    elsif it.unit = 'KG' then
-      raise_alert(p_register_id, 'WEIGHT', 'Έλεγχος βάρους: ' || it.name, d);
     end if;
     return l;
   end;
@@ -248,7 +283,7 @@ create or replace package body mm_sco as
     event(p_register_id, 'PAY', s.doc_id, 'ΑΛΠ ' || no_ || ', ' || to_char(t, 'FM999990.00') || ' '
           || case p_payment when 'CARD' then 'κάρτα' else 'μετρητά' end);
     update mm_sco_state set status = 'IDLE', doc_id = null, customer = null, started_at = null, alert = null,
-           alert_text = null, alert_at = null, age_ok = 'N', updated_at = sysdate
+           alert_text = null, alert_at = null, age_ok = 'N', scale_g = null, scale_at = null, updated_at = sysdate
     where register_id = p_register_id;
     return s.doc_id;
   end;
@@ -261,8 +296,59 @@ create or replace package body mm_sco as
       event(p_register_id, 'CANCEL', null, s.customer);
     end if;
     update mm_sco_state set status = case when status = 'OFF' then 'OFF' else 'IDLE' end, doc_id = null, customer = null,
-           started_at = null, alert = null, alert_text = null, alert_at = null, age_ok = 'N', updated_at = sysdate
+           started_at = null, alert = null, alert_text = null, alert_at = null, age_ok = 'N', scale_g = null,
+           scale_at = null, updated_at = sysdate
     where register_id = p_register_id;
+  end;
+
+  function expected_g(p_doc_id number) return number is
+    g number;
+  begin
+    select nvl(sum(case when i.unit = 'KG' then l.qty * 1000 else l.qty * i.weight_g end), 0) into g
+    from mm_doc_line l join mm_item i on i.id = l.item_id where l.doc_id = p_doc_id;
+    return g;
+  end;
+
+  function unknown_n(p_doc_id number) return number is
+    n number;
+  begin
+    select nvl(sum(l.qty), 0) into n
+    from mm_doc_line l join mm_item i on i.id = l.item_id
+    where l.doc_id = p_doc_id and i.unit <> 'KG' and i.weight_g is null;
+    return n;
+  end;
+
+  function setting(p_name varchar2, p_default number) return number is
+    v varchar2(400 char);
+  begin
+    select max(value) into v from mm_setting where name = p_name;
+    return nvl(to_number(replace(v, ',', '.') default null on conversion error, '99999990.99'), p_default);
+  end;
+
+  function weigh(p_register_id number, p_grams number) return number is
+    s mm_sco_state%rowtype := state(p_register_id);
+    exp_ number := 0;
+    unk number := 0;
+    tol number;
+    diff number;
+  begin
+    need_open(s);
+    if p_grams is null or p_grams < 0 or p_grams > 100000 then
+      fail(16, 'Η ζυγαριά: γραμμάρια από 0 έως 100000');
+    end if;
+    update mm_sco_state set scale_g = round(p_grams, 1), scale_at = sysdate where register_id = p_register_id;
+    if s.doc_id is not null then
+      exp_ := expected_g(s.doc_id);
+      unk := unknown_n(s.doc_id);
+    end if;
+    diff := round(p_grams - exp_, 1);
+    tol := greatest(setting('SCO_SCALE_TOL_G', 30), exp_ * setting('SCO_SCALE_TOL_PCT', 5) / 100);
+    if s.alert is null and s.doc_id is not null and (diff < -tol or unk = 0 and diff > tol) then
+      raise_alert(p_register_id, 'WEIGHT', 'Η ζυγαριά: ' || to_char(round(p_grams)) || ' g, το καλάθι: '
+                  || to_char(round(exp_)) || ' g' || case when diff < 0 then ' (λείπει κάτι)' else ' (κάτι περισσότερο)' end,
+                  s.doc_id);
+    end if;
+    return diff;
   end;
 
   procedure clear(p_register_id number, p_note varchar2 default null) is
@@ -272,7 +358,9 @@ create or replace package body mm_sco as
       fail(11, 'Το αυτόματο ταμείο δεν περιμένει υπάλληλο');
     end if;
     update mm_sco_state set alert = null, alert_text = null, alert_at = null,
-           age_ok = case when s.alert = 'AGE' then 'Y' else age_ok end, updated_at = sysdate
+           age_ok = case when s.alert = 'AGE' then 'Y' else age_ok end,
+           scale_g = case when s.alert = 'WEIGHT' then null else scale_g end,      -- (the scale reads again)
+           updated_at = sysdate
     where register_id = p_register_id;
     event(p_register_id, 'CLEAR', s.doc_id, s.alert || case when p_note is not null then ': ' || p_note end);
   end;
@@ -338,6 +426,8 @@ create or replace package body mm_sco as
   procedure sim_step(s mm_sco_state%rowtype) is
     lines number;
     v number;
+    g number;
+    unit_ varchar2(3);
     code varchar2(20);
     r number := dbms_random.value;
     next_ number;                            -- seconds to its next step
@@ -368,11 +458,19 @@ create or replace package body mm_sco as
           cancel(s.register_id);             -- nothing on the shelves
           next_ := 60;
         else
-          v := scan(s.register_id, code, case when dbms_random.value < 0.15 then 2 else 1 end);
+          select max(unit) into unit_ from mm_item where code = sim_step.code;
+          v := scan(s.register_id, code, case when unit_ = 'KG' then round(dbms_random.value(0.2, 1.6), 3)
+                                              when dbms_random.value < 0.15 then 2 end);
           if r < 0.04 then
             help(s.register_id, 'Δεν διαβάζει το barcode');
-          elsif r < 0.06 then
-            raise_alert(s.register_id, 'WEIGHT', 'Το βάρος στη ζυγαριά δεν ταιριάζει', s.doc_id);
+          else
+            -- into the bag: what the basket weighs (each unknown piece ~300 g), a few grams off; now and then an
+            -- item not put in the bag, or one more than scanned
+            g := expected_g(s.doc_id) + unknown_n(s.doc_id) * 300 + dbms_random.value(-8, 8);
+            if r < 0.06 then
+              g := g + case when dbms_random.value < 0.5 then -1 else 1 end * dbms_random.value(250, 600);
+            end if;
+            v := weigh(s.register_id, greatest(g, 0));
           end if;
           next_ := dbms_random.value(2, 6);
         end if;
@@ -431,6 +529,8 @@ end mm_sco;
 create or replace view mm_sco_v as
 select r.id register_id, r.code, r.name, nvl(st.status, 'IDLE') status, st.customer, st.started_at, st.alert, st.alert_text,
        st.alert_at, nvl(st.sim, 'N') sim, st.doc_id, d.total basket_total,
+       case when st.doc_id is not null then mm_sco.expected_g(st.doc_id) end expected_g,
+       case when st.doc_id is not null then mm_sco.unknown_n(st.doc_id) end unknown_n, st.scale_g,
        (select count(*) from mm_doc_line l where l.doc_id = st.doc_id) basket_lines,
        (select nvl(sum(l.qty), 0) from mm_doc_line l where l.doc_id = st.doc_id) basket_qty,
        z.id z_id, z.z_no,

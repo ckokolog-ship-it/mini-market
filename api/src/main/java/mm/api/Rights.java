@@ -206,6 +206,7 @@ final class Rights {
             case "customers" -> need(u, "CUSTOMERS", "card".equals(a2) ? "CARD" : null, "W");
             case "counts" -> need(u, "COUNTS", n == 1 ? "CREATE" : "post".equals(a2) ? "POST"
                     : "cancel".equals(a2) ? "CANCEL" : null, "W");
+            case "items" -> need(u, "ITEMS", null, "W");
             default -> {
             }
         }

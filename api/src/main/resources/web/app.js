@@ -378,6 +378,8 @@ async function itemPage(code) {
       ...f('STOCK', ['Απόθεμα', qty(x.stock)]), ...f('STOCK', ['Δεσμευμένα', qty(x.reserved)]), ...f('STOCK', ['Διαθέσιμα', qty(x.available)]),
       ...f('MIN_STOCK', ['Ελάχιστο', qty(x.min_stock)])];
     if (x.serial_tracked === 'Y') rows.push(['Διαθέσιμες κάρτες', x.cards]);
+    rows.push(['Βάρος τεμαχίου', x.unit === 'KG' ? 'ζυγίζεται στο ταμείο' : x.weight_g ? qty(x.weight_g) + ' g' : '—'],
+      ['Έλεγχος ηλικίας', x.age_check === 'Y' ? 'ναι' : 'όχι']);
     if (may('ITEMS', 'COST')) rows.splice(6, 0, ['Κόστος (τελευταία αγορά)', money(x.cost)]);
     if (may('ITEMS', 'FIFO')) rows.splice(7, 0, ['Κόστος FIFO (επόμενο)', x.fifo_next === null ? '' : money4(x.fifo_next)]);
     show(el('h1', {}, x.name),
@@ -395,6 +397,7 @@ async function itemPage(code) {
             el('td', {}, f.left_ < 0 ? 'Έλλειμμα (πουλήθηκαν πριν έρθουν)' : day(f.in_at) + (f.n > 1 ? ' – ' + day(f.last_at) : '')),
             el('td', {}, f.n > 1 ? `${f.n} κινήσεις` : f.doc_id ? el('a', { href: '#/doc/' + f.doc_id }, `${f.doc_type} ${f.doc_no}`) : 'κίνηση αποθήκης'),
             num(f.qty, qty), num(f.left_, qty), num(f.unit_cost, money4), num(f.left_ * f.unit_cost))))) : null,
+      may('ITEMS', null, 'W') ? itemScoBox(x) : null,
       el('div', { class: 'row' },
         el('button', { onclick: () => history.back() }, 'Πίσω'),
         el('button', { onclick: () => { labelAdd(x, 1); location.hash = '#/labels'; } }, 'Ετικέτα'),
@@ -403,6 +406,24 @@ async function itemPage(code) {
     fail(e);
     show(el('h1', {}, 'Είδη'), el('p', { class: 'muted' }, 'Δεν βρέθηκε: ' + code), el('a', { href: '#/items' }, 'Στα είδη'));
   }
+}
+
+// the self-checkout of an item: the weight of a piece (the bagging scale), the age of the buyer
+function itemScoBox(x) {
+  const w = el('input', { name: 'weight_g', type: 'number', step: '0.1', min: '0.1', class: 'w6', value: x.weight_g ?? '',
+    disabled: x.unit === 'KG', 'aria-label': 'Βάρος τεμαχίου σε γραμμάρια' });
+  const age = el('input', { type: 'checkbox', name: 'age_check', checked: x.age_check === 'Y' });
+  return el('details', { class: 'panel' }, el('summary', {}, 'Αυτόματο ταμείο: βάρος, ηλικία'),
+    el('form', { class: 'row', onsubmit: async (ev) => {
+      ev.preventDefault();
+      try {
+        await api(`items/${encodeURIComponent(x.code)}/sco`, { weight_g: w.value === '' ? null : Number(w.value), age_check: age.checked ? 'Y' : 'N' });
+        toast('Αποθηκεύτηκε');
+        itemPage(x.code);
+      } catch (e) { fail(e); }
+    } }, el('label', {}, 'Βάρος τεμαχίου (g)', w), el('label', { class: 'check' }, age, 'Έλεγχος ηλικίας'),
+    el('button', { type: 'submit', class: 'primary' }, 'Αποθήκευση')),
+    el('p', { class: 'muted' }, 'Η ζυγαριά της σακούλας συγκρίνει το καλάθι με το βάρος των ειδών. Χωρίς βάρος: ελέγχεται μόνο αν λείπει κάτι.'));
 }
 
 // the layers of an item one after another at the same cost: one row (the same for FIFO), its first and
