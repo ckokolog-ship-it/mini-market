@@ -206,6 +206,34 @@ def test_the_scales(kiosk):
         db.commit()
 
 
+def test_the_card_of_a_customer(kiosk):
+    """the card scanned as an item: the customer of the receipt; its points used, earned when paid"""
+    db, ids, reg = kiosk
+    cu = ids['customer']
+    card = db.cur.callfunc('mm_core.new_card', str, [cu])
+    db.cur.execute('update mm_customer set points = 500 where id = :c', c=cu)
+    db.commit()
+    try:
+        assert sco(db, 'scan', reg, card, rtype=int) is None                      # not a line
+        doc = state(db, reg)[1]
+        assert db.one('select customer_id from mm_doc where id = :d', d=doc) == (cu,)
+        assert db.one("select count(*) from mm_sco_event where register_id = :r and kind = 'CARD'", r=reg)[0] >= 1
+        sco(db, 'scan', reg, code(db, ids['b']), 4, rtype=int)                     # 4 x 2,26 = 9,04
+        db.commit()
+        fails(db, 191, 'use_points', reg, 50)                                     # less than POINTS_MIN
+        sco(db, 'use_points', reg, 100)                                           # 1,00 €
+        assert db.one('select total, points_used from mm_doc where id = :d', d=doc) == (8.04, 100)
+        d = sco(db, 'pay', reg, 'CARD', rtype=int)
+        assert d == doc
+        assert db.one('select points from mm_customer where id = :c', c=cu) == (500 - 100 + 8,)
+        db.commit()
+        fails(db, 317, 'card', reg, '0000000000000')
+    finally:
+        db.conn.rollback()
+        sco(db, 'cancel', reg)
+        db.commit()
+
+
 def test_simulation_steps(kiosk):
     db, ids, reg = kiosk
     fails(db, 313, 'set_sim', reg, 'X')
@@ -301,6 +329,25 @@ def test_api_scales(kiosk, api, users):
         post(api, f'/api/items/{c}/sco', {'weight_g': None, 'age_check': 'N'}, token='MANAGER')
 
 
+def test_api_card_and_points(kiosk, api, users):
+    db, ids, reg = kiosk
+    cu = ids['customer']
+    card = db.cur.callfunc('mm_core.new_card', str, [cu])
+    db.cur.execute('update mm_customer set points = 300 where id = :c', c=cu)
+    db.commit()
+    s = post(api, '/api/sco/TST/scan', {'code': card}, token='CASHIER')
+    assert s['member']['name'] == 'Test' and s['member']['points'] == 300 and s['lines'] == []
+    s = post(api, '/api/sco/TST/scan', {'code': code(db, ids['b']), 'qty': 3}, token='CASHIER')
+    assert s['member']['earn'] == 6 and s['member']['min'] == 100
+    s = post(api, '/api/sco/TST/points', {'points': 200}, token='CASHIER')
+    assert s['points_used'] == 200 and s['total'] == 4.78
+    e = post(api, '/api/sco/TST/points', {'points': 900}, token='CASHIER', status=400)
+    assert e['error'] == 'MM-191'
+    s = post(api, '/api/sco/TST/pay', {'payment': 'CARD'}, token='CASHIER')
+    assert s['paid']['points_used'] == 200 and s['paid']['points_earned'] == 4 and s['paid']['points_now'] == 104
+    assert s['member'] is None
+
+
 def test_api_rights(kiosk, api, users):
     # a cashier: no simulation; a manager: on and off (the setting kept as it was)
     post(api, '/api/sco/sim', {'on': 'Y'}, token='CASHIER', status=403)
@@ -340,8 +387,10 @@ def test_web_kiosk_scales(kiosk, api, users):
     db.cur.execute("insert into mm_item (code, name, category_id, vat_code, price, cost, unit) "
                    "values (:c, 'Test μήλα', :cat, 'B', 2.00, 1.00, 'KG')", c=kg, cat=cat)
     db.cur.execute('update mm_item set weight_g = 250 where id = :i', i=ids['b'])
+    card = db.cur.callfunc('mm_core.new_card', str, [ids['customer']])
+    db.cur.execute('update mm_customer set points = 300 where id = :c', c=ids['customer'])
     db.commit()
-    e = dict(os.environ, BASE=api, CASHIER=users['CASHIER'], PW=test_api.PW, KG=kg, PCS=code(db, ids['b']))
+    e = dict(os.environ, BASE=api, CASHIER=users['CASHIER'], PW=test_api.PW, KG=kg, PCS=code(db, ids['b']), CARD=card)
     try:
         r = subprocess.run(['node', os.path.join(os.path.dirname(__file__), 'sco_check.js')], env=e,
                            capture_output=True, text=True, timeout=120)

@@ -28,6 +28,8 @@ import java.util.Map;
  *   GET  /api/sco/{kiosk}                      the kiosk: its state and its basket (POS)
  *   POST /api/sco/{kiosk}/scan {code, qty}     an item into the basket (qty: the pieces; of an item by the
  *                                              kilo the kilos of its scale, none: MM-314 «Ζυγίστε»)
+ *                                              (the card of a customer, scanned: the customer of the receipt)
+ *   POST /api/sco/{kiosk}/points {points}      its points as a discount (0: none)
  *   POST /api/sco/{kiosk}/weigh {grams}        what the bagging scale reads; off from the basket: the alert WEIGHT
  *   POST /api/sco/{kiosk}/remove {line_id}     a line out of the basket (the attendant checks it)
  *   POST /api/sco/{kiosk}/help                 the attendant called
@@ -123,6 +125,12 @@ final class Sco {
                 Db.exec(c, "declare d number; begin d := mm_sco.weigh(?, ?); end;", reg, g);
                 return state(c, reg);
             }
+            case "points" -> {
+                long reg = kiosk(c, u, p[1], false);
+                notSim(c, reg);
+                Db.exec(c, "begin mm_sco.use_points(?, ?); end;", reg, Http.decimal(in, "points", BigDecimal.ZERO));
+                return state(c, reg);
+            }
             case "remove" -> {
                 long reg = kiosk(c, u, p[1], false);
                 notSim(c, reg);
@@ -157,7 +165,12 @@ final class Sco {
                     doc = cs.getLong(1);
                 }
                 Map<String, Object> out = new LinkedHashMap<>(state(c, reg));
-                out.put("paid", Db.rows(c, "select id, doc_no, payment, total from mm_doc where id = ?", doc).get(0));
+                out.put("paid", Db.rows(c, """
+                        select d.id, d.doc_no, d.payment, d.total, d.points_used,
+                               (select nvl(sum(m.points), 0) from mm_points m where m.doc_id = d.id
+                                  and m.note = 'Αγορά') points_earned,
+                               cu.points points_now
+                        from mm_doc d left join mm_customer cu on cu.id = d.customer_id where d.id = ?""", doc).get(0));
                 return out;
             }
             default -> throw new Http.Fail(404, "not_found", "no such endpoint");
@@ -210,9 +223,23 @@ final class Sco {
     private static Map<String, Object> state(Connection c, long reg) throws SQLException {
         Map<String, Object> out = Db.rows(c, """
                 select register_id id, code, name, status, customer, alert, alert_text, sim, z_id, doc_id,
-                       basket_total total, expected_g, unknown_n, scale_g
+                       basket_total total, expected_g, unknown_n, scale_g, customer_id, points_used
                 from mm_sco_v where register_id = ?""", reg).get(0);
         Object doc = out.remove("doc_id");
+        Object cust = out.remove("customer_id");
+        // the customer of the card: on the screen of the kiosk (others see it) its first name only; its points
+        Map<String, Object> m = null;
+        if (cust != null) {
+            m = new LinkedHashMap<>(Db.rows(c, """
+                    select regexp_substr(name, '^[^ ]+') name, points from mm_customer where id = ?""", cust).get(0));
+            Map<String, Object> pt = Pos.points(c);
+            BigDecimal total = out.get("total") == null ? BigDecimal.ZERO : (BigDecimal) out.get("total");
+            m.put("earn", total.multiply(new BigDecimal(String.valueOf(pt.get("per_euro"))))
+                    .setScale(0, java.math.RoundingMode.DOWN));
+            m.put("value", pt.get("value"));
+            m.put("min", pt.get("min"));
+        }
+        out.put("member", m);
         out.put("lines", doc == null ? List.of() : Db.rows(c, """
                 select l.id, i.code, i.name, i.unit, i.weight_g, l.qty, l.price, l.discount, l.total
                 from mm_doc_line l join mm_item i on i.id = l.item_id

@@ -964,7 +964,7 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `detail` | VARCHAR2(200) | ναι |  |  |  |
 | `by_user` | VARCHAR2(30) | ναι |  |  |  |
 
-- έλεγχος: `kind in ('START', 'SCAN', 'REMOVE', 'ALERT', 'CLEAR', 'PAY', 'CANCEL', 'OFF', 'ON', 'ERROR')`
+- έλεγχος: `kind in ('START', 'SCAN', 'REMOVE', 'ALERT', 'CLEAR', 'PAY', 'CANCEL', 'OFF', 'ON', 'ERROR', 'CARD', 'POINTS')`
 
 ### MM_SCO_STATE
 
@@ -1357,7 +1357,7 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `MM_ROLE_RIGHT` | Το δικαίωμα κάθε ρόλου σε κάθε οθόνη, πεδίο και ενέργεια, όπως βγαίνει από τους κανόνες. | `role_id`, `object_id`, `object_code`, `item_id`, `item_code`, `kind`, `lv` |
 | `MM_SALES_DAY` | Οι πωλήσεις κάθε ημέρας: αποδείξεις, τιμολόγια, πιστωτικά. | `day`, `alp_docs`, `alp_total`, `tpy_total`, `ppy_total`, `total` |
 | `MM_SALES_DOC` | Οι πωλήσεις ανά παραστατικό: ημέρα, αποθήκη, ταμείο, ταμίας, καθαρά, σύνολο, κόστος. | `doc_id`, `day`, `doc_type`, `warehouse_id`, `register_id`, `posted_by`, `docs`, `net`, `total`, `cost_fifo`, `cost_last` |
-| `MM_SCO_V` |  | `register_id`, `code`, `name`, `status`, `customer`, `started_at`, `alert`, `alert_text`, `alert_at`, `sim`, `doc_id`, `basket_total`, `expected_g`, `unknown_n`, `scale_g`, `basket_lines`, `basket_qty`, `z_id`, `z_no`, `today_receipts`, `today_total`, `updated_at` |
+| `MM_SCO_V` |  | `register_id`, `code`, `name`, `status`, `customer`, `started_at`, `alert`, `alert_text`, `alert_at`, `sim`, `doc_id`, `basket_total`, `expected_g`, `unknown_n`, `scale_g`, `customer_id`, `points_used`, `basket_lines`, `basket_qty`, `z_id`, `z_no`, `today_receipts`, `today_total`, `updated_at` |
 | `MM_SCRATCH_PACK` | Τα πακέτα σκρατς: πόσα δελτία πουλήθηκαν και πόσα μένουν. | `game`, `pack`, `item_id`, `code`, `name`, `price`, `tickets`, `sold`, `left_`, `returned`, `loaded_at`, `last_sold` |
 | `MM_SERIAL_CHECK` | Ο έλεγχος ότι το απόθεμα των ειδών με serials είναι όσα serials είναι διαθέσιμα. | `item_id`, `code`, `stock`, `available` |
 | `MM_USER_MENU` | Το μενού κάθε χρήστη: οι οθόνες που μπορεί να δει, στις ομάδες τους. | `user_id`, `group_code`, `group_name`, `group_sort`, `code`, `name`, `route`, `form`, `sort_no`, `lvl` |
@@ -2147,5 +2147,6 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 | MM-314 | Ζυγίστε: |
 | MM-315 | Βάρος από 0,005 έως 30 κιλά |
 | MM-316 | Η ζυγαριά: γραμμάρια από 0 έως 100000 |
+| MM-317 | Δεν βρέθηκε η κάρτα |
 
 _Φτιάχτηκε στις 07/12/2026._

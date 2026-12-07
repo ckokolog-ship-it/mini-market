@@ -3446,7 +3446,7 @@ async function paymentsPage() {
 const SCO_STATUS = { IDLE: 'Ελεύθερο', BUSY: 'Σε χρήση', OFF: 'Κλειστό' };
 const SCO_ALERT = { HELP: 'Βοήθεια', AGE: 'Έλεγχος ηλικίας', WEIGHT: 'Έλεγχος βάρους', REMOVE: 'Αφαίρεση είδους' };
 const SCO_EVENT = { START: 'Νέος πελάτης', SCAN: 'Σάρωση', REMOVE: 'Αφαίρεση', ALERT: 'Ειδοποίηση', CLEAR: 'Έγκριση', PAY: 'Πληρωμή',
-  CANCEL: 'Ακύρωση', OFF: 'Κλείσιμο', ON: 'Άνοιγμα', ERROR: 'Σφάλμα' };
+  CANCEL: 'Ακύρωση', OFF: 'Κλείσιμο', ON: 'Άνοιγμα', ERROR: 'Σφάλμα', CARD: 'Κάρτα πελάτη', POINTS: 'Πόντοι' };
 let scoTimer = null;
 async function scoPage() {
   const seen = new Set();               // the alerts already heard (kiosk + when)
