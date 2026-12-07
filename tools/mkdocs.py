@@ -3,7 +3,7 @@ goes out of date:
 
     docs/ANAFORA_VASIS.md        the database: every table (its columns, keys, checks, what each is), view,
                                  package (its specification, as it is written), trigger, sequence of the
-                                 errors MM-1xx, kinds of documents
+                                 errors MM-xxx, kinds of documents
     docs/ANAFORA_EFARMOGIS.md    the application: the REST service (every call), the screens of the menu
                                  (page, form, fields, actions, the rights of the roles of the system), the
                                  Oracle Forms, the Oracle Reports, the tests
@@ -89,13 +89,17 @@ def package_specs():
 
 
 def errors():
-    """the errors MM-1xx: fail(n, 'text') of the packages (the text up to its first concatenation)"""
+    """the errors MM-xxx: fail(n, 'text') of the packages (the text up to its first concatenation); the
+    hundreds of each file from its own fail (raise_application_error(-20100 - p_no: MM-1xx, -20200: MM-2xx ...)"""
     out = {}
     for path in sorted(glob.glob(os.path.join(DB, '*.sql'))):
         src = read(path)
-        for m in re.finditer(r"fail\((\d+),\s*'((?:[^']|'')*)'", src):
-            code = 100 + int(m.group(1))
-            text = m.group(2).replace("''", "'").strip()
+        base = re.search(r"raise_application_error\(-20(\d)00\s*-\s*p_no", src)
+        base = int(base.group(1)) * 100 if base else 100
+        # the text, or "x || 'text'" (a value first: shown as ...)
+        for m in re.finditer(r"fail\((\d+),\s*(\w[\w.]*\s*\|\|\s*)?'((?:[^']|'')*)'", src):
+            code = base + int(m.group(1))
+            text = ('…' if m.group(2) else '') + m.group(3).replace("''", "'").strip()
             out.setdefault(code, [])
             if text and text not in out[code]:
                 out[code].append(text)
@@ -141,7 +145,7 @@ def db_doc(cur):
     out += ['## Περιεχόμενα', '',
             '- [Πίνακες](#πίνακες) (%d)' % len(tables), '- [Όψεις](#όψεις) (%d)' % len(views),
             '- [Πακέτα](#πακέτα) (%d)' % len(packages), '- [Triggers](#triggers) (%d)' % len(triggers),
-            '- [Είδη παραστατικών](#είδη-παραστατικών)', '- [Λάθη MM-1xx](#λάθη-mm-1xx)', '']
+            '- [Είδη παραστατικών](#είδη-παραστατικών)', '- [Λάθη MM-xxx](#λάθη-mm-xxx)', '']
     # the tables
     out += ['## Πίνακες', '', '| Πίνακας | Τι κρατά |', '|---|---|']
     for t in tables:
@@ -248,9 +252,10 @@ def db_doc(cur):
             t['PARTNER_NEEDED'], t.get('REF_TYPE') or '', t.get('MYDATA_TYPE') or ''))
     out.append('')
     # the errors
-    out += ['## Λάθη MM-1xx', '',
-            'Κάθε κανόνας που δεν τηρείται σταματά με `ORA-20xxx: MM-1xx: μήνυμα`. Το REST τα επιστρέφει ως '
-            '`400 {"error": "MM-1xx", "message": ...}` (το 177 και το 179 ως 401, το 178 ως 423).', '',
+    out += ['## Λάθη MM-xxx', '',
+            'Κάθε κανόνας που δεν τηρείται σταματά με `ORA-20xxx: MM-xxx: μήνυμα`: `MM-1xx` ο πυρήνας και οι χρήστες, '
+            '`MM-2xx` οι διανομές, `MM-3xx` τα αυτόματα ταμεία. Το REST τα επιστρέφει ως '
+            '`400 {"error": "MM-xxx", "message": ...}` (το 177 και το 179 ως 401, το 178 ως 423).', '',
             '| Κωδικός | Μηνύματα |', '|---|---|']
     for code, texts in errors().items():
         out.append('| MM-%d | %s |' % (code, '<br>'.join(md(t) for t in texts[:6])))

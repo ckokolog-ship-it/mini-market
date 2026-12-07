@@ -29,7 +29,7 @@
 
 ## Πώς φτιάχνονται
 
-Όπως οι φόρμες: το `reports/mkreports.py` γράφει το XML του report (`MM_LEDGER_I.xml`, `MM_LEDGER_P.xml`) σε ASCII. Τα ελληνικά (τίτλος, επικεφαλίδες, λέξεις) τα φέρνει το report από τη βάση όταν τρέχει, με τα `mm_ledger.title` και `mm_ledger.label`. Στα Windows, το `build_reports.ps1` τα κάνει `.rdf` με το `rwconverter`.
+Όπως οι φόρμες: το `reports/mkreports.py` γράφει το XML κάθε report (`MM_LEDGER_I.xml`, `MM_SALES.xml`, …, `MM_NOTE.xml`) σε ASCII. Τα ελληνικά (τίτλος, επικεφαλίδες, λέξεις) τα φέρνει το report από τη βάση όταν τρέχει, με τα `mm_ledger.title` και `mm_ledger.label`. Στα Windows, το `build_reports.ps1` τα κάνει `.rdf` με το `rwconverter`.
 
 ## Μία φορά (Windows)
 
@@ -57,7 +57,8 @@ sqlplus mm/<κωδικός>@localhost:1522/FREEPDB1 @SET_REPORTS_URL.sql http://
 powershell -ExecutionPolicy Bypass -File build_reports.ps1
 ```
 
-- **Τι κάνει:** γράφει τα `C:\reports_dev\MM_LEDGER_I.rdf` και `MM_LEDGER_P.rdf`, και δείχνει το log του `rwconverter` (`C:\reports_dev\<όνομα>.log`).
+- **Τι κάνει:** γράφει όλα τα reports του πίνακα πάνω (`MM_LEDGER_I`, `MM_LEDGER_P`, `MM_SALES`, `MM_VAT`, `MM_MIN_STOCK`, `MM_TRIAL_I`, `MM_TRIAL_C`, `MM_TRIAL_S`, `MM_NOTE`) ως `C:\reports_dev\<όνομα>.rdf`, και δείχνει το log του `rwconverter` (`C:\reports_dev\<όνομα>.log`). Μόνο ένα: `-Reports MM_SALES`.
+- **Στο Linux (forms1):** `reports/build_reports.sh [ΟΝΟΜΑ ...]` → `/u01/app/oracle/reports` ([ODIGIES_LINUX.md](ODIGIES_LINUX.md) §8).
 - **Πριν:** μία φορά το `create_reptools.cmd` του PROPO, όπως για το Reports Builder.
 - **Αν βγάλει λάθος (REP-…):** στείλε μου την έξοδο.
 - **Αν γράψει «Conversion of … canceled», χωρίς REP-…:** σε batch, μια προειδοποίηση που θέλει απάντηση ακυρώνει τη μετατροπή. Με `-Interactive` (`batch=no`) τα μηνύματα βγαίνουν σε παράθυρα και φαίνεται η αιτία:

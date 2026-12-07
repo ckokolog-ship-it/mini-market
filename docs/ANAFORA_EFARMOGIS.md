@@ -19,8 +19,11 @@
 | Οθόνη | Σελίδα | Φόρμα | Ταμίας | Προϊστάμενος | Πεδία και ενέργειες |
 |---|---|---|---|---|---|
 | **Ταμείο** `POS` | `#/pos` | `MM_POS` | W | W | ενέργεια `OPEN_Z` Άνοιγμα Ζ (W/W)<br>ενέργεια `CLOSE_Z` Κλείσιμο Ζ (W/W)<br>ενέργεια `CASH` Μετρητά μέσα και έξω (W/W)<br>ενέργεια `VOID` Ακύρωση απόδειξης (W/W)<br>ενέργεια `PRIZE` Κέρδος σκρατς (W/W)<br>ενέργεια `WAREHOUSE` Αποθήκη του ταμείου (N/W)<br>ενέργεια `SETTINGS` Κεφαλίδα και υποσέλιδο αποδείξεων (N/W) |
+| **Αυτόματα ταμεία** `SCO_MONITOR` | `#/sco` |  | W | W | ενέργεια `CLEAR` Έγκριση ειδοποίησης (W/W)<br>ενέργεια `POWER` Άνοιγμα και κλείσιμο (W/W)<br>ενέργεια `SIM` Προσομοίωση (N/W) |
 | **Κουμπιά ταμείου** `TILES` | `#/tiles` |  | N | W | ενέργεια `PLU` Σύντομοι κωδικοί (PLU) (N/W) |
 | **Παραγγελίες** `ORDERS` | `#/orders` |  | W | W | ενέργεια `CONFIRM` Επιβεβαίωση (W/W)<br>ενέργεια `CANCEL` Ακύρωση (W/W)<br>ενέργεια `NOTE` Δελτίο αποστολής (N/W) |
+| **Διανομές** `DELIVERIES` | `#/deliveries` |  | N | W | ενέργεια `VEHICLES` Αυτοκίνητα (N/W) |
+| **Διανομή (οδηγός)** `DRIVER` | `#/driver` |  | N | W |  |
 | **Κρατήσεις** `RESERVATIONS` |  | `MM_RESERVATIONS` | W | W | ενέργεια `CREATE` Νέα (W/W)<br>ενέργεια `DELIVER` Παράδοση (W/W)<br>ενέργεια `CANCEL` Ακύρωση (W/W) |
 | **Προσφορές** `PROMOS` |  | `MM_PROMOS` | N | W | ενέργεια `CREATE` Νέα (N/W)<br>ενέργεια `ACTIVE` Ενεργή ή όχι (N/W) |
 
@@ -113,7 +116,8 @@ The endpoints (JSON). Dates in and out as YYYY-MM-DD; a period: ?from=&to= (from
                                              (MANAGER, Chart.java)
   /api/day?date=                             the summary of a day: its Z, sales, VAT, items, scratch, orders,
                                              myDATA, minimum stock, backup (MANAGER, Day.java)
-  /api/backup                              the last backup (db/backup.ps1): state OK, OLD, FAILED, NEVER (MANAGER)
+  /api/backup                              the last backup (db/backup.ps1, db/backup.sh): state OK, OLD, FAILED,
+                                           NEVER; os: windows or linux, of this server (MANAGER)
   /api/reports/trial-items|trial-customers|trial-suppliers?from=&to=&all=1   the trial balances
   /api/reports/profit?from=&to=&method=   /api/reports/stock-value?method=   the gross profit, the value
                                              of the stock: FIFO or LAST (the cost of the last purchase)
@@ -125,6 +129,8 @@ The endpoints (JSON). Dates in and out as YYYY-MM-DD; a period: ?from=&to= (from
   POST /api/counts/{id}/post   .../cancel     the count to the stock, or dropped (MANAGER)
   /api/pos/...                               the till: see Pos
   /api/orders/...                            the orders: see Orders
+  /api/deliveries/..., /api/driver/...       the deliveries, the phone of the driver: see Deliveries
+  /api/geocode?q=                            an address to its point on the map: see Geo
   /api/shop/...                              the page of the customers, no login: see Shop
   /api/docs/..., /api/doc-types, /api/payments/...   the office: invoices, notes, receipts (MANAGER): see Docs
 ```
@@ -161,6 +167,36 @@ The summary of a day (σύνοψη ημέρας), for a manager after the Z: in 
 ### Db.java
 
 The database: a pool of connections (UCP), the queries with bind variables, the rows as maps.
+
+### Deliveries.java
+
+The deliveries: the vehicles, the address of an order, the runs of a day with their stops in the order of the route, and the phone of the driver on the road. Every rule is in mm_delivery; errors MM-201 .. MM-205. The driver: a user of the shop with the role DRIVER, the driver of a vehicle (MM_VEHICLE.DRIVER); only the runs of its vehicles.
+
+```
+  GET  /api/deliveries?date=                  a day: its runs with their stops, the orders to deliver not in
+                                              a run yet, the vehicles                       (DELIVERIES)
+  GET  /api/deliveries/runs/{id}              a run, its stops in their order
+  GET  /api/deliveries/vehicles               the vehicles
+  POST /api/deliveries/vehicles {name, plate, driver, capacity, active}        a new one   (DELIVERIES.VEHICLES)
+  POST /api/deliveries/vehicles/{id} {...}    one changed
+  POST /api/deliveries/runs {vehicle_id, date}            a run of a vehicle on a day
+  POST /api/deliveries/runs/{id}/stops {order_id}         an order into it, its last stop
+  POST /api/deliveries/runs/{id}/order {stops: [ids], km, minutes, etas: {id: "YYYY-MM-DDTHH:MI"}}
+                                              the order of its stops (the route), its length and time
+  POST /api/deliveries/runs/{id}/start        on the road
+  POST /api/deliveries/runs/{id}/position {lat, lon}      where it is (the shop: a simulation)
+  POST /api/deliveries/runs/{id}/cancel       out (only planned)
+  POST /api/deliveries/stops/{id}/delete      a stop out of a planned run
+  POST /api/deliveries/stops/{id} {status D|F, note}      delivered, or not (the shop for the driver)
+  POST /api/orders/{id}/delivery {address, lat, lon, from, to}   the address of an order (empty: none)
+  POST /api/deliveries/plan {date}, POST /api/deliveries/routing {...}   the best routes: see Route
+
+  GET  /api/driver                            the phone of the driver: its runs of today (planned, on the
+                                              road), their stops with the address, the phone, the window
+  POST /api/driver/runs/{id}/start            its run on the road
+  POST /api/driver/runs/{id}/position {lat, lon}          where it is (the GPS of the phone)
+  POST /api/driver/stops/{id} {status D|F, note}          a stop delivered, or not       (DRIVER)
+```
 
 ### Docs.java
 
@@ -204,6 +240,14 @@ The expiry of the goods (λήξεις): the date of each line of goods received 
                                               left of it); {line_id}: the first of that receipt
 ```
 
+### Geo.java
+
+An address to its point on the map (the deliveries: the pin of an order), through Nominatim of OpenStreetMap, from this server (the pages speak only to it): its usage policy kept -- one search a second at most, a name of this application, the answers kept a while (the same street asked again: no new search). MM_GEOCODE_URL: the search (by default https://nominatim.openstreetmap.org/search; "off": none, 503).
+
+```
+  GET /api/geocode?q=                         up to 5: {name, lat, lon}, in Greece        (ORDERS or DELIVERIES)
+```
+
 ### Http.java
 
 The answers (JSON, UTF-8) and the errors of the service.
@@ -233,6 +277,7 @@ The orders: a reservation (MM_RESERVATION) written from the pages, by a phone in
   POST /api/orders/{id}/cancel {register}       cancelled (a deposit back through that register)
   POST /api/orders/{id}/note                    a delivery note, posted (MANAGER)
   POST /api/orders/{id}/confirm                 an order of a customer (the page /shop/) confirmed
+  POST /api/orders/{id}/delivery {address, lat, lon, from, to}   to deliver there (empty address: no): Deliveries
 ```
 
 ### Pos.java
@@ -297,6 +342,40 @@ The roles, their rights and the menu (MM_RIGHTS), for the page «Ρόλοι κα
   POST /api/menu/{code} {name, sort_no, group, active}   renamed, moved, (not) active
 ```
 
+### Route.java
+
+The best routes of a day (the deliveries, step 3): the planned runs of the day (a vehicle each) and every order of that day to deliver -- in a run or waiting -- to VROOM (on OSRM: the roads of Attica, k3s/routing.yaml); its answer written back: which order in which run, their order, the arrival at each (ETA), the km and the minutes of each run. What does not fit (the capacity of the vehicles, the hours of the orders) waits again. MM_VROOM_URL: the VROOM (in k3s: http://vroom.routing.svc.cluster.local:8400; Windows: http://192.168.178.211:8400); "off" (the default): none, 503.
+
+```
+  POST /api/deliveries/plan {date}             the routes of the day                         (DELIVERIES)
+  POST /api/deliveries/routing {lat, lon, start, service}   the shop (where they start and end), the hour a
+                                               run starts, the minutes at a stop     (DELIVERIES.VEHICLES)
+```
+
+### Sco.java
+
+The self-checkouts (MM_SCO): the kiosk where the customer scans and pays alone (the page sco.html, its user logged in once: POS, its register) and the screen of the attendant that watches them all (#/sco: SCO_MONITOR). The rules are in MM_SCO; here the calls and what the screens show.
+
+```
+  GET  /api/sco                              the kiosks of the store of the user: each its state, its
+                                             basket, its alert, its day; the totals of the day; the last
+                                             events; whether the simulation runs (SCO_SIM)
+  POST /api/sco/sim {on Y|N}                 the simulation on or off (SCO_MONITOR.SIM)
+  POST /api/sco/{kiosk}/clear {note}         the alert cleared by the attendant (SCO_MONITOR.CLEAR)
+  POST /api/sco/{kiosk}/void                 the basket out, by the attendant (SCO_MONITOR.CLEAR)
+  POST /api/sco/{kiosk}/power {on Y|N}       the kiosk open or closed (SCO_MONITOR.POWER)
+  POST /api/sco/{kiosk}/sim {sim Y|N}        the kiosk moved by the simulation or by people (SCO_MONITOR.SIM)
+  POST /api/sco/{kiosk}/close-z              its Z closed (POS.CLOSE_Z)
+
+  GET  /api/sco/{kiosk}                      the kiosk: its state and its basket (POS)
+  POST /api/sco/{kiosk}/scan {code, qty}     an item into the basket
+  POST /api/sco/{kiosk}/remove {line_id}     a line out of the basket (the attendant checks it)
+  POST /api/sco/{kiosk}/help                 the attendant called
+  POST /api/sco/{kiosk}/pay {payment CARD|CASH}   paid: the receipt (its id, number, total) in "paid"
+  POST /api/sco/{kiosk}/cancel               the basket out, by the customer
+  GET  /api/sco/{kiosk}/receipt/{id}         a receipt of the kiosk to print (as the till)
+```
+
 ### Scratch.java
 
 The scratch tickets (σκρατς): bought in packs (e.g. 300 of 1 €), sold one by one by the barcode of each ticket (its game 4 digits, its pack 7, its number 3: its serial too, MM_SCRATCH_GAME and mm_core.load_pack of db/MM_CORE.sql). MANAGER; a prize at the till: Pos (/api/pos/{register}/prize).
@@ -359,9 +438,18 @@ The buttons of the till (a cafe: coffees, juices, sweets without a barcode): gro
                                              qty times what the recipe has of it (a double: 1)
 ```
 
+### Track.java
+
+Where a delivery is, for its customer (the page /track/#<token>; no login: the token, random, is the key -- given with the address of the order, a link the shop sends). Only what a customer may see: the first name of the order, its state, how many stops before it, its ETA, the vehicle (while on the road), the point of its own address. state: waiting (not on the road yet), on_the_way (stops before it), next (it: "coming to you now"), delivered, failed, cancelled.
+
+```
+  GET /api/track/{token}       {shop, name, state, before, eta, window_from, window_to, done_at, note,
+                                vehicle: {lat, lon, at} | null, dest: {lat, lon}}
+```
+
 ### Web.java
 
-The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and QR codes of the labels), scan.js and zxing.min.js (the camera as a scanner), app.css from the jar; and /shop/ (shop.html, shop.js: the page of the customers, no login) (resources/web), at http://host:8090/. They speak to /api/ with the token of their login. Only these files, only GET; a Content-Security-Policy of this server only (no script, style or connection elsewhere).
+The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and QR codes of the labels), scan.js and zxing.min.js (the camera as a scanner), app.css from the jar; and /shop/ (shop.html, shop.js: the page of the customers, no login) (resources/web), at http://host:8090/. They speak to /api/ with the token of their login. Only these files, only GET; a Content-Security-Policy of this server only (no script, style or connection elsewhere; the images of the maps, leaflet.js and leaflet.css: the deliveries, from the tiles of OpenStreetMap).
 
 ## Φόρμες του Oracle
 
@@ -377,7 +465,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `MM_KITS` | Καλάθια και σετ | `KITS` | `KIT` (MM_ITEM), `KC` (MM_KIT_COMPONENT) | Βάλε / άλλαξε, Συναρμολόγησε (-: λύσε) |
 | `MM_PROMOS` | Προσφορές | `PROMOS` | `PROMO` (MM_PROMO), `PI` (MM_PROMO_ITEM) | Νέα προσφορά, Ενεργή / ανενεργή, Βάλε / βγάλε |
 | `MM_VARIANTS` | Ρούχα και παπούτσια | `VARIANTS` | `MODEL` (MM_ITEM), `VG` (MM_ITEM) | Τιμή σε όλες, Νέα παραλλαγή |
-| `MM_INVOICES` | Τιμολόγια | `DOCS` | `DOC` (MM_DOC), `DL` (MM_DOC_LINE), `DS` (MM_SERIAL) | Νέο, Καταχώριση, Ακύρωση, Επιστροφή, Σβήσε πρόχειρο, Διαβίβαση myDATA, Από δελτίο, Βάλε γραμμή, Σβήσε τη γραμμή, Βάλε serial, Βγάλε serial |
+| `MM_INVOICES` | Τιμολόγια | `DOCS` | `DOC` (MM_DOC), `DL` (MM_DOC_LINE), `DS` (MM_SERIAL) | Νέο, Καταχώριση, Ακύρωση, Επιστροφή, Σβήσε πρόχειρο, Διαβίβαση myDATA, Από δελτίο, Βάλε γραμμή, Σβήσε τη γραμμή, Εκτύπωση δελτίου, Βάλε serial, Βγάλε serial |
 | `MM_PAYMENTS` | Εισπράξεις και πληρωμές | `PAYMENTS` | `PAY` (MM_PAYMENT) | Καταχώριση, Ακύρωση |
 | `MM_LEDGER` | Καρτέλες | `LEDGERS` | `LED` (MM_LEDGER_ROW) | Καρτέλα είδους, Καρτέλα πελάτη, Καρτέλα προμηθευτή, Εκτύπωση |
 | `MM_POS` | Ταμείο λιανικής | `POS` | `PL` (MM_DOC_LINE) | Άνοιγμα Ζ, Κλείσιμο Ζ, Βάλε, Σβήσε τη γραμμή, Ακύρωση απόδειξης, Μετρητά, Κάρτα |
@@ -465,7 +553,6 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `MM_TRIAL_I` | `table(mm_ledger.trial_rows` | P_FROM, P_TO |
 | `MM_TRIAL_C` | `table(mm_ledger.trial_rows` | P_FROM, P_TO |
 | `MM_TRIAL_S` | `table(mm_ledger.trial_rows` | P_FROM, P_TO |
-| `MM_NOTE` | `table(mm_report.note_rows` | P_DOC |
 
 ## Tests
 
@@ -481,9 +568,11 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_core.py` (21) | the package MM_CORE (db/MM_CORE.sql) in a live database. |
 | `test_day.py` (2) | the summary of a day (mm-api Day.java, GET /api/day): what a day at the till adds to it (the Z of the register, the sales, the VAT, the items sold most, a scratch prize); another day, empty; MANAGER only. |
 | `test_db.py` (16) | the tables of the mini market (db/INSTALL.sql demo) in a live database. |
+| `test_deliveries.py` (9) | the deliveries: MM_VEHICLE, MM_DELIVERY_RUN, MM_DELIVERY_STOP and the address of an order (MM_RESERVATION.DELIVERY ...), the rules of mm_delivery (errors MM-201 .. MM-205), the REST of Deliveries.java (the shop: DELIVERIES; the phone of the driver: DRIVER, only its own runs), the search of an address (Geo.java, a little Nominatim of the tests here: MM_GEOCODE_URL), and the pages in a browser (tests/deliveries_check.js: the address of an order with its pin, a run, its stop, the driver). |
 | `test_expiry.py` (2) | the expiry of the goods (MM_DOC_LINE.EXPIRES, mm_core.set_expiry, the view MM_EXPIRY; the REST of Expiry.java and the lines of Docs.java): an item received three times with dates, what is left of each by FIFO as it is sold, taken out, received again without a date; expired and expiring in N days; one taken out of the stock; what is refused. |
 | `test_fifo.py` (2) | FIFO (MM_FIFO, MM_FIFO_OUT, mm_core.stock_move and fifo_rebuild, the views MM_FIFO_VALUE and MM_MOVE_COST): an item of its own bought twice at two costs, sold (the oldest first), the sale cancelled (its layers back), sold beyond its stock (a shortage at the cost of the item), bought again (the shortage filled first), the receipt cancelled; a return of a customer; built again from the moves, the same; MM_CHECK FIFO. |
 | `test_forms.py` (35) | the forms of forms/mkforms.py, without the Forms: |
+| `test_k3s.py` (7) | mm-api in k3s (k3s/): the scripts parse; the manifest has the image of the nodes, its password from a Secret (never in the repo), no wallet, the port 8300 outside, no token of Kubernetes; myDATA sent by one mm-api at a time (the turn of MyData). Runs everywhere. |
 | `test_kits.py` (5) | baskets and sets (kits) in MM_CORE: what one has, made before (assemble_kit) or sold before they are made (post_doc: the ready ones first, the rest from the components), the cancel back exactly. |
 | `test_ledger.py` (5) | the ledgers (MM_LEDGER): an item, a customer, a supplier for a period: the carry-over, the moves with the running balance, the totals, the balance at the end. |
 | `test_months.py` (5) | the totals of the months (MM_MONTHS): kept by the triggers through every change (a document posted, cancelled, its date moved; a payment cancelled; a move moved or deleted), the same as MM_MONTHS.REBUILD from all the moves, and what the ledgers take from them (their carry-over) the same as from every move one by one. Two tills on the same item do not wait for each other (reservable). |
@@ -494,12 +583,13 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_points.py` (2) | the points of the retail customers (MM_POINTS; mm_core.new_card, card_customer, set_doc_customer, use_points, post_doc, cancel_doc): a card (EAN-13 2990...), a receipt of a customer gives points by its total, points used as the discount of a receipt (its VAT right), a receipt cancelled gives them back; what is refused. The settings POINTS_PER_EURO, POINT_VALUE, POINTS_MIN. |
 | `test_promos.py` (9) | the promotions of MM_CORE.REPRICE on a draft sale, at each change: % off, buy N get M free (the cheapest pieces), a bundle for a price, one promotion a line (bundle, then N+M, then the best %), and the discount of the whole document spread by value (the VAT of each rate right). |
 | `test_recipes.py` (5) | the recipes of the cafe: a coffee is a kit never assembled (MM_KIT_COMPONENT), each sale takes its materials by FIFO; the materials of an option (MM_OPTION_COMPONENT, mm_core.option_component): more of one (a shot of coffee) or less of one of the recipe (oat milk instead of the fresh), never below 0; a cancel gives them back exactly; the cost of the line its materials; the REST of the page (the recipe of a tile, its cost; the materials of an option). |
-| `test_reports.py` (4) | the reports (reports/mkreports.py): the ledgers, sales, VAT, minimum stock; their XML (ASCII, every field with its source, every formula with its function, the summaries of a page only in the margin), and with MM_DSN their query and their words in the database, and the carry-over from page to page. |
+| `test_reports.py` (6) | the reports (reports/mkreports.py): the ledgers, sales, VAT, minimum stock; their XML (ASCII, every field with its source, every formula with its function, the summaries of a page only in the margin), and with MM_DSN their query and their words in the database, and the carry-over from page to page. |
 | `test_reservations.py` (9) | the reservations of MM_CORE (e.g. New Year cakes): the quantities reserved, the deposit in the cash register on its day, the delivery with a receipt that takes only the rest, the cancel with the deposit back. |
 | `test_rights.py` (3) | the rights (MM_RIGHTS): the roles of the system as the shop worked before them; the role of the level of a user kept with it (mm_auth.create_user, set_role); a role of the shop (made, a copy of another, its grants); a user in more than one role (the most of each); a field not above its screen; an action on a screen read only; the menu of a user; need (MM-197); what is refused (MM-198). |
 | `test_rights_api.py` (2) | the rights (MM_RIGHTS) on the service and the pages: a role of the shop (only the items, without their prices; the documents read, posted but not made; the users without the administrators): its menu (/api/auth/rights), its calls (403), the fields it may not read (null), the customers through the documents without their tax numbers; in a browser (rights_check.js): its menu, the page of an item without its price, a page not allowed. |
 | `test_roles_api.py` (2) | the page «Ρόλοι και δικαιώματα» on the service (Roles): a role made, its rights (the screen, a field, an action), copied from another, given to a user (its menu, its calls), renamed, not active, out; the menu renamed, moved, a screen not active (no one sees it), the roles kept in it; only with a right to the roles (an administrator); in a browser (roles_check.js). |
 | `test_sales_by.py` (1) | the sales by store, register and cashier (MM_SALES_DOC; MM_DOC.CREATED_BY, POSTED_BY by the trigger of MM_AUDIT): who made and posted a receipt of the till of the pages; the report by each (the costs and the profit only with the right to the gross profit); the summary of the day; the cashier on the receipt. |
+| `test_sco.py` (10) | the self-checkouts (db/MM_SCO.sql) in a live database. |
 | `test_scratch.py` (1) | the scratch tickets in packs (MM_SCRATCH_GAME, mm_core.load_pack, scratch_prize; the REST of Scratch.java and the till): a game and its item; a pack loaded from the barcode of one of its tickets (game 4 digits, pack 7, ticket 3): its tickets as serials, the stock; at the till a scan sells that very ticket, a second scan says it is sold; a prize paid from the drawer; what is refused. |
 | `test_serials.py` (11) | the cards of mobile phones (items with serial numbers) in MM_CORE, and their PINs (MM_PIN, encrypted). Needs EXECUTE on DBMS_CRYPTO (db/GRANT_CRYPTO.sql). |
 | `test_tiles.py` (4) | the buttons of the till (a cafe: coffees, juices, sweets without a barcode): MM_TILE_GROUP, MM_TILE and MM_ITEM.PLU, the rules of mm_core (tile_group_save, tile_add, tile_move, tile_delete, set_plu, find_item by PLU; errors MM-132), the REST of Tiles.java (the page Κουμπιά ταμείου, the rights of TILES) and of the till (GET /api/pos/tiles, POST /api/pos/{register}/item): a receipt from the buttons, posted, the database still adding up (MM_CHECK); the pages in a browser (tests/tiles_check.js). |
@@ -508,4 +598,4 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_warehouse.py` (4) | the warehouses (MM_WAREHOUSE; the warehouse of each move, layer of FIFO, document, register; mm_core.new_doc, stock_move, main_warehouse; the view MM_WAREHOUSE_STOCK; MM_CHECK FIFO_WH): the main one; a second one; a receipt into each, a sale from each (its register): the stock and the layers of each apart; FIFO built again, the same; what is refused. |
 | `test_web.py` (2) | the pages of the mini market (api/src/main/resources/web) in a real browser: the jar of test_api.py, its manager and cashier; tests/web_check.js with Playwright (Chromium). |
 
-_Φτιάχτηκε στις 19/11/2026._
+_Φτιάχτηκε στις 07/12/2026._

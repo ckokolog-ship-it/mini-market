@@ -4,12 +4,12 @@
 
 ## Περιεχόμενα
 
-- [Πίνακες](#πίνακες) (55)
-- [Όψεις](#όψεις) (27)
-- [Πακέτα](#πακέτα) (9)
+- [Πίνακες](#πίνακες) (60)
+- [Όψεις](#όψεις) (28)
+- [Πακέτα](#πακέτα) (11)
 - [Triggers](#triggers) (20)
 - [Είδη παραστατικών](#είδη-παραστατικών)
-- [Λάθη MM-1xx](#λάθη-mm-1xx)
+- [Λάθη MM-xxx](#λάθη-mm-xxx)
 
 ## Πίνακες
 
@@ -24,6 +24,8 @@
 | [`MM_COUNT`](#mm_count) | Οι απογραφές: μία αποθήκη, ανοιχτή, καταχωρημένη ή ακυρωμένη. Τα κινητά σαρώνουν, το γραφείο καταχωρίζει τις διαφορές στο απόθεμα. |
 | [`MM_COUNT_LINE`](#mm_count_line) | Οι γραμμές μιας απογραφής: είδος, πόσα μετρήθηκαν, πόσα είχε το σύστημα στην πρώτη σάρωση, από ποια συσκευή. |
 | [`MM_CUSTOMER`](#mm_customer) | Οι πελάτες: επωνυμία, ΑΦΜ (με έλεγχο ψηφίου), ΔΟΥ, στοιχεία επικοινωνίας, κάρτα και πόντοι. |
+| [`MM_DELIVERY_RUN`](#mm_delivery_run) | STATUS: P planned (its stops, their order may change), S started (on the road), D done (no stop waiting) |
+| [`MM_DELIVERY_STOP`](#mm_delivery_stop) | STATUS: P to deliver, D delivered, F failed (the order may go in another run) |
 | [`MM_DOC`](#mm_doc) | Τα παραστατικά: πρόχειρο (D), καταχωρημένο (P) με αριθμό και κινήσεις αποθήκης, ακυρωμένο (C). Πελάτης ή προμηθευτής, ταμείο και Ζ, αποθήκη (και αποθήκη παραλαβής της ενδοδιακίνησης), σύνολα, myDATA, ποιος το έφτιαξε και ποιος το καταχώρισε. |
 | [`MM_DOC_LINE`](#mm_doc_line) | Οι γραμμές των παραστατικών: είδος, ποσότητα, τιμή, εκπτώσεις, ΦΠΑ, σύνολα, ημερομηνία λήξης (στην παραλαβή). |
 | [`MM_DOC_LINE_OPTION`](#mm_doc_line_option) | Οι επιλογές κάθε γραμμής, με το όνομα και την τιμή τους εκείνη τη στιγμή. |
@@ -53,6 +55,8 @@
 | [`MM_RESERVATION`](#mm_reservation) | Οι κρατήσεις και οι online παραγγελίες: όνομα, τηλέφωνο, ημέρα παραλαβής, προκαταβολή, κατάσταση. |
 | [`MM_RESERVATION_LINE`](#mm_reservation_line) | Οι γραμμές μιας κράτησης: είδος, ποσότητα, τιμή, πόσα μαζεύτηκαν. |
 | [`MM_ROLE`](#mm_role) | Οι ρόλοι: του συστήματος (ταμίας, προϊστάμενος, διαχειριστής) και του μαγαζιού. |
+| [`MM_SCO_EVENT`](#mm_sco_event) |  |
+| [`MM_SCO_STATE`](#mm_sco_state) |  |
 | [`MM_SCRATCH_GAME`](#mm_scratch_game) | Οι εκδόσεις των σκρατς: το είδος με το οποίο πουλιούνται και πόσα δελτία έχει ένα πακέτο. |
 | [`MM_SECRET`](#mm_secret) | Το κλειδί κρυπτογράφησης των PIN (το φτιάχνει το MM_PIN την πρώτη φορά). |
 | [`MM_SERIAL`](#mm_serial) | Τα serials: κάρτες κινητής (με PIN κρυπτογραφημένο), δελτία σκρατς. Νέο, διαθέσιμο, δεσμευμένο, πουλημένο, άκυρο. |
@@ -66,6 +70,7 @@
 | [`MM_USER`](#mm_user) | Οι χρήστες: όνομα, ρόλος του επιπέδου, κωδικός (μόνο PBKDF2), ενεργός, κλείδωμα, κατάστημα και ταμείο. |
 | [`MM_USER_ROLE`](#mm_user_role) | Οι ρόλοι κάθε χρήστη (πολλοί: το περισσότερο του καθενός). |
 | [`MM_VAT`](#mm_vat) | Οι συντελεστές ΦΠΑ. |
+| [`MM_VEHICLE`](#mm_vehicle) | the deliveries (κατ' οίκον): an order of the day with an address (its point on the map: LAT, LON; a window of hours, e.g. 18:00 .. 20:00) goes in a run of a vehicle, its stops in an order (the route: a routing service, or by hand), their ETA; the driver (a user of the shop, the role DRIVER) on the road marks each stop delivered (D) or failed (F: e.g. nobody home, planned again). The rules: MM_DELIVERY (errors MM-2xx). One vehicle or more: a row each (its driver, how many orders a run takes at most). |
 | [`MM_WAREHOUSE`](#mm_warehouse) | Οι αποθήκες: η κεντρική και τα υποκαταστήματα. |
 | [`MM_WAREHOUSE_MIN`](#mm_warehouse_min) | Το ελάχιστο απόθεμα κάθε είδους σε κάθε υποκατάστημα. |
 | [`MM_Z`](#mm_z) | Τα Ζ των ταμείων: ανοιχτό ή κλειστό, με τα σύνολά τους. |
@@ -238,6 +243,51 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 - έλεγχος: `active in ('Y', 'N')`
 - έλεγχος: `regexp_like(afm, '^[0-9]{9}$')`
 - έλεγχος: `email like '_%@_%._%'`
+
+### MM_DELIVERY_RUN
+
+> STATUS: P planned (its stops, their order may change), S started (on the road), D done (no stop waiting)
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `vehicle_id` | NUMBER | όχι |  | FK → [`MM_VEHICLE`](#mm_vehicle) |  |
+| `run_date` | DATE | όχι |  |  |  |
+| `status` | VARCHAR2(1) | όχι | 'P' |  |  |
+| `km` | NUMBER(7,1) | ναι |  |  | of the route (the routing service) |
+| `minutes` | NUMBER(5) | ναι |  |  |  |
+| `created_by` | VARCHAR2(30) | ναι |  |  |  |
+| `created_at` | DATE | όχι | sysdate |  |  |
+| `started_at` | DATE | ναι |  |  |  |
+| `finished_at` | DATE | ναι |  |  |  |
+| `geometry` | CLOB | ναι |  |  | the route of a run on the roads (VROOM, OSRM: an encoded polyline, from the shop to the shop), for the maps; gone when its stops or their order change by hand |
+| `pos_lat` | NUMBER(9,6) | ναι |  |  | where the vehicle of a run on the road is now (the phone of the driver, or a simulation): its last point |
+| `pos_lon` | NUMBER(9,6) | ναι |  |  |  |
+| `pos_at` | DATE | ναι |  |  |  |
+
+- έλεγχος: `status in ('P', 'S', 'D')`
+
+### MM_DELIVERY_STOP
+
+> STATUS: P to deliver, D delivered, F failed (the order may go in another run)
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `run_id` | NUMBER | όχι |  | FK → [`MM_DELIVERY_RUN`](#mm_delivery_run) (on delete cascade) |  |
+| `reservation_id` | NUMBER | όχι |  | FK → [`MM_RESERVATION`](#mm_reservation) (on delete cascade) |  |
+| `seq` | NUMBER(3) | όχι |  |  |  |
+| `eta` | DATE | ναι |  |  |  |
+| `status` | VARCHAR2(1) | όχι | 'P' |  |  |
+| `done_at` | DATE | ναι |  |  |  |
+| `note` | VARCHAR2(200) | ναι |  |  |  |
+
+- μοναδικό: `run_id, reservation_id`
+- έλεγχος: `status in ('P', 'D', 'F')`
 
 ### MM_DOC
 
@@ -455,10 +505,12 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `size_id` | NUMBER | ναι |  | FK → [`MM_SIZE`](#mm_size) |  |
 | `wholesale_price` | NUMBER(12,4) | ναι |  |  |  |
 | `plu` | NUMBER(5) | ναι |  |  |  |
+| `age_check` | VARCHAR2(1) | όχι | 'N' |  |  |
 
 - μοναδικό: `barcode`
 - μοναδικό: `code`
 - έλεγχος: `active in ('Y', 'N')`
+- έλεγχος: `age_check in ('Y', 'N')`
 - έλεγχος: `regexp_like(barcode, '^([0-9]{8}|[0-9]{12,14})$')`
 - έλεγχος: `cost >= 0`
 - έλεγχος: `kit in ('Y', 'N')`
@@ -803,9 +855,11 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `name` | VARCHAR2(60) | όχι |  |  |  |
 | `active` | VARCHAR2(1) | όχι | 'Y' |  |  |
 | `warehouse_id` | NUMBER | ναι |  | FK → [`MM_WAREHOUSE`](#mm_warehouse) |  |
+| `kind` | VARCHAR2(3) | όχι | 'POS' |  |  |
 
 - μοναδικό: `code`
 - έλεγχος: `active in ('Y', 'N')`
+- έλεγχος: `kind in ('POS', 'SCO')`
 
 ### MM_RESERVATION
 
@@ -832,13 +886,26 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `source` | VARCHAR2(1) | όχι | 'S' |  | an order of a customer from the page of the shop (/shop/, the WiFi of the shop): SOURCE 'O' (online; 'S' the staff), the token of its page of status (not its number: not to be guessed), when the shop confirmed it (a call to the phone given) |
 | `public_token` | VARCHAR2(64) | ναι |  |  |  |
 | `confirmed_at` | DATE | ναι |  |  |  |
+| `delivery` | VARCHAR2(1) | όχι | 'N' |  |  |
+| `address` | VARCHAR2(200) | ναι |  |  |  |
+| `lat` | NUMBER(9,6) | ναι |  |  |  |
+| `lon` | NUMBER(9,6) | ναι |  |  |  |
+| `window_from` | VARCHAR2(5) | ναι |  |  |  |
+| `window_to` | VARCHAR2(5) | ναι |  |  |  |
+| `track_token` | VARCHAR2(48) | ναι |  |  | the page of the customer: where its delivery is (/track/#<token>: random, given with its address) |
 
 - μοναδικό: `public_token`
+- μοναδικό: `track_token`
+- έλεγχος: `delivery in ('Y', 'N')`
 - έλεγχος: `deposit >= 0`
 - έλεγχος: `status <> 'D' or doc_id is not null`
+- έλεγχος: `lat between -90 and 90`
+- έλεγχος: `lon between -180 and 180`
 - έλεγχος: `regexp_like(phone, '^[0-9+ ]{5,20}$')`
 - έλεγχος: `source in ('S', 'O')`
 - έλεγχος: `status in ('O', 'D', 'C')`
+- έλεγχος: `regexp_like(window_from, '^([01][0-9]|2[0-3]):[0-5][0-9]$')`
+- έλεγχος: `regexp_like(window_to, '^([01][0-9]|2[0-3]):[0-5][0-9]$')`
 
 ### MM_RESERVATION_LINE
 
@@ -882,6 +949,43 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 - έλεγχος: `all_rights in ('Y', 'N')`
 - έλεγχος: `regexp_like(code, '^[A-Z][A-Z0-9_]{1,29}$')`
 - έλεγχος: `system in ('Y', 'N')`
+
+### MM_SCO_EVENT
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `register_id` | NUMBER | όχι |  | FK → [`MM_REGISTER`](#mm_register) |  |
+| `at` | DATE | όχι | sysdate |  |  |
+| `kind` | VARCHAR2(8) | όχι |  |  |  |
+| `doc_id` | NUMBER | ναι |  |  |  |
+| `detail` | VARCHAR2(200) | ναι |  |  |  |
+| `by_user` | VARCHAR2(30) | ναι |  |  |  |
+
+- έλεγχος: `kind in ('START', 'SCAN', 'REMOVE', 'ALERT', 'CLEAR', 'PAY', 'CANCEL', 'OFF', 'ON', 'ERROR')`
+
+### MM_SCO_STATE
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `register_id` | NUMBER | όχι |  | PK FK → [`MM_REGISTER`](#mm_register) |  |
+| `status` | VARCHAR2(4) | όχι | 'IDLE' |  |  |
+| `doc_id` | NUMBER | ναι |  | FK → [`MM_DOC`](#mm_doc) (on delete set null) |  |
+| `customer` | VARCHAR2(60) | ναι |  |  |  |
+| `started_at` | DATE | ναι |  |  |  |
+| `alert` | VARCHAR2(6) | ναι |  |  |  |
+| `alert_text` | VARCHAR2(200) | ναι |  |  |  |
+| `alert_at` | DATE | ναι |  |  |  |
+| `age_ok` | VARCHAR2(1) | όχι | 'N' |  |  |
+| `sim` | VARCHAR2(1) | όχι | 'N' |  |  |
+| `sim_items` | NUMBER(2) | ναι |  |  |  |
+| `sim_next` | DATE | ναι |  |  |  |
+| `updated_at` | DATE | όχι | sysdate |  |  |
+
+- έλεγχος: `age_ok in ('Y', 'N')`
+- έλεγχος: `alert in ('HELP', 'AGE', 'WEIGHT', 'REMOVE')`
+- έλεγχος: `sim in ('Y', 'N')`
+- έλεγχος: `status in ('IDLE', 'BUSY', 'OFF')`
 
 ### MM_SCRATCH_GAME
 
@@ -1126,6 +1230,25 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 
 - έλεγχος: `rate >= 0 and rate < 100`
 
+### MM_VEHICLE
+
+> the deliveries (κατ' οίκον): an order of the day with an address (its point on the map: LAT, LON; a window of hours, e.g. 18:00 .. 20:00) goes in a run of a vehicle, its stops in an order (the route: a routing service, or by hand), their ETA; the driver (a user of the shop, the role DRIVER) on the road marks each stop delivered (D) or failed (F: e.g. nobody home, planned again). The rules: MM_DELIVERY (errors MM-2xx). One vehicle or more: a row each (its driver, how many orders a run takes at most).
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `name` | VARCHAR2(40) | όχι |  |  |  |
+| `plate` | VARCHAR2(10) | ναι |  |  |  |
+| `driver` | VARCHAR2(30) | ναι |  |  | MM_USER.USERNAME (its run on the phone) |
+| `capacity` | NUMBER(3) | όχι | 20 |  |  |
+| `active` | VARCHAR2(1) | όχι | 'Y' |  |  |
+
+- μοναδικό: `name`
+- έλεγχος: `active in ('Y', 'N')`
+- έλεγχος: `capacity between 1 and 200`
+
 ### MM_WAREHOUSE
 
 Οι αποθήκες: η κεντρική και τα υποκαταστήματα.
@@ -1230,6 +1353,7 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `MM_ROLE_RIGHT` | Το δικαίωμα κάθε ρόλου σε κάθε οθόνη, πεδίο και ενέργεια, όπως βγαίνει από τους κανόνες. | `role_id`, `object_id`, `object_code`, `item_id`, `item_code`, `kind`, `lv` |
 | `MM_SALES_DAY` | Οι πωλήσεις κάθε ημέρας: αποδείξεις, τιμολόγια, πιστωτικά. | `day`, `alp_docs`, `alp_total`, `tpy_total`, `ppy_total`, `total` |
 | `MM_SALES_DOC` | Οι πωλήσεις ανά παραστατικό: ημέρα, αποθήκη, ταμείο, ταμίας, καθαρά, σύνολο, κόστος. | `doc_id`, `day`, `doc_type`, `warehouse_id`, `register_id`, `posted_by`, `docs`, `net`, `total`, `cost_fifo`, `cost_last` |
+| `MM_SCO_V` |  | `register_id`, `code`, `name`, `status`, `customer`, `started_at`, `alert`, `alert_text`, `alert_at`, `sim`, `doc_id`, `basket_total`, `basket_lines`, `basket_qty`, `z_id`, `z_no`, `today_receipts`, `today_total`, `updated_at` |
 | `MM_SCRATCH_PACK` | Τα πακέτα σκρατς: πόσα δελτία πουλήθηκαν και πόσα μένουν. | `game`, `pack`, `item_id`, `code`, `name`, `price`, `tickets`, `sold`, `left_`, `returned`, `loaded_at`, `last_sold` |
 | `MM_SERIAL_CHECK` | Ο έλεγχος ότι το απόθεμα των ειδών με serials είναι όσα serials είναι διαθέσιμα. | `item_id`, `code`, `stock`, `available` |
 | `MM_USER_MENU` | Το μενού κάθε χρήστη: οι οθόνες που μπορεί να δει, στις ομάδες τους. | `user_id`, `group_code`, `group_name`, `group_sort`, `code`, `name`, `route`, `form`, `sort_no`, `lvl` |
@@ -1577,6 +1701,8 @@ same transaction still sees the stock before the change (the change is applied a
   procedure option_category(p_option_id number, p_category_id number, p_on varchar2);
 ```
 
+### MM_DELIVERY
+
 ### MM_LEDGER
 
 Οι καρτέλες ειδών, πελατών και προμηθευτών, και τα ισοζύγια.
@@ -1751,6 +1877,23 @@ Only what is posted (a cancelled receipt is not a sale).
   function label(p_key varchar2) return varchar2;
   -- a quantity as text: 12, 0,215 (no zeros after the point)
   function qty(p_qty number) return varchar2;
+
+  -- the note of a document (MM_NOTE: δελτίο αποστολής / ενδοδιακίνησης, as the notes of Report Builder): its
+  -- lines with the quantities before each one (the carry-over of a page)
+  type t_nrow is record (
+    seq        number,
+    code       varchar2(20),
+    name       varchar2(100),
+    unit       varchar2(10),
+    qty        number,
+    prior_qty  number,
+    cum_qty    number);
+  type t_nrows is table of t_nrow;
+  function note_rows(p_doc_id number) return t_nrows pipelined;
+  -- its words: TITLE, NO, DATE, the issuer (SHOP, SHOP_ADDR, SHOP_AFM), the recipient (TO_NAME, TO_ADDR, TO_AFM,
+  -- TO_DOY, TO_PHONE), LOAD (the warehouse it leaves), PLACE (where it goes), PURPOSE, NOTES, the headings and
+  -- the rest of the words (CODE, NAME, UNIT, QTY, ...): null when there is nothing
+  function note_text(p_key varchar2, p_doc_id number) return varchar2;
 ```
 
 ### MM_RIGHTS
@@ -1809,6 +1952,8 @@ The errors: MM-197 (not allowed), MM-198 (the roles and the grants).
   -- the roles and the rights themselves: the way back to them)
   procedure set_object(p_code varchar2, p_name varchar2, p_sort number, p_group varchar2, p_active varchar2 default 'Y');
 ```
+
+### MM_SCO
 
 ### MM_TEXT
 
@@ -1871,9 +2016,9 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 | `DAN` | Δελτίο ανάλωσης | T | -1 | 0 | 0 | N | N |  |  |
 | `DEN` | Δελτίο ενδοδιακίνησης | T | -1 | 0 | 0 | N | N |  |  |
 
-## Λάθη MM-1xx
+## Λάθη MM-xxx
 
-Κάθε κανόνας που δεν τηρείται σταματά με `ORA-20xxx: MM-1xx: μήνυμα`. Το REST τα επιστρέφει ως `400 {"error": "MM-1xx", "message": ...}` (το 177 και το 179 ως 401, το 178 ως 423).
+Κάθε κανόνας που δεν τηρείται σταματά με `ORA-20xxx: MM-xxx: μήνυμα`: `MM-1xx` ο πυρήνας και οι χρήστες, `MM-2xx` οι διανομές, `MM-3xx` τα αυτόματα ταμεία. Το REST τα επιστρέφει ως `400 {"error": "MM-xxx", "message": ...}` (το 177 και το 179 ως 401, το 178 ως 423).
 
 | Κωδικός | Μηνύματα |
 |---|---|
@@ -1975,5 +2120,25 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 | MM-197 | Δεν επιτρέπεται: |
 | MM-198 | Δεν υπάρχει ρόλος<br>Πρέπει να μείνει τουλάχιστον ένας ενεργός χρήστης με όλα τα δικαιώματα<br>Κωδικός ρόλου: 2 έως 30 λατινικά γράμματα, ψηφία ή _, από γράμμα<br>Ο ρόλος θέλει όνομα<br>Όλα τα δικαιώματα: Y ή N<br>Υπάρχει ήδη ρόλος |
 | MM-199 | Το ιστορικό κρατιέται τουλάχιστον 30 ημέρες |
+| MM-201 | Το αυτοκίνητο θέλει όνομα<br>Το όνομα του αυτοκινήτου: ως 40 χαρακτήρες<br>Η πινακίδα: ως 10 χαρακτήρες<br>Παραγγελίες ανά δρομολόγιο: 1 ως 200<br>Ενεργό: Y ή N<br>Δεν υπάρχει ενεργός χρήστης |
+| MM-202 | Δεν υπάρχει παραγγελία<br>Η παραγγελία<br>Η διεύθυνση: ως 200 χαρακτήρες<br>Η διεύθυνση θέλει το σημείο της στον χάρτη<br>Το σημείο: πλάτος -90 ως 90, μήκος -180 ως 180<br>Το διάστημα της παράδοσης: και τα δύο (από, ως) ή κανένα |
+| MM-203 | Δεν υπάρχει δρομολόγιο<br>Το δρομολόγιο<br>Δεν υπάρχει αυτοκίνητο<br>Το αυτοκίνητο<br>Το δρομολόγιο: για σήμερα ή αργότερα |
+| MM-204 | Δεν υπάρχει παραγγελία<br>Η παραγγελία<br>Το αυτοκίνητο παίρνει ως<br>Δεν υπάρχει στάση<br>Η σειρά των στάσεων: οι αριθμοί τους, χωρισμένοι με κόμμα<br>Η σειρά των στάσεων: όλες οι στάσεις του δρομολογίου, από μία φορά |
+| MM-205 | Το δρομολόγιο<br>Το αυτοκίνητο είναι ήδη στον δρόμο: πρώτα το άλλο δρομολόγιο<br>Δεν υπάρχει στάση<br>Η στάση<br>Η στάση: D (παραδόθηκε) ή F (δεν παραδόθηκε)<br>Γιατί δεν παραδόθηκε; Μια σημείωση |
+| MM-206 | Η δημόσια διεύθυνση: https://όνομα, π.χ. https://track.tail1234.ts.net<br>Η αφετηρία: το σημείο του μαγαζιού στον χάρτη<br>Η ώρα έναρξης: ΩΩ:ΛΛ, π.χ. 09:00<br>Τα λεπτά σε κάθε στάση: 0 ως 60 |
+| MM-210 | Δεν υπάρχει παραστατικό  |
+| MM-301 | Δεν υπάρχει ενεργό ταμείο |
+| MM-302 | Το ταμείο δεν είναι αυτόματο |
+| MM-303 | Το αυτόματο ταμείο είναι κλειστό |
+| MM-304 | Περιμένετε τον υπάλληλο: |
+| MM-305 | Ποσότητα από 1 έως 99 |
+| MM-306 | Δεν βρέθηκε το είδος |
+| MM-307 | …: στο ταμείο με υπάλληλο |
+| MM-308 | Η γραμμή δεν είναι του καλαθιού |
+| MM-309 | Το καλάθι είναι άδειο: σαρώστε πρώτα τα είδη |
+| MM-310 | Πληρωμή με κάρτα ή μετρητά |
+| MM-311 | Το αυτόματο ταμείο δεν περιμένει υπάλληλο |
+| MM-312 | Το αυτόματο ταμείο έχει πελάτη: πρώτα πληρωμή ή ακύρωση |
+| MM-313 | Y ή N |
 
-_Φτιάχτηκε στις 19/11/2026._
+_Φτιάχτηκε στις 07/12/2026._
