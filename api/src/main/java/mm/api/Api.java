@@ -737,6 +737,11 @@ final class Api {
                     return Day.get(c, q);
                 }
             }
+            case "dash" -> {
+                if (n == 1) {
+                    return Dash.get(c);
+                }
+            }
             case "backup" -> {
                 if (n == 1) {
                     Map<String, Object> b = new LinkedHashMap<>(

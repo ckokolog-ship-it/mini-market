@@ -55,6 +55,7 @@
 
 | Οθόνη | Σελίδα | Φόρμα | Ταμίας | Προϊστάμενος | Πεδία και ενέργειες |
 |---|---|---|---|---|---|
+| **Πίνακας: σήμερα, τώρα** `DASH` | `#/dash` |  | N | R |  |
 | **Σύνοψη ημέρας** `DAY` | `#/day` |  | N | R |  |
 | **Γράφημα πωλήσεων** `CHART` | `#/chart` |  | N | R |  |
 | **Πωλήσεις** `REP_SALES` | `#/reports/sales` |  | N | R |  |
@@ -145,6 +146,24 @@ The charts of the sales (γράφημα πωλήσεων): the days of a period 
     days     day, total (all the sales, MM_SALES_DAY), receipts, their total, last_year (the total then)
     hours    hour 0-23: the receipts of the period posted then, their total (less what came back)
     sums     total, last_year, receipts, their total, avg_receipt
+```
+
+### Dash.java
+
+The page of the owner (#/dash, DASH): today, now, at a glance; the page asks again every 30 seconds.
+
+```
+  GET /api/dash
+    now       the time of the server
+    today     the sales so far (all of them: receipts, invoices, less credit notes), the receipts, the
+              average receipt; week: the same weekday a week before up to the same time, week_day: all of it
+    hours     hour 0-23: the sales of today and of the same weekday a week before
+    channels  today by: POS (the tills), SCO (the self-checkouts), OFFICE (invoices, delivery notes)
+    kiosks    the self-checkouts now: how many, with a customer, waiting for the attendant, the longest wait
+    orders    the orders of the customers: new today (of the pages), open, to confirm
+    top       the 5 items of today with the most sales
+    attention what waits: items under their minimum, expired or soon, myDATA waiting or failed, the backup,
+              a Z left open from a day before
 ```
 
 ### Day.java
@@ -594,7 +613,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_rights_api.py` (2) | the rights (MM_RIGHTS) on the service and the pages: a role of the shop (only the items, without their prices; the documents read, posted but not made; the users without the administrators): its menu (/api/auth/rights), its calls (403), the fields it may not read (null), the customers through the documents without their tax numbers; in a browser (rights_check.js): its menu, the page of an item without its price, a page not allowed. |
 | `test_roles_api.py` (2) | the page «Ρόλοι και δικαιώματα» on the service (Roles): a role made, its rights (the screen, a field, an action), copied from another, given to a user (its menu, its calls), renamed, not active, out; the menu renamed, moved, a screen not active (no one sees it), the roles kept in it; only with a right to the roles (an administrator); in a browser (roles_check.js). |
 | `test_sales_by.py` (1) | the sales by store, register and cashier (MM_SALES_DOC; MM_DOC.CREATED_BY, POSTED_BY by the trigger of MM_AUDIT): who made and posted a receipt of the till of the pages; the report by each (the costs and the profit only with the right to the gross profit); the summary of the day; the cashier on the receipt. |
-| `test_sco.py` (17) | the self-checkouts (db/MM_SCO.sql) in a live database. |
+| `test_sco.py` (18) | the self-checkouts (db/MM_SCO.sql) in a live database. |
 | `test_scratch.py` (1) | the scratch tickets in packs (MM_SCRATCH_GAME, mm_core.load_pack, scratch_prize; the REST of Scratch.java and the till): a game and its item; a pack loaded from the barcode of one of its tickets (game 4 digits, pack 7, ticket 3): its tickets as serials, the stock; at the till a scan sells that very ticket, a second scan says it is sold; a prize paid from the drawer; what is refused. |
 | `test_serials.py` (11) | the cards of mobile phones (items with serial numbers) in MM_CORE, and their PINs (MM_PIN, encrypted). Needs EXECUTE on DBMS_CRYPTO (db/GRANT_CRYPTO.sql). |
 | `test_tiles.py` (4) | the buttons of the till (a cafe: coffees, juices, sweets without a barcode): MM_TILE_GROUP, MM_TILE and MM_ITEM.PLU, the rules of mm_core (tile_group_save, tile_add, tile_move, tile_delete, set_plu, find_item by PLU; errors MM-132), the REST of Tiles.java (the page Κουμπιά ταμείου, the rights of TILES) and of the till (GET /api/pos/tiles, POST /api/pos/{register}/item): a receipt from the buttons, posted, the database still adding up (MM_CHECK); the pages in a browser (tests/tiles_check.js). |
