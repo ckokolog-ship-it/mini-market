@@ -130,6 +130,7 @@ commit;
 | `/api/reports/vat` | ΦΠΑ ανά μήνα και συντελεστή |
 | `/api/reports/min-stock` | είδη κάτω από το ελάχιστο απόθεμα |
 | `POST /api/docs/from-min-stock` `{"supplier_id"}` | οι παραγγελίες στους προμηθευτές από το ελάχιστο απόθεμα: πρόχειρα δελτία παραλαβής (`mm_core.order_missing`)· `lines` πόσες γραμμές μπήκαν, `drafts` τα πρόχειρα (MANAGER) |
+| `GET /api/reports/sco?from=&to=` | τα αυτόματα ταμεία (`REP_SCO`): `rows` ανά κιόσκι (`receipts`, `total`, `avg_basket`, `card`, `cash`, `members`, `points_used`, `alerts`, `help`, `age`, `weight`, `remove_`, `avg_wait`, `max_wait` σε δευτερόλεπτα, `cancels`, `alerts_per_100`), `totals`, `days`, `tills` (τα ταμεία με υπάλληλο: `receipts`, `total`, `avg_basket`, `avg_lines`) |
 | `GET /api/reports/profit?from=&to=&method=` | το μικτό κέρδος ανά είδος: `revenue` (καθαρές πωλήσεις), `cost` με τη μέθοδο (`FIFO` ή `LAST`· προεπιλογή η `COST_METHOD`), `cost_fifo`, `cost_last`, `profit`· `stock_diff` οι διαφορές αποθήκης (MANAGER) |
 | `GET /api/reports/stock-value?method=` | η αξία της αποθήκης ανά είδος: `value` με τη μέθοδο, `value_fifo`, `value_last`, `unit_cost`, `next_cost`, `last_cost` |
 | `POST /api/reports/cost-method` `{"method"}` | η μέθοδος κόστους του συστήματος: `FIFO` ή `LAST` (MANAGER) |

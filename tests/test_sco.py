@@ -402,3 +402,26 @@ def test_web_kiosk_scales(kiosk, api, users):
         db.cur.execute('update mm_item set weight_g = null where id = :i', i=ids['b'])
         db.cur.execute('delete from mm_item where code = :c', c=kg)
         db.commit()
+
+
+def test_the_report_views(kiosk):
+    """mm_sco_alert: each alert and its waiting; mm_sco_day: each kiosk each day (the tests above: today)"""
+    db, ids, reg = kiosk
+    a = db.one("select count(*), count(wait_secs), min(wait_secs) from mm_sco_alert where register_id = :r "
+               "and at >= trunc(sysdate)", r=reg)
+    assert a[0] >= 3 and a[1] >= 1 and a[2] >= 0
+    assert db.one("select count(distinct alert) from mm_sco_alert where register_id = :r", r=reg)[0] >= 3
+    d = db.one("select receipts, total, alerts, age, wait_n, members from mm_sco_day where register_id = :r "
+               "and day = trunc(sysdate)", r=reg)
+    assert d[0] >= 2 and d[1] > 0 and d[2] >= 3 and d[3] >= 1 and d[4] >= 1 and d[5] >= 1
+    n = db.one("select count(*) from mm_doc where register_id = :r and doc_type = 'ALP' and status = 'P' "
+               "and doc_date = trunc(sysdate)", r=reg)[0]
+    assert d[0] == n
+
+
+def test_api_report(kiosk, api, users):
+    get(api, '/api/reports/sco', token='CASHIER', status=403)
+    r = get(api, '/api/reports/sco', token='MANAGER')
+    tst = next(x for x in r['rows'] if x['code'] == 'TST')
+    assert tst['receipts'] >= 2 and tst['alerts'] >= 3 and tst['avg_wait'] is not None
+    assert r['totals']['receipts'] >= tst['receipts'] and r['days'] and 'avg_basket' in r['tills']

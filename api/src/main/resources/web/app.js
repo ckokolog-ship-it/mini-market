@@ -21,6 +21,7 @@ const MENU = [
     ['#/partners/customers', 'Πελάτες', 'MANAGER'], ['#/partners/suppliers', 'Προμηθευτές', 'MANAGER']]],
   ['Αναφορές', [['#/day', 'Σύνοψη ημέρας', 'MANAGER'], ['#/chart', 'Γράφημα πωλήσεων', 'MANAGER'], ['#/reports/sales', 'Πωλήσεις', 'MANAGER'], ['#/reports/vat', 'ΦΠΑ', 'MANAGER'],
     ['#/reports/min-stock', 'Ελάχιστο απόθεμα', 'MANAGER'], ['#/reports/sales-by', 'Πωλήσεις ανά κατάστημα', 'MANAGER'],
+    ['#/reports/sco', 'Αυτόματα ταμεία', 'MANAGER'],
     ['#/reports/consumption', 'Αναλώσεις', 'MANAGER'], ['#/reports/trial-items', 'Ισοζύγιο ειδών', 'MANAGER'],
     ['#/reports/trial-customers', 'Ισοζύγιο πελατών', 'MANAGER'], ['#/reports/trial-suppliers', 'Ισοζύγιο προμηθευτών', 'MANAGER'],
     ['#/reports/profit', 'Μικτό κέρδος', 'MANAGER'], ['#/reports/stock-value', 'Αξία αποθήκης', 'MANAGER']]],
@@ -559,7 +560,7 @@ async function reportPage(name, params) {
   const titles = { sales: 'Πωλήσεις ανά ημέρα', vat: 'ΦΠΑ πωλήσεων και αγορών', 'min-stock': 'Είδη κάτω από το ελάχιστο απόθεμα',
     'trial-items': 'Ισοζύγιο ειδών', 'trial-customers': 'Ισοζύγιο πελατών', 'trial-suppliers': 'Ισοζύγιο προμηθευτών',
     profit: 'Μικτό κέρδος', 'stock-value': 'Αξία αποθήκης', 'sales-by': 'Πωλήσεις ανά κατάστημα, ταμείο και ταμία',
-    consumption: 'Αναλώσεις (δελτία ανάλωσης)' };
+    consumption: 'Αναλώσεις (δελτία ανάλωσης)', sco: 'Αυτόματα ταμεία: πωλήσεις και ειδοποιήσεις' };
   if (!titles[name]) { show(el('h1', {}, 'Δεν υπάρχει αυτή η αναφορά')); return; }
   const trial = name.startsWith('trial-');
   const all = el('input', { type: 'checkbox', name: 'all', checked: params.get('all') === '1' });
@@ -596,7 +597,7 @@ async function reportPage(name, params) {
       if (costs) { method.value = r.method; makeDefault.hidden = !r.default_method || r.method === r.default_method || !act('STOCK_VALUE', 'COST_METHOD'); }
       out.replaceChildren(trial ? trialTable(name, r, from.value, to.value) : name === 'sales' ? salesTable(r.rows) : name === 'vat' ? vatTable(r.rows)
         : name === 'profit' ? profitTable(r) : name === 'stock-value' ? stockValueTable(r) : name === 'sales-by' ? salesByTable(r)
-          : name === 'consumption' ? consumptionTable(r) : minTable(r.rows));
+          : name === 'consumption' ? consumptionTable(r) : name === 'sco' ? scoReport(r) : minTable(r.rows));
       if (name === 'min-stock' && r.rows.length && act('REP_MIN_STOCK', 'ORDER')) out.append(orderBox(r.rows));
     } catch (e) { fail(e); }
   };
@@ -611,6 +612,41 @@ async function reportPage(name, params) {
   show(el('h1', {}, titles[name]), form, out);
   go();
 }
+// the self-checkouts: each kiosk (sales, cards of customers, alerts by kind, how long they waited), the
+// tills beside them, day by day
+const secs = (v) => (v === null || v === undefined ? '' : v < 60 ? `${v}″` : `${Math.floor(v / 60)}′ ${String(v % 60).padStart(2, '0')}″`);
+function scoReport(r) {
+  if (!r.rows.length) return el('p', { class: 'muted' }, 'Καμία κίνηση στα αυτόματα ταμεία σε αυτό το διάστημα.');
+  const t = r.totals;
+  const row = (x, label, cls) => el('tr', { class: cls || null }, el('td', {}, label),
+    el('td', { class: 'num' }, x.receipts), num(x.total), num(x.avg_basket), el('td', { class: 'num hide-phone' }, x.members),
+    el('td', { class: 'num' }, x.alerts), el('td', { class: 'num hide-phone' }, x.alerts_per_100 === null ? '' : qty(x.alerts_per_100)),
+    el('td', { class: 'num hide-phone' }, x.help), el('td', { class: 'num hide-phone' }, x.age),
+    el('td', { class: 'num hide-phone' }, x.weight), el('td', { class: 'num hide-phone' }, x.remove_),
+    el('td', { class: 'num' }, secs(x.avg_wait)), el('td', { class: 'num hide-phone' }, secs(x.max_wait)),
+    el('td', { class: 'num hide-phone' }, x.cancels));
+  const fig = (label, value) => el('div', { class: 'fig' }, el('div', { class: 'fig-label' }, label), el('div', { class: 'fig-value' }, value));
+  const share = r.tills.receipts + t.receipts ? Math.round((100 * t.receipts) / (r.tills.receipts + t.receipts)) : 0;
+  return el('div', {},
+    el('div', { class: 'figs' },
+      fig('Αποδείξεις κιοσκιών', String(t.receipts)), fig('Πωλήσεις', money(t.total) + ' €'),
+      fig('Μέσο καλάθι', money(t.avg_basket) + ' €' + (r.tills.receipts ? ` (ταμεία ${money(r.tills.avg_basket)} €)` : '')),
+      fig('Μερίδιο στις αποδείξεις', share + '%'),
+      fig('Χρειάστηκε υπάλληλος', `${t.alerts} φορές (${qty(t.alerts_per_100 ?? 0)} ανά 100 αποδείξεις)`),
+      fig('Μέση αναμονή', secs(t.avg_wait) || '–')),
+    table([['Κιόσκι'], ['Αποδείξεις', 'num'], ['Σύνολο', 'num'], ['Μέσο', 'num'], ['Με κάρτα πελάτη', 'num hide-phone'],
+      ['Ειδοποιήσεις', 'num'], ['ανά 100', 'num hide-phone'], ['Βοήθεια', 'num hide-phone'], ['Ηλικία', 'num hide-phone'],
+      ['Βάρος', 'num hide-phone'], ['Αφαίρεση', 'num hide-phone'], ['Μέση αναμονή', 'num'], ['Μέγιστη', 'num hide-phone'],
+      ['Εγκαταλείψεις', 'num hide-phone']],
+    [...r.rows.map((x) => row(x, `${x.code} ${x.name}`)), row(t, 'Σύνολο', 'total')]),
+    el('h2', {}, 'Ανά ημέρα'),
+    table([['Ημέρα'], ['Αποδείξεις', 'num'], ['Σύνολο', 'num'], ['Ειδοποιήσεις', 'num'], ['Μέση αναμονή', 'num']],
+      r.days.map((d) => el('tr', {}, el('td', {}, day(d.day)), el('td', { class: 'num' }, d.receipts), num(d.total),
+        el('td', { class: 'num' }, d.alerts), el('td', { class: 'num' }, secs(d.avg_wait))))),
+    el('p', { class: 'muted' }, `Τα ταμεία με υπάλληλο στο ίδιο διάστημα: ${r.tills.receipts} αποδείξεις, ${money(r.tills.total)} €, `
+      + `${r.tills.avg_lines ?? 0} γραμμές ανά απόδειξη. Αναμονή: από την ειδοποίηση ως την έγκριση του υπαλλήλου (ή την ακύρωση του καλαθιού).`));
+}
+
 // the consumptions: by warehouse and reason, their items, how many, what they cost; a subtotal of each
 function consumptionTable(r) {
   if (!r.rows.length) return el('p', { class: 'muted' }, 'Καμία ανάλωση σε αυτό το διάστημα.');
@@ -3583,7 +3619,7 @@ function render() {
   const need = (screen, fn) => (may(screen) ? fn() : show(el('h1', {}, 'Δεν επιτρέπεται'),
     el('p', { class: 'muted' }, 'Δεν έχεις δικαίωμα σε αυτή τη σελίδα.')));
   const partner = (k) => (k === 'customers' || k === 'customer' ? 'CUSTOMERS' : 'SUPPLIERS');
-  const REPORT = { consumption: 'REP_CONSUMPTION', 'sales-by': 'REP_SALES_BY', sales: 'REP_SALES', vat: 'REP_VAT', 'min-stock': 'REP_MIN_STOCK', 'trial-items': 'TRIAL_ITEMS',
+  const REPORT = { consumption: 'REP_CONSUMPTION', sco: 'REP_SCO', 'sales-by': 'REP_SALES_BY', sales: 'REP_SALES', vat: 'REP_VAT', 'min-stock': 'REP_MIN_STOCK', 'trial-items': 'TRIAL_ITEMS',
     'trial-customers': 'TRIAL_CUSTOMERS', 'trial-suppliers': 'TRIAL_SUPPLIERS', profit: 'PROFIT', 'stock-value': 'STOCK_VALUE' };
   switch (p[0]) {
     case 'pos': return need('POS', () => posPage(params));

@@ -218,6 +218,7 @@ final class Rights {
             case "sales" -> "REP_SALES";
             case "sales-by" -> "REP_SALES_BY";
             case "consumption" -> "REP_CONSUMPTION";
+            case "sco" -> "REP_SCO";
             case "vat" -> "REP_VAT";
             case "min-stock" -> "REP_MIN_STOCK";
             case "trial-items" -> "TRIAL_ITEMS";

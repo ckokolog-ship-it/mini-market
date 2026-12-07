@@ -1036,6 +1036,29 @@ final class Api {
                         select nvl(sum(case ? when 'LAST' then cost_last else cost end), 0) cost from mm_move_cost
                         where kind = 'ADJ' and move_at >= ? and move_at < ? + 1""", m, f, t).get(0).get("cost"));
             }
+            case "sco" -> {                // the self-checkouts: sales, cards, alerts and their waiting; the tills beside
+                out.put("from", f.toString());
+                out.put("to", t.toString());
+                String agg = """
+                        sum(receipts) receipts, sum(total) total, round(sum(total) / nullif(sum(receipts), 0), 2) avg_basket,
+                        sum(card) card, sum(cash) cash, sum(members) members, sum(points_used) points_used, sum(items) items,
+                        sum(alerts) alerts, sum(help) help, sum(age) age, sum(weight) weight, sum(remove_) remove_,
+                        round(sum(wait_sum) / nullif(sum(wait_n), 0)) avg_wait, max(wait_max) max_wait, sum(cancels) cancels,
+                        round(100 * sum(alerts) / nullif(sum(receipts), 0), 1) alerts_per_100""";
+                out.put("rows", Db.rows(c, "select code, name, " + agg
+                        + " from mm_sco_day where day between ? and ? group by code, name order by code", f, t));
+                out.put("totals", Db.rows(c, "select " + agg + " from mm_sco_day where day between ? and ?", f, t).get(0));
+                out.put("days", Db.rows(c, """
+                        select day, sum(receipts) receipts, sum(total) total, sum(alerts) alerts,
+                               round(sum(wait_sum) / nullif(sum(wait_n), 0)) avg_wait
+                        from mm_sco_day where day between ? and ? group by day order by day""", f, t));
+                out.put("tills", Db.rows(c, """
+                        select count(*) receipts, nvl(sum(d.total), 0) total, round(avg(d.total), 2) avg_basket,
+                               round(avg((select count(*) from mm_doc_line l where l.doc_id = d.id)), 1) avg_lines
+                        from mm_doc d join mm_register r on r.id = d.register_id
+                        where d.doc_type = 'ALP' and d.status = 'P' and r.kind = 'POS' and d.doc_date between ? and ?""",
+                        f, t).get(0));
+            }
             case "consumption" -> {        // the consumptions (DAN): by warehouse, reason, item, at cost
                 String m = costMethod(c, q);
                 String wh = q.get("warehouse") == null || q.get("warehouse").isBlank() ? null : q.get("warehouse").trim();

@@ -623,6 +623,48 @@ left join mm_doc d on d.id = st.doc_id
 left join mm_z z on z.register_id = r.id and z.status = 'O'
 where r.kind = 'SCO' and r.active = 'Y';
 
+-- the report of the self-checkouts (#/reports/sco): each alert, how long it waited for the attendant (to
+-- its CLEAR, or the basket cancelled), who cleared it
+create or replace view mm_sco_alert as
+select register_id, at, alert, case when next_kind in ('CLEAR', 'CANCEL') then next_at end cleared_at,
+       case when next_kind in ('CLEAR', 'CANCEL') then round((next_at - at) * 86400) end wait_secs,
+       case when next_kind = 'CLEAR' then next_by end cleared_by, detail
+from (select e.register_id, e.at, e.kind, e.detail,
+             regexp_substr(e.detail, '^[A-Z]+') alert,
+             lead(e.kind) over (partition by e.register_id order by e.id) next_kind,
+             lead(e.at) over (partition by e.register_id order by e.id) next_at,
+             lead(e.by_user) over (partition by e.register_id order by e.id) next_by
+      from mm_sco_event e where e.kind in ('ALERT', 'CLEAR', 'CANCEL', 'PAY'))
+where kind = 'ALERT';
+
+-- each kiosk each day: its receipts (posted, not cancelled), by card or cash, with the card of a customer, its
+-- points used; its alerts by kind and their waiting; the baskets left
+create or replace view mm_sco_day as
+select r.id register_id, r.code, r.name, x.day, nvl(x.receipts, 0) receipts, nvl(x.total, 0) total,
+       nvl(x.card, 0) card, nvl(x.cash, 0) cash, nvl(x.members, 0) members, nvl(x.points_used, 0) points_used,
+       nvl(x.items, 0) items, nvl(a.alerts, 0) alerts, nvl(a.help, 0) help, nvl(a.age, 0) age,
+       nvl(a.weight, 0) weight, nvl(a.remove_, 0) remove_, a.wait_sum, a.wait_n, a.wait_max, nvl(c.cancels, 0) cancels
+from mm_register r
+join (select register_id, day from (
+        select d.register_id, d.doc_date day from mm_doc d where d.doc_type = 'ALP' and d.status = 'P'
+        union select e.register_id, trunc(e.at) from mm_sco_event e where e.kind in ('ALERT', 'CANCEL'))
+      ) k on k.register_id = r.id
+left join (select d.register_id, d.doc_date day, count(*) receipts, sum(d.total) total,
+                  sum(case when d.payment = 'CARD' then d.total end) card,
+                  sum(case when d.payment = 'CASH' then d.total end) cash,
+                  count(d.customer_id) members, sum(d.points_used) points_used,
+                  sum((select count(*) from mm_doc_line l where l.doc_id = d.id)) items
+           from mm_doc d where d.doc_type = 'ALP' and d.status = 'P'
+           group by d.register_id, d.doc_date) x on x.register_id = r.id and x.day = k.day
+left join (select register_id, trunc(at) day, count(*) alerts,
+                  count(case alert when 'HELP' then 1 end) help, count(case alert when 'AGE' then 1 end) age,
+                  count(case alert when 'WEIGHT' then 1 end) weight, count(case alert when 'REMOVE' then 1 end) remove_,
+                  sum(wait_secs) wait_sum, count(wait_secs) wait_n, max(wait_secs) wait_max
+           from mm_sco_alert group by register_id, trunc(at)) a on a.register_id = r.id and a.day = k.day
+left join (select register_id, trunc(at) day, count(*) cancels from mm_sco_event where kind = 'CANCEL'
+           group by register_id, trunc(at)) c on c.register_id = r.id and c.day = k.day
+where r.kind = 'SCO';
+
 -- the kiosks: four, the first time (no self-checkout yet), with or without the demo; the first three moved
 -- by the simulation when it is on (the page «Αυτόματα ταμεία»: «Προσομοίωση»), the fourth for a person at
 -- sco.html. Then they are the shop's: a kiosk closed for good is a register not active, never made again
