@@ -93,7 +93,7 @@ java -jar target/mm-api.jar                      # http://localhost:8090
 | Έγγραφο | Τι έχει |
 |---|---|
 | [ARXITEKTONIKI.md](docs/ARXITEKTONIKI.md) | Πώς είναι φτιαγμένη η εφαρμογή και γιατί. |
-| [ANAFORA_VASIS.md](docs/ANAFORA_VASIS.md) | **Η βάση:** κάθε πίνακας (στήλες, κλειδιά, έλεγχοι), οι όψεις, τα πακέτα, τα triggers, τα είδη παραστατικών, όλα τα λάθη `MM-1xx`. Φτιάχνεται από τη βάση. |
+| [ANAFORA_VASIS.md](docs/ANAFORA_VASIS.md) | **Η βάση:** κάθε πίνακας (στήλες, κλειδιά, έλεγχοι), οι όψεις, τα πακέτα, τα triggers, τα είδη παραστατικών, όλα τα λάθη `MM-xxx` (1xx βασικά, 2xx διανομές, 3xx αυτόματα ταμεία). Φτιάχνεται από τη βάση. |
 | [ANAFORA_EFARMOGIS.md](docs/ANAFORA_EFARMOGIS.md) | **Η εφαρμογή:** κάθε οθόνη (σελίδα και φόρμα, πεδία, ενέργειες, δικαιώματα), κάθε κλήση REST, οι φόρμες, τα reports, τα tests. Φτιάχνεται από τον κώδικα. |
 | [ODIGIES_VASI.md](docs/ODIGIES_VASI.md) | Εγκατάσταση, backup, δεδομένα επίδειξης, και πώς δουλεύει κάθε λειτουργία της βάσης. |
 | [ODIGIES_REST.md](docs/ODIGIES_REST.md) | Η υπηρεσία mm-api: εγκατάσταση, wallet, ρυθμίσεις, myDATA. |
@@ -104,6 +104,8 @@ java -jar target/mm-api.jar                      # http://localhost:8090
 | [ODIGIES_ANDROID.md](docs/ODIGIES_ANDROID.md) | Η εφαρμογή Android. |
 | [ODIGIES_LINUX.md](docs/ODIGIES_LINUX.md) | Η μεταφορά στο Linux (forms1, Oracle Linux 9): wallet, δεδομένα από τα Windows, mm-api ως υπηρεσία systemd, φόρμες, reports, backup κάθε βράδυ. |
 | [ODIGIES_ENIMEROSI.md](docs/ODIGIES_ENIMEROSI.md) | Οι εντολές μετά από κάθε merge. |
+| [ODIGIES_NEA_EGKATASTASI.md](docs/ODIGIES_NEA_EGKATASTASI.md) | **Νέα εγκατάσταση από το μηδέν**, σε Windows και Linux: git, βάση, wallet, mm-api, φόρμες (build και άνοιγμα με FSAL), reports, backup, Android, και όλες οι διευθύνσεις. |
+| [ODIGIES_K3S.md](docs/ODIGIES_K3S.md) | Το mm-api στο cluster k3s. |
 
 Οι δύο αναφορές ξαναφτιάχνονται με `MM_DSN=mm/<κωδικός>@host:1521/FREEPDB1 python tools/mkdocs.py`.
 
