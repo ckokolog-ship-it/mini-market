@@ -68,6 +68,19 @@ where not exists (select 1 from mm_supplier s where s.afm = v.afm);
 insert into mm_register (code, name)
 select 'T1', 'Ταμείο 1' from dual where not exists (select 1 from mm_register where code = 'T1');
 
+-- the self-checkouts (MM_SCO.sql): four kiosks; the first three moved by the simulation when it is on
+-- (the page «Αυτόματα ταμεία»: «Προσομοίωση»), the fourth for a person at sco.html. The beer and the
+-- wine ask for the age of the customer
+insert into mm_register (code, name, kind)
+select v.code, v.name, 'SCO' from (values
+  ('SCO1', 'Αυτόματο ταμείο 1'), ('SCO2', 'Αυτόματο ταμείο 2'), ('SCO3', 'Αυτόματο ταμείο 3'), ('SCO4', 'Αυτόματο ταμείο 4')
+) v (code, name)
+where not exists (select 1 from mm_register r where r.code = v.code);
+insert into mm_sco_state (register_id, sim)
+select r.id, case when r.code = 'SCO4' then 'N' else 'Y' end from mm_register r
+where r.code in ('SCO1', 'SCO2', 'SCO3', 'SCO4') and not exists (select 1 from mm_sco_state s where s.register_id = r.id);
+update mm_item set age_check = 'Y' where code in ('POT05', 'POT06') and age_check = 'N';
+
 -- the first count: a move INIT for each item that has none, and the stock the same
 insert into mm_stock_move (item_id, kind, qty, note)
 select i.id, 'INIT', i.min_stock * 3, 'Πρώτη απογραφή'

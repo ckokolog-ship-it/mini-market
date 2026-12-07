@@ -236,6 +236,9 @@ final class Api {
         if ("pos".equals(p[0])) {
             return Pos.post(c, u, p, in);
         }
+        if ("sco".equals(p[0])) {
+            return Sco.post(c, u, p, in);
+        }
         if ("orders".equals(p[0])) {
             return Orders.post(c, u, p, in);
         }
@@ -606,6 +609,9 @@ final class Api {
             }
             case "pos" -> {
                 return Pos.get(c, u, p);
+            }
+            case "sco" -> {
+                return Sco.get(c, u, p);
             }
             case "orders" -> {
                 return Orders.get(c, p, q);

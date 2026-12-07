@@ -378,6 +378,9 @@ begin
       'A:OPEN_Z:Άνοιγμα Ζ;A:CLOSE_Z:Κλείσιμο Ζ;A:CASH:Μετρητά μέσα και έξω;A:VOID:Ακύρωση απόδειξης;A:PRIZE:Κέρδος σκρατς;'
       || 'A:WAREHOUSE:Αποθήκη του ταμείου;A:SETTINGS:Κεφαλίδα και υποσέλιδο αποδείξεων');
   scr('TILES', 'SALES', 'Κουμπιά ταμείου', '#/tiles', null, 15, 'A:PLU:Σύντομοι κωδικοί (PLU)');
+  -- the self-checkouts: the screen of the attendant (the kiosk itself: POS, its register)
+  scr('SCO_MONITOR', 'SALES', 'Αυτόματα ταμεία', '#/sco', null, 12,
+      'A:CLEAR:Έγκριση ειδοποίησης;A:POWER:Άνοιγμα και κλείσιμο;A:SIM:Προσομοίωση');
   scr('ORDERS', 'SALES', 'Παραγγελίες', '#/orders', null, 20, 'A:CONFIRM:Επιβεβαίωση;A:CANCEL:Ακύρωση;A:NOTE:Δελτίο αποστολής');
   -- the deliveries: the runs of a day and the vehicles; the phone of the driver (their pages: made before
   -- them without one, given now)
@@ -428,9 +431,9 @@ begin
   scr('ROLES', 'ADMIN', 'Ρόλοι και δικαιώματα', '#/roles', null, 20);
   scr('AUDIT', 'ADMIN', 'Ιστορικό ενεργειών', '#/audit', null, 30);
 
-  grants('CASHIER', 'POS:W;POS.WAREHOUSE:N;POS.SETTINGS:N;ORDERS:W;ORDERS.NOTE:N;RESERVATIONS:W;ITEMS:R;ITEMS.COST:N;ITEMS.FIFO:N;'
+  grants('CASHIER', 'POS:W;POS.WAREHOUSE:N;POS.SETTINGS:N;SCO_MONITOR:W;SCO_MONITOR.SIM:N;ORDERS:W;ORDERS.NOTE:N;RESERVATIONS:W;ITEMS:R;ITEMS.COST:N;ITEMS.FIFO:N;'
                     || 'LABELS:W;COUNTS:W;COUNTS.CREATE:N;COUNTS.POST:N;COUNTS.CANCEL:N');
-  grants('MANAGER', 'DELIVERIES:W;DRIVER:W;TILES:W;REP_CONSUMPTION:R;REP_SALES_BY:R;POS:W;ORDERS:W;RESERVATIONS:W;PROMOS:W;ITEMS:W;VARIANTS:W;KITS:W;CARDS:W;LABELS:W;COUNTS:W;'
+  grants('MANAGER', 'SCO_MONITOR:W;DELIVERIES:W;DRIVER:W;TILES:W;REP_CONSUMPTION:R;REP_SALES_BY:R;POS:W;ORDERS:W;RESERVATIONS:W;PROMOS:W;ITEMS:W;VARIANTS:W;KITS:W;CARDS:W;LABELS:W;COUNTS:W;'
                     || 'SCRATCH:W;EXPIRY:W;WAREHOUSES:W;DOCS:W;PAYMENTS:W;CUSTOMERS:W;SUPPLIERS:W;LEDGERS:W;'
                     || 'DAY:R;CHART:R;REP_SALES:R;REP_VAT:R;REP_MIN_STOCK:W;TRIAL_ITEMS:R;TRIAL_CUSTOMERS:R;'
                     || 'TRIAL_SUPPLIERS:R;PROFIT:R;STOCK_VALUE:W;REPORTS_PDF:R');

@@ -29,7 +29,9 @@ final class Web {
             Map.entry("leaflet.css", "text/css; charset=utf-8"),
             Map.entry("app.css", "text/css; charset=utf-8"),
             Map.entry("track.html", "text/html; charset=utf-8"),
-            Map.entry("track.js", "text/javascript; charset=utf-8"));
+            Map.entry("track.js", "text/javascript; charset=utf-8"),
+            Map.entry("sco.html", "text/html; charset=utf-8"),
+            Map.entry("sco.js", "text/javascript; charset=utf-8"));
     private static final String CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; "
             + "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 

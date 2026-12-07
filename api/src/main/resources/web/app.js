@@ -12,7 +12,7 @@ const RANK = { CASHIER: 1, MANAGER: 2, ADMIN: 3 };
 // the pages the web has (the menu itself, its groups, their order, names: from the database, MM_RIGHTS: only
 // the screens with a page here and a right to read them)
 const MENU = [
-  ['Πωλήσεις', [['#/pos', 'Ταμείο', 'CASHIER'], ['#/tiles', 'Κουμπιά ταμείου', 'MANAGER'], ['#/orders', 'Παραγγελίες', 'CASHIER'], ['#/deliveries', 'Διανομές', 'MANAGER'],
+  ['Πωλήσεις', [['#/pos', 'Ταμείο', 'CASHIER'], ['#/sco', 'Αυτόματα ταμεία', 'CASHIER'], ['#/tiles', 'Κουμπιά ταμείου', 'MANAGER'], ['#/orders', 'Παραγγελίες', 'CASHIER'], ['#/deliveries', 'Διανομές', 'MANAGER'],
     ['#/driver', 'Διανομή (οδηγός)', 'CASHIER']]],
   ['Αποθήκη', [['#/items', 'Είδη', 'CASHIER'], ['#/labels', 'Ετικέτες', 'CASHIER'], ['#/counts', 'Απογραφή', 'CASHIER'], ['#/scratch', 'Σκρατς', 'MANAGER'], ['#/expiry', 'Λήξεις', 'MANAGER'],
     ['#/warehouses', 'Αποθήκες', 'MANAGER']]],
@@ -2300,7 +2300,7 @@ function posterPage() {
 const nfQty = new Intl.NumberFormat('el-GR', { maximumFractionDigits: 3 });
 async function printReceipt(reg, id, extra = {}) {
   let r;
-  try { r = await api(`pos/${encodeURIComponent(reg)}/receipt/${id}`); } catch (e) { fail(e); return; }
+  try { r = await api(`${extra.base || 'pos'}/${encodeURIComponent(reg)}/receipt/${id}`); } catch (e) { fail(e); return; }
   const lines = (text) => String(text || '').split('\n').filter((x) => x.trim()).map((x) => el('div', {}, x));
   const pair = (a, b, cls) => el('div', { class: 'rc-pair' + (cls ? ' ' + cls : '') }, el('span', {}, a), el('span', {}, b));
   const box = el('div', { class: 'receipt', id: 'receipt' },
@@ -3417,6 +3417,93 @@ async function paymentsPage() {
 }
 
 // -- the pages, by the address (#/...) -------------------------------------------------------------
+// -- the self-checkouts (MM_SCO): the screen of the attendant. Each kiosk a card: free, a customer that
+// scans (its basket), closed, or an alert that waits (red, with how long: the attendant clears it there);
+// the totals of the day of the kiosks, what happened last. Asked again every 2 seconds while on the page;
+// a new alert: the sound of the bell. The simulation (customers and receipts of the lab): on or off for
+// all, and each kiosk moved by it or by people (the kiosk itself: /web/sco.html?r=CODE)
+const SCO_STATUS = { IDLE: 'Ελεύθερο', BUSY: 'Σε χρήση', OFF: 'Κλειστό' };
+const SCO_ALERT = { HELP: 'Βοήθεια', AGE: 'Έλεγχος ηλικίας', WEIGHT: 'Έλεγχος βάρους', REMOVE: 'Αφαίρεση είδους' };
+const SCO_EVENT = { START: 'Νέος πελάτης', SCAN: 'Σάρωση', REMOVE: 'Αφαίρεση', ALERT: 'Ειδοποίηση', CLEAR: 'Έγκριση', PAY: 'Πληρωμή',
+  CANCEL: 'Ακύρωση', OFF: 'Κλείσιμο', ON: 'Άνοιγμα', ERROR: 'Σφάλμα' };
+let scoTimer = null;
+async function scoPage() {
+  const seen = new Set();               // the alerts already heard (kiosk + when)
+  let first = true;
+  let busy = false;
+  const post = async (path, body) => {
+    try { draw(await api('sco/' + path, body || {})); } catch (e) { fail(e); }
+  };
+  const fig = (label, value, note) => el('div', { class: 'fig' }, el('div', { class: 'fig-label' }, label),
+    el('div', { class: 'fig-value' }, value), note ? el('div', { class: 'fig-note' }, note) : null);
+  const secs = (s) => (s < 60 ? `${s}″` : `${Math.floor(s / 60)}′ ${s % 60}″`);
+  function card(k) {
+    const state = k.alert ? 'alert' : k.status.toLowerCase();
+    return el('section', { class: 'sco-card sco-' + state, 'data-code': k.code },
+      el('div', { class: 'sco-head' }, el('strong', {}, k.code), el('span', { class: 'muted' }, k.name),
+        el('span', { class: 'sco-state' }, k.alert ? '⚠ ' + SCO_ALERT[k.alert] : SCO_STATUS[k.status])),
+      k.alert ? el('div', { class: 'sco-alert' }, el('div', {}, k.alert_text || SCO_ALERT[k.alert]),
+        el('div', { class: 'muted' }, 'περιμένει ' + secs(k.alert_secs || 0))) : null,
+      k.status === 'BUSY' ? el('div', { class: 'sco-basket' },
+        el('div', {}, k.customer || 'Πελάτης'),
+        el('div', { class: 'sco-total' }, `${k.basket_lines} είδη · ${money(k.basket_total)} €`),
+        el('ul', { class: 'sco-lines' }, k.lines.map((x) => el('li', {}, el('span', {}, `${qty(x.qty)} × ${x.name}`),
+          el('span', {}, money(x.total)))))) : null,
+      el('div', { class: 'sco-day muted' }, `Σήμερα: ${k.today_receipts} αποδείξεις · ${money(k.today_total)} €`
+        + (k.z_no ? ` · Ζ ${k.z_no}` : ' · χωρίς ανοιχτό Ζ') + (k.sim === 'Y' ? ' · προσομοίωση' : '')),
+      el('div', { class: 'sco-actions' },
+        k.alert && act('SCO_MONITOR', 'CLEAR') ? el('button', { type: 'button', class: 'primary', onclick: () => post(k.code + '/clear', {}) }, 'Έγκριση') : null,
+        k.status === 'BUSY' && act('SCO_MONITOR', 'CLEAR') ? el('button', { type: 'button', class: 'danger',
+          onclick: () => { if (confirm(`Ακύρωση του καλαθιού στο ${k.code};`)) post(k.code + '/void'); } }, 'Ακύρωση καλαθιού') : null,
+        act('SCO_MONITOR', 'POWER') && k.status !== 'BUSY' ? el('button', { type: 'button',
+          onclick: () => post(k.code + '/power', { on: k.status === 'OFF' ? 'Y' : 'N' }) }, k.status === 'OFF' ? 'Άνοιγμα' : 'Κλείσιμο') : null,
+        act('SCO_MONITOR', 'SIM') ? el('button', { type: 'button', 'aria-pressed': String(k.sim === 'Y'),
+          onclick: () => post(k.code + '/sim', { sim: k.sim === 'Y' ? 'N' : 'Y' }) }, k.sim === 'Y' ? 'Προσομοίωση: ναι' : 'Προσομοίωση: όχι') : null,
+        k.z_no && k.status !== 'BUSY' && act('POS', 'CLOSE_Z') ? el('button', { type: 'button',
+          onclick: () => { if (confirm(`Κλείσιμο του Ζ ${k.z_no} στο ${k.code};`)) post(k.code + '/close-z'); } }, 'Κλείσιμο Ζ') : null,
+        k.sim !== 'Y' ? el('a', { class: 'button', href: `sco.html?r=${encodeURIComponent(k.code)}`, target: '_blank', rel: 'noopener' }, 'Οθόνη') : null));
+  }
+  function draw(r) {
+    const alerts = r.kiosks.filter((k) => k.alert);
+    const fresh = alerts.filter((k) => !seen.has(k.code + k.alert_at));
+    alerts.forEach((k) => seen.add(k.code + k.alert_at));
+    if (fresh.length && !first && soundOn()) bellSound();
+    first = false;
+    const d = r.day;
+    show(el('h1', {}, 'Αυτόματα ταμεία'),
+      el('div', { class: 'panel row' },
+        el('span', { class: 'grow' }, alerts.length ? el('strong', { class: 'neg' }, `${alerts.length} περιμένουν υπάλληλο`)
+          : el('span', { class: 'muted' }, 'Καμία ειδοποίηση')),
+        act('SCO_MONITOR', 'SIM') ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: r.sim === 'Y',
+          onchange: (ev) => post('sim', { on: ev.target.checked ? 'Y' : 'N' }) }), 'Προσομοίωση πελατών')
+          : el('span', { class: 'muted' }, r.sim === 'Y' ? 'Προσομοίωση: ναι' : '')),
+      el('div', { class: 'figs' }, fig('Αποδείξεις σήμερα', String(d.receipts)), fig('Πωλήσεις', money(d.total) + ' €',
+        `κάρτα ${money(d.card)} · μετρητά ${money(d.cash)}`), fig('Μέσο καλάθι', d.avg_basket === null ? '–' : money(d.avg_basket) + ' €'),
+      fig('Ειδοποιήσεις σήμερα', String(d.alerts))),
+      r.kiosks.length ? el('div', { class: 'sco-grid' }, r.kiosks.map(card))
+        : el('p', { class: 'muted' }, 'Κανένα αυτόματο ταμείο στο κατάστημά σου.'),
+      el('h2', {}, 'Τελευταίες κινήσεις'),
+      r.events.length ? table([['Ώρα'], ['Ταμείο'], ['Κίνηση'], ['Λεπτομέρειες'], ['Από']], r.events.map((e) => el('tr', { class: e.kind === 'ALERT' || e.kind === 'ERROR' ? 'neg' : null },
+        el('td', {}, String(e.at).slice(11, 19)), el('td', {}, e.code), el('td', {}, SCO_EVENT[e.kind] || e.kind),
+        el('td', { class: 'wrap' }, e.detail || '', e.kind === 'PAY' && e.doc_id ? [' ', el('button', { type: 'button', class: 'link',
+          onclick: () => printReceipt(e.code, e.doc_id, { base: 'sco' }) }, 'απόδειξη')] : null),
+        el('td', {}, e.by_user || ''))))
+        : el('p', { class: 'muted' }, 'Τίποτα ακόμα σήμερα.'));
+  }
+  async function load() {
+    if (busy) return;
+    busy = true;
+    try { draw(await api('sco')); } catch (e) { fail(e); } finally { busy = false; }
+  }
+  clearInterval(scoTimer);
+  scoTimer = setInterval(() => {
+    if (!location.hash.startsWith('#/sco') || !session) { clearInterval(scoTimer); scoTimer = null; return; }
+    if (document.querySelector('dialog[open]') || document.body.classList.contains('printing-receipt')) return;
+    load();
+  }, 2000);
+  await load();
+}
+
 // the pages of a page: where its group is (an item is of the items, a ledger of its own list ...)
 const SECTION = { menu: '#/roles', item: '#/items', partner: '#/partners/', ledger: '#/partners/', count: '#/counts', order: '#/orders', doc: '#/docs' };
 function navBar() {
@@ -3479,6 +3566,7 @@ function render() {
     'trial-customers': 'TRIAL_CUSTOMERS', 'trial-suppliers': 'TRIAL_SUPPLIERS', profit: 'PROFIT', 'stock-value': 'STOCK_VALUE' };
   switch (p[0]) {
     case 'pos': return need('POS', () => posPage(params));
+    case 'sco': return need('SCO_MONITOR', () => scoPage());
     case 'tiles': return need('TILES', () => tilesPage());
     case 'orders': return need('ORDERS', () => ordersPage(params));
     case 'poster': return need('ORDERS', () => posterPage());

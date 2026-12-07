@@ -94,6 +94,7 @@ final class Rights {
         if ("GET".equals(method)) {
             switch (head) {
                 case "pos" -> need(u, "POS", null, "R");
+                case "sco" -> need(u, n == 1 ? "SCO_MONITOR" : "POS", null, "R");   // the attendant; a kiosk
                 case "orders" -> need(u, "ORDERS", null, "R");
                 case "deliveries" -> need(u, "DELIVERIES", null, "R");
                 case "driver" -> need(u, "DRIVER", null, "R");
@@ -142,6 +143,19 @@ final class Rights {
                         case "void" -> "VOID";
                         default -> null;
                     }, "W");
+                }
+            }
+            case "sco" -> {
+                if (n == 2 && "sim".equals(p[1])) {
+                    need(u, "SCO_MONITOR", "SIM", "W");
+                } else {
+                    switch (a2 == null ? "" : a2) {
+                        case "clear", "void" -> need(u, "SCO_MONITOR", "CLEAR", "W");
+                        case "power" -> need(u, "SCO_MONITOR", "POWER", "W");
+                        case "sim" -> need(u, "SCO_MONITOR", "SIM", "W");
+                        case "close-z" -> need(u, "POS", "CLOSE_Z", "W");
+                        default -> need(u, "POS", null, "W");          // the kiosk: as the till
+                    }
                 }
             }
             case "orders" -> need(u, "ORDERS", switch (a2 == null ? "" : a2) {
