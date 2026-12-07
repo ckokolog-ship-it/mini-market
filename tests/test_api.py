@@ -71,7 +71,7 @@ def api():
             try:
                 NO_PROXY.open(base + '/api/health', timeout=2).read()
                 break
-            except (urllib.error.URLError, ConnectionError):
+            except (urllib.error.URLError, ConnectionError, TimeoutError):   # (its first answer: the pool of the database, slow on CI)
                 if p.poll() is not None:
                     pytest.fail('mm-api stopped: ' + p.stdout.read().decode(errors='replace'))
                 time.sleep(0.5)
