@@ -444,3 +444,24 @@ left join mm_sco_state st on st.register_id = r.id
 left join mm_doc d on d.id = st.doc_id
 left join mm_z z on z.register_id = r.id and z.status = 'O'
 where r.kind = 'SCO' and r.active = 'Y';
+
+-- the kiosks: four, the first time (no self-checkout yet), with or without the demo; the first three moved
+-- by the simulation when it is on (the page «Αυτόματα ταμεία»: «Προσομοίωση»), the fourth for a person at
+-- sco.html. Then they are the shop's: a kiosk closed for good is a register not active, never made again
+declare
+  n number;
+begin
+  select count(*) into n from mm_register where kind = 'SCO';
+  if n = 0 then
+    insert into mm_register (code, name, kind)
+    select v.code, v.name, 'SCO' from (values
+      ('SCO1', 'Αυτόματο ταμείο 1'), ('SCO2', 'Αυτόματο ταμείο 2'), ('SCO3', 'Αυτόματο ταμείο 3'), ('SCO4', 'Αυτόματο ταμείο 4')
+    ) v (code, name)
+    where not exists (select 1 from mm_register r where r.code = v.code);
+  end if;
+  insert into mm_sco_state (register_id, sim)
+  select r.id, case when r.code in ('SCO1', 'SCO2', 'SCO3') then 'Y' else 'N' end from mm_register r
+  where r.kind = 'SCO' and not exists (select 1 from mm_sco_state s where s.register_id = r.id);
+  commit;
+end;
+/
