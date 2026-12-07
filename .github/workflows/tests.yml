@@ -1,0 +1,80 @@
+# tests.yml -- the tests of the mini market on every pull request and on main: an Oracle Free in a
+# container, the user MM, INSTALL.sql demo, the jar of mm-api, Playwright, then pytest.
+# The passwords: random in each run, masked in the log; none in the repo.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Passwords (random, this run only)
+        run: |
+          SYS_PW="S$(openssl rand -hex 12)"
+          MM_PW="M$(openssl rand -hex 12)"
+          echo "::add-mask::$SYS_PW"
+          echo "::add-mask::$MM_PW"
+          echo "SYS_PW=$SYS_PW" >> "$GITHUB_ENV"
+          echo "MM_PW=$MM_PW" >> "$GITHUB_ENV"
+
+      - name: Oracle Free (start)
+        run: docker run -d --name ora -p 1521:1521 -e ORACLE_PASSWORD="$SYS_PW" gvenzl/oracle-free:slim-faststart
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Python, Playwright, xmllint
+        run: |
+          pip install oracledb pytest pyyaml
+          npm install --no-save --no-package-lock playwright@1.49.1
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y libxml2-utils
+
+      - name: mm-api (the jar)
+        run: cd api && ./mvnw -q -B package -DskipTests
+
+      - name: Oracle Free (ready)
+        run: |
+          for i in $(seq 90); do
+            docker exec ora healthcheck.sh >/dev/null 2>&1 && exit 0
+            sleep 5
+          done
+          docker logs ora | tail -50
+          exit 1
+
+      - name: The user MM and INSTALL.sql demo
+        run: |
+          docker cp db ora:/tmp/mmdb
+          docker exec -u root ora chmod -R a+rX /tmp/mmdb
+          sq() { docker exec -i -w /tmp/mmdb -e NLS_LANG=GREEK_GREECE.AL32UTF8 ora sqlplus -s -L "$@"; }
+          echo "$MM_PW" | sq "system/$SYS_PW@localhost:1521/FREEPDB1" @CREATE_USER.sql
+          sq "sys/$SYS_PW@localhost:1521/FREEPDB1 as sysdba" @GRANT_CRYPTO.sql
+          sq "sys/$SYS_PW@localhost:1521/FREEPDB1 as sysdba" @GRANT_BACKUP.sql
+          sq "mm/$MM_PW@localhost:1521/FREEPDB1" @INSTALL.sql demo | tee install.log
+          grep -q '== MM INSTALL OK' install.log
+
+      - name: pytest
+        run: MM_DSN="mm/$MM_PW@localhost:1521/FREEPDB1" python -m pytest -q -p no:cacheprovider -rs tests
