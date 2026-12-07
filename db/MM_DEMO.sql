@@ -71,6 +71,15 @@ select 'T1', 'Ταμείο 1' from dual where not exists (select 1 from mm_regis
 -- the self-checkouts: their kiosks made by MM_SCO.sql (with or without the demo); here the beer and the
 -- wine ask for the age of the customer
 update mm_item set age_check = 'Y' where code in ('POT05', 'POT06') and age_check = 'N';
+-- the weight of a piece (the bagging scale of the self-checkouts); the rest: not known
+merge into mm_item i using (select * from (values
+  ('ART01', 1020), ('ART02', 265), ('ART03', 110), ('GAL01', 1060), ('GAL02', 1040), ('GAL03', 255), ('GAL04', 390),
+  ('KAF01', 200), ('KAF02', 260), ('KAF03', 40), ('KTH01', 800), ('KTH02', 820), ('KTH03', 2150), ('KTH04', 180),
+  ('POT01', 1540), ('POT02', 9300), ('POT03', 350), ('POT04', 1070), ('POT05', 740), ('POT06', 1250),
+  ('SNK01', 160), ('SNK02', 105), ('SNK03', 235), ('SNK04', 45), ('TYP01', 180), ('TYP02', 260), ('TYP03', 120),
+  ('VAS01', 1050)) v (code, grams)) v
+on (i.code = v.code)
+when matched then update set i.weight_g = v.grams where i.weight_g is null;
 
 -- the first count: a move INIT for each item that has none, and the stock the same
 insert into mm_stock_move (item_id, kind, qty, note)

@@ -26,7 +26,9 @@ import java.util.Map;
  *   POST /api/sco/{kiosk}/close-z              its Z closed (POS.CLOSE_Z)
  *
  *   GET  /api/sco/{kiosk}                      the kiosk: its state and its basket (POS)
- *   POST /api/sco/{kiosk}/scan {code, qty}     an item into the basket
+ *   POST /api/sco/{kiosk}/scan {code, qty}     an item into the basket (qty: the pieces; of an item by the
+ *                                              kilo the kilos of its scale, none: MM-314 «Ζυγίστε»)
+ *   POST /api/sco/{kiosk}/weigh {grams}        what the bagging scale reads; off from the basket: the alert WEIGHT
  *   POST /api/sco/{kiosk}/remove {line_id}     a line out of the basket (the attendant checks it)
  *   POST /api/sco/{kiosk}/help                 the attendant called
  *   POST /api/sco/{kiosk}/pay {payment CARD|CASH}   paid: the receipt (its id, number, total) in "paid"
@@ -106,9 +108,19 @@ final class Sco {
                     cs.registerOutParameter(1, Types.NUMERIC);
                     cs.setLong(2, reg);
                     cs.setString(3, Http.text(in, "code", true));
-                    cs.setBigDecimal(4, Http.decimal(in, "qty", BigDecimal.ONE));
+                    cs.setBigDecimal(4, Http.decimal(in, "qty", null));
                     cs.execute();
                 }
+                return state(c, reg);
+            }
+            case "weigh" -> {
+                long reg = kiosk(c, u, p[1], false);
+                notSim(c, reg);
+                BigDecimal g = Http.decimal(in, "grams", null);
+                if (g == null) {
+                    throw new Http.Fail(400, "bad_grams", "grams: what the scale reads");
+                }
+                Db.exec(c, "declare d number; begin d := mm_sco.weigh(?, ?); end;", reg, g);
                 return state(c, reg);
             }
             case "remove" -> {
@@ -198,11 +210,11 @@ final class Sco {
     private static Map<String, Object> state(Connection c, long reg) throws SQLException {
         Map<String, Object> out = Db.rows(c, """
                 select register_id id, code, name, status, customer, alert, alert_text, sim, z_id, doc_id,
-                       basket_total total
+                       basket_total total, expected_g, unknown_n, scale_g
                 from mm_sco_v where register_id = ?""", reg).get(0);
         Object doc = out.remove("doc_id");
         out.put("lines", doc == null ? List.of() : Db.rows(c, """
-                select l.id, i.code, i.name, i.unit, l.qty, l.price, l.discount, l.total
+                select l.id, i.code, i.name, i.unit, i.weight_g, l.qty, l.price, l.discount, l.total
                 from mm_doc_line l join mm_item i on i.id = l.item_id
                 where l.doc_id = ? order by l.line_no""", doc));
         return out;
@@ -215,7 +227,8 @@ final class Sco {
         List<Map<String, Object>> kiosks = Db.rows(c, """
                 select v.register_id id, v.code, v.name, v.status, v.customer, v.started_at, v.alert, v.alert_text,
                        v.alert_at, round((sysdate - v.alert_at) * 86400) alert_secs, v.sim, v.z_no,
-                       v.basket_lines, v.basket_qty, v.basket_total, v.today_receipts, v.today_total, v.doc_id
+                       v.basket_lines, v.basket_qty, v.basket_total, v.today_receipts, v.today_total, v.doc_id,
+                       v.expected_g, v.scale_g
                 from mm_sco_v v where v.register_id in (""" + STORE + ") order by v.code", u.id(), u.id());
         for (Map<String, Object> k : kiosks) {
             Object doc = k.remove("doc_id");

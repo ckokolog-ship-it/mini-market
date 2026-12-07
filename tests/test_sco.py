@@ -157,6 +157,55 @@ def test_a_draft_paid_elsewhere_frees_the_kiosk(kiosk):
     db.commit()
 
 
+def test_the_scales(kiosk):
+    """the bagging scale against the basket; an item by the kilo weighed at the kiosk"""
+    db, ids, reg = kiosk
+    b = ids['b']
+    unit = db.one('select unit from mm_item where id = :i', i=b)[0]
+    weight = lambda g: db.cur.execute('update mm_item set weight_g = :g where id = :i', g=g, i=b)  # noqa: E731
+    scale = lambda: db.one('select scale_g from mm_sco_state where register_id = :r', r=reg)[0]  # noqa: E731
+    try:
+        weight(250)
+        sco(db, 'scan', reg, code(db, b), 2, rtype=int)
+        doc = state(db, reg)[1]
+        assert sco(db, 'expected_g', doc, rtype=float) == 500 and sco(db, 'unknown_n', doc, rtype=float) == 0
+        assert sco(db, 'weigh', reg, 505, rtype=float) == 5 and state(db, reg)[2] is None and scale() == 505
+        assert sco(db, 'weigh', reg, 300, rtype=float) == -200                    # an item not in the bag
+        assert state(db, reg)[2] == 'WEIGHT'
+        assert '(λείπει κάτι)' in db.one('select alert_text from mm_sco_state where register_id = :r', r=reg)[0]
+        db.commit()
+        fails(db, 304, 'scan', reg, code(db, b), rtype=int)
+        sco(db, 'clear', reg)
+        assert scale() is None                                                    # it reads again
+        sco(db, 'weigh', reg, 800, rtype=float)                                   # one more than scanned
+        assert state(db, reg)[2] == 'WEIGHT'
+        sco(db, 'clear', reg)
+        weight(None)                                                              # no known weight: only less
+        sco(db, 'weigh', reg, 800, rtype=float)
+        assert state(db, reg)[2] is None and sco(db, 'unknown_n', doc, rtype=float) == 2
+        db.commit()
+        fails(db, 316, 'weigh', reg, -1, rtype=float)
+        sco(db, 'cancel', reg)
+        # by the kilo: its kilos from the scale of the kiosk
+        db.cur.execute("update mm_item set unit = 'KG' where id = :i", i=b)
+        db.commit()
+        fails(db, 314, 'scan', reg, code(db, b), rtype=int)
+        fails(db, 315, 'scan', reg, code(db, b), 0.001, rtype=int)
+        fails(db, 315, 'scan', reg, code(db, b), 31, rtype=int)
+        sco(db, 'scan', reg, code(db, b), 0.75, rtype=int)
+        doc = state(db, reg)[1]
+        assert state(db, reg)[2] is None                                          # weighed: no alert
+        assert sco(db, 'expected_g', doc, rtype=float) == 750
+        sco(db, 'weigh', reg, 760, rtype=float)
+        assert state(db, reg)[2] is None
+        assert db.one('select expected_g, scale_g from mm_sco_v where register_id = :r', r=reg) == (750, 760)
+    finally:
+        db.conn.rollback()
+        db.cur.execute('update mm_item set unit = :u, weight_g = null where id = :i', u=unit, i=b)
+        sco(db, 'cancel', reg)
+        db.commit()
+
+
 def test_simulation_steps(kiosk):
     db, ids, reg = kiosk
     fails(db, 313, 'set_sim', reg, 'X')
@@ -228,6 +277,30 @@ def test_api_kiosk_and_monitor(kiosk, api, users):
     assert pay['doc_id'] == s['paid']['id'] and pay['by_user'] == users['CASHIER']
 
 
+def test_api_scales(kiosk, api, users):
+    db, ids, reg = kiosk
+    c = code(db, ids['b'])
+    post(api, f'/api/items/{c}/sco', {'weight_g': 250, 'age_check': 'N'}, token='CASHIER', status=403)
+    post(api, f'/api/items/{c}/sco', {'weight_g': -1, 'age_check': 'N'}, token='MANAGER', status=400)
+    x = post(api, f'/api/items/{c}/sco', {'weight_g': 250, 'age_check': 'N'}, token='MANAGER')
+    assert x['weight_g'] == 250 and x['age_check'] == 'N'
+    assert get(api, f'/api/items/{c}', token='CASHIER')['weight_g'] == 250
+    try:
+        s = post(api, '/api/sco/TST/scan', {'code': c, 'qty': 2}, token='CASHIER')
+        assert s['expected_g'] == 500 and s['lines'][0]['weight_g'] == 250
+        s = post(api, '/api/sco/TST/weigh', {'grams': 498}, token='CASHIER')
+        assert s['alert'] is None and s['scale_g'] == 498
+        s = post(api, '/api/sco/TST/weigh', {'grams': 250}, token='CASHIER')
+        assert s['alert'] == 'WEIGHT'
+        post(api, '/api/sco/TST/weigh', {}, token='CASHIER', status=400)
+        k = next(x for x in get(api, '/api/sco', token='CASHIER')['kiosks'] if x['code'] == 'TST')
+        assert k['expected_g'] == 500 and k['scale_g'] == 250
+        post(api, '/api/sco/TST/clear', token='CASHIER')
+        post(api, '/api/sco/TST/cancel', {}, token='CASHIER')
+    finally:
+        post(api, f'/api/items/{c}/sco', {'weight_g': None, 'age_check': 'N'}, token='MANAGER')
+
+
 def test_api_rights(kiosk, api, users):
     # a cashier: no simulation; a manager: on and off (the setting kept as it was)
     post(api, '/api/sco/sim', {'on': 'Y'}, token='CASHIER', status=403)
@@ -251,3 +324,32 @@ def test_api_rights(kiosk, api, users):
     post(api, '/api/sco/TST/power', {'on': 'Y'}, token='CASHIER')
     # no login: none of it
     get(api, '/api/sco', status=401, token=None)
+
+
+def test_web_kiosk_scales(kiosk, api, users):
+    """the kiosk in a browser: an item by the kilo weighed, the bagging scale, its alert"""
+    import os
+    import shutil
+    import subprocess
+    import test_api
+    if not shutil.which('node') or subprocess.run(['node', '-e', "require('playwright')"], capture_output=True).returncode:
+        pytest.skip('no Playwright for node')
+    db, ids, reg = kiosk
+    kg = 'TST%sK' % ids['tag']
+    cat = db.one('select min(id) from mm_category')[0]
+    db.cur.execute("insert into mm_item (code, name, category_id, vat_code, price, cost, unit) "
+                   "values (:c, 'Test μήλα', :cat, 'B', 2.00, 1.00, 'KG')", c=kg, cat=cat)
+    db.cur.execute('update mm_item set weight_g = 250 where id = :i', i=ids['b'])
+    db.commit()
+    e = dict(os.environ, BASE=api, CASHIER=users['CASHIER'], PW=test_api.PW, KG=kg, PCS=code(db, ids['b']))
+    try:
+        r = subprocess.run(['node', os.path.join(os.path.dirname(__file__), 'sco_check.js')], env=e,
+                           capture_output=True, text=True, timeout=120)
+        print(r.stdout, r.stderr)
+        assert r.returncode == 0 and '== sco OK' in r.stdout, r.stdout + r.stderr
+    finally:
+        db.conn.rollback()
+        sco(db, 'cancel', reg)
+        db.cur.execute('update mm_item set weight_g = null where id = :i', i=ids['b'])
+        db.cur.execute('delete from mm_item where code = :c', c=kg)
+        db.commit()
