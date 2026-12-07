@@ -406,6 +406,19 @@ async function waitText(page, sel, text) {
   if (SHOTS) await page.screenshot({ path: SHOTS + '/chart_phone.png', fullPage: true });
   await page.setViewportSize(size);
 
+  // the page of the owner: today, the hours (today and a week before), where from, what waits
+  await page.goto(BASE + '/web/#/dash');
+  await page.waitForSelector('.dash-grid svg.chart');
+  ok((await page.$$('.figs .fig')).length >= 4, 'the dash: its figures');
+  ok((await page.$$('svg.chart polyline.ch-line')).length === 1, 'the dash: the hours, a week before as a line');
+  ok((await page.textContent('.dash-side')).includes('Θέλει προσοχή'), 'the dash: what waits');
+  if (SHOTS) await page.screenshot({ path: SHOTS + '/dash.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(300);
+  ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'the dash on a phone: no page wider than it');
+  if (SHOTS) await page.screenshot({ path: SHOTS + '/dash_phone.png', fullPage: true });
+  await page.setViewportSize(size);
+
   // the labels (a sharp screen: each label a picture, read back by tests/test_web.py): the item of
   // the tests by a scan (no barcode: its code in Code 128; its name with HTML: as text), the bread by a
   // search (its EAN-13), 3 of it; the sheet as it prints: A4, the menu not on it

@@ -119,6 +119,7 @@ final class Rights {
                 case "audit" -> need(u, "AUDIT", null, "R");
                 case "chart" -> need(u, "CHART", null, "R");
                 case "day", "backup" -> need(u, "DAY", null, "R");
+                case "dash" -> need(u, "DASH", null, "R");
                 case "reports" -> {
                     if (n == 2 && report(p[1]) != null) {          // (another: not found)
                         need(u, report(p[1]), null, "R");

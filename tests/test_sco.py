@@ -425,3 +425,22 @@ def test_api_report(kiosk, api, users):
     tst = next(x for x in r['rows'] if x['code'] == 'TST')
     assert tst['receipts'] >= 2 and tst['alerts'] >= 3 and tst['avg_wait'] is not None
     assert r['totals']['receipts'] >= tst['receipts'] and r['days'] and 'avg_basket' in r['tills']
+
+
+def test_api_dash(kiosk, api, users):
+    """the page of the owner: today, the hours, the kiosks, the channels (the receipts of the kiosk: SCO)"""
+    db, ids, reg = kiosk
+    get(api, '/api/dash', token='CASHIER', status=403)
+    r = get(api, '/api/dash', token='MANAGER')
+    assert set(r) >= {'now', 'today', 'hours', 'channels', 'kiosks', 'orders', 'top', 'attention'}
+    assert len(r['hours']) == 24 and [h['hour'] for h in r['hours']] == list(range(24))
+    assert abs(sum(h['today'] for h in r['hours']) - r['today']['total']) < 0.01
+    sco_total = db.one("select nvl(sum(total), 0) from mm_sales_doc s join mm_register g on g.id = s.register_id "
+                       "where s.day = trunc(sysdate) and g.kind = 'SCO' and s.doc_type = 'ALP'")[0]
+    ch = {c['channel']: c for c in r['channels']}
+    assert sco_total > 0 and abs(ch['SCO']['total'] - float(sco_total)) < 0.01
+    assert abs(sum(c['total'] for c in r['channels']) - r['today']['total']) < 0.01
+    assert r['kiosks']['kiosks'] >= 1 and r['today']['receipts'] >= 2
+    att = r['attention']
+    assert {'min_stock', 'expired', 'expiring', 'mydata_waiting', 'mydata_failed', 'old_z', 'backup'} <= set(att)
+    assert all(t['qty'] > 0 for t in r['top']) and len(r['top']) <= 5

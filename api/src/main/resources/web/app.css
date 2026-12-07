@@ -295,6 +295,13 @@ svg.chart { display: block; max-width: 100%; }
 .legend .sw-2 { background: var(--series-2); height: 3px; border-radius: 2px; }
 .figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .fig { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.fig-link { color: inherit; text-decoration: none; display: block; }
+.fig-link:hover { border-color: var(--accent, #2563eb); }
+.dash-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 12px; align-items: start; }
+.dash-side { display: flex; flex-direction: column; gap: 12px; }
+.dash-side .panel { margin: 0; min-width: 0; overflow-x: auto; }
+.dash-warn { margin: 0; padding-left: 18px; line-height: 1.8; }
+@media (max-width: 900px) { .dash-grid { grid-template-columns: minmax(0, 1fr); } }
 .fig-label { color: var(--muted); font-size: 13px; }
 .fig-value { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .fig-note { color: var(--muted); font-size: 13px; }

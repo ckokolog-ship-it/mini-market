@@ -19,7 +19,7 @@ const MENU = [
   ['Διαχείριση', [['#/users', 'Χρήστες', 'ADMIN'], ['#/roles', 'Ρόλοι και δικαιώματα', 'ADMIN'], ['#/audit', 'Ιστορικό ενεργειών', 'ADMIN']]],
   ['Γραφείο', [['#/docs', 'Τιμολόγια', 'MANAGER'], ['#/payments', 'Εισπράξεις', 'MANAGER'],
     ['#/partners/customers', 'Πελάτες', 'MANAGER'], ['#/partners/suppliers', 'Προμηθευτές', 'MANAGER']]],
-  ['Αναφορές', [['#/day', 'Σύνοψη ημέρας', 'MANAGER'], ['#/chart', 'Γράφημα πωλήσεων', 'MANAGER'], ['#/reports/sales', 'Πωλήσεις', 'MANAGER'], ['#/reports/vat', 'ΦΠΑ', 'MANAGER'],
+  ['Αναφορές', [['#/dash', 'Πίνακας: σήμερα, τώρα', 'MANAGER'], ['#/day', 'Σύνοψη ημέρας', 'MANAGER'], ['#/chart', 'Γράφημα πωλήσεων', 'MANAGER'], ['#/reports/sales', 'Πωλήσεις', 'MANAGER'], ['#/reports/vat', 'ΦΠΑ', 'MANAGER'],
     ['#/reports/min-stock', 'Ελάχιστο απόθεμα', 'MANAGER'], ['#/reports/sales-by', 'Πωλήσεις ανά κατάστημα', 'MANAGER'],
     ['#/reports/sco', 'Αυτόματα ταμεία', 'MANAGER'],
     ['#/reports/consumption', 'Αναλώσεις', 'MANAGER'], ['#/reports/trial-items', 'Ισοζύγιο ειδών', 'MANAGER'],
@@ -1053,6 +1053,86 @@ async function chartPage(params) {
   window.addEventListener('resize', draw);
   tableBox.append(table([['Ημέρα'], ['Φέτος', 'num'], ['Πέρσι', 'num'], ['Αποδείξεις', 'num']],
     r.days.slice().reverse().map((x) => el('tr', {}, el('td', {}, day(x.day)), num(x.total), num(x.last_year), el('td', { class: 'num' }, x.receipts)))));
+}
+
+// -- the page of the owner: today, now (GET /api/dash again every 30 seconds while it is open) -------
+const CHANNEL = { POS: 'Ταμεία', SCO: 'Αυτόματα ταμεία', OFFICE: 'Τιμολόγια και δελτία' };
+async function dashPage() {
+  const figs = el('div', { class: 'figs' });
+  const hours = el('div', { class: 'ch-wrap' });
+  const side = el('div', { class: 'dash-side' });
+  const when = el('p', { class: 'muted' });
+  show(el('h1', {}, 'Σήμερα, τώρα'), when, figs,
+    el('div', { class: 'dash-grid' },
+      el('section', { class: 'panel' }, el('h2', {}, 'Πωλήσεις ανά ώρα'),
+        el('div', { class: 'legend' }, el('span', { class: 'sw sw-1' }), 'Σήμερα', el('span', { class: 'sw sw-2' }), 'Πριν από μία εβδομάδα'),
+        hours),
+      side));
+  const fig = (label, value, note, cls, href) => el(href ? 'a' : 'div', { class: 'fig' + (href ? ' fig-link' : ''), href: href || null },
+    el('div', { class: 'fig-label' }, label), el('div', { class: 'fig-value' }, value), note ? el('div', { class: 'fig-note ' + (cls || '') }, note) : null);
+  const vs = (now, then) => (then > 0 ? (now - then) / then * 100 : null);
+  const delta = (p, then) => (p === null ? ['την ίδια ώρα πριν από μία εβδομάδα: τίποτα', '']
+    : [`${p >= 0 ? '▲ +' : '▼ '}${nf2.format(p)}% από πριν από μία εβδομάδα (${then})`, p >= 0 ? 'up' : 'down']);
+  let r = null;
+  const draw = () => {
+    if (!r || !document.body.contains(hours)) return;
+    const used = r.hours.filter((h) => h.today || h.week).map((h) => h.hour);
+    const hs = used.length ? r.hours.filter((h) => h.hour >= Math.min(...used) && h.hour <= Math.max(...used)) : r.hours.slice(8, 22);
+    barChart(hours, {
+      rows: hs,
+      bar: (h) => h.today,
+      line: (h) => h.week,
+      label: (h, i, band) => (i % Math.ceil(22 / band) === 0 ? String(h.hour).padStart(2, '0') : ''),
+      tip: (h) => [`${String(h.hour).padStart(2, '0')}:00 – ${String(h.hour).padStart(2, '0')}:59`, `Σήμερα: ${money(h.today)} €`, `Πριν από μία εβδομάδα: ${money(h.week)} €`],
+      aria: 'Πωλήσεις ανά ώρα, σήμερα και πριν από μία εβδομάδα',
+    });
+  };
+  const load = async () => {
+    if (!document.body.contains(figs)) { clearInterval(timer); window.removeEventListener('resize', draw); return; }
+    try { r = await api('dash'); } catch (e) { fail(e); return; }
+    const t = r.today;
+    const k = r.kiosks;
+    const a = r.attention;
+    when.textContent = 'Ενημέρωση ' + r.now.slice(11, 16) + ' · ξανά κάθε 30″';
+    const [n1, c1] = delta(vs(t.total, t.week), money(t.week) + ' €');
+    const [n2, c2] = delta(vs(t.receipts, t.week_receipts), String(t.week_receipts));
+    figs.replaceChildren(
+      fig('Πωλήσεις ως τώρα', money(t.total) + ' €', n1, c1),
+      fig('Αποδείξεις', String(t.receipts), n2, c2),
+      fig('Μέση απόδειξη', t.avg_receipt === null ? '–' : money(t.avg_receipt) + ' €'),
+      fig('Όλη η μέρα πριν από μία εβδομάδα', money(t.week_day) + ' €'),
+      k.kiosks ? fig('Αυτόματα ταμεία', `${k.busy} από ${k.kiosks} με πελάτη`,
+        k.alerts ? `⚠ ${k.alerts} περιμένει υπάλληλο (${k.longest}″)` : 'καμία ειδοποίηση', k.alerts ? 'down' : '', may('SCO_MONITOR') ? '#/sco' : null) : null,
+      fig('Παραγγελίες', `${r.orders.open_now} ανοιχτές`, `${r.orders.online_new} νέες σήμερα από τις σελίδες`
+        + (r.orders.to_confirm ? ` · ${r.orders.to_confirm} θέλουν επιβεβαίωση` : ''), r.orders.to_confirm ? 'down' : '', may('ORDERS') ? '#/orders' : null));
+    const total = r.channels.reduce((x, c) => x + c.total, 0);
+    const warn = [];
+    const add = (cond, text, href) => { if (cond) warn.push(el('li', {}, href ? el('a', { href }, text) : text)); };
+    add(a.min_stock > 0, `${a.min_stock} είδη κάτω από το ελάχιστο απόθεμα`, '#/reports/min-stock');
+    add(a.expired > 0, `${a.expired} παραλαβές έχουν λήξει`, '#/expiry');
+    add(a.expiring > 0, `${a.expiring} παραλαβές λήγουν σύντομα`, '#/expiry');
+    add(a.mydata_failed > 0, `${a.mydata_failed} παραστατικά απέτυχαν στο myDATA`, '#/docs');
+    add(a.mydata_waiting > 0, `${a.mydata_waiting} παραστατικά περιμένουν το myDATA`, '#/docs');
+    a.old_z.forEach((z) => add(true, `Το Ζ ${z.z_no} του ${z.code} είναι ανοιχτό από ${day(z.opened_at)}`, '#/pos'));
+    add(a.backup.state !== 'OK', 'Backup: ' + (BACKUP_STATE[a.backup.state] || a.backup.state), '#/day');
+    side.replaceChildren(
+      el('section', { class: 'panel' }, el('h2', {}, 'Από πού'),
+        r.channels.length ? table([['Κανάλι'], ['Παραστατικά', 'num'], ['Σύνολο', 'num'], ['%', 'num']],
+          r.channels.map((c) => el('tr', {}, el('td', {}, CHANNEL[c.channel] || c.channel), el('td', { class: 'num' }, c.docs), num(c.total),
+            el('td', { class: 'num' }, total ? Math.round((100 * c.total) / total) + '%' : ''))))
+          : el('p', { class: 'muted' }, 'Καμία πώληση ακόμα.')),
+      el('section', { class: 'panel' }, el('h2', {}, 'Τα 5 είδη της ημέρας'),
+        r.top.length ? table([['Είδος'], ['Ποσότητα', 'num'], ['Σύνολο', 'num']],
+          r.top.map((x) => el('tr', {}, el('td', { class: 'wrap' }, el('a', { href: '#/item/' + encodeURIComponent(x.code) }, x.name)),
+            num(x.qty, qty), num(x.total))))
+          : el('p', { class: 'muted' }, 'Τίποτα ακόμα.')),
+      el('section', { class: 'panel' }, el('h2', {}, 'Θέλει προσοχή'),
+        warn.length ? el('ul', { class: 'dash-warn' }, warn) : el('p', { class: 'muted' }, '✓ Τίποτα.')));
+    draw();
+  };
+  const timer = setInterval(load, 30000);
+  window.addEventListener('resize', draw);
+  await load();
 }
 
 // -- the expiry of the goods: the receipts with a date, what is left of each (FIFO: the oldest goes
@@ -3641,6 +3721,7 @@ function render() {
     case 'reports': return need(REPORT[p[1]] || 'NONE', () => reportPage(p[1], params));
     case 'counts': return need('COUNTS', () => countsPage());
     case 'scratch': return need('SCRATCH', () => scratchPage());
+    case 'dash': return need('DASH', () => dashPage());
     case 'day': return need('DAY', () => dayPage(params));
     case 'chart': return need('CHART', () => chartPage(params));
     case 'expiry': return need('EXPIRY', () => expiryPage(params));
