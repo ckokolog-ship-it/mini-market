@@ -14,6 +14,9 @@
 -- grams, at least SCO_SCALE_TOL_PCT % of the basket): the alert WEIGHT. An item of no known weight: only a
 -- basket too light is an alert (an item not put in the bag), never one too heavy.
 --
+-- The card of a customer: scanned as an item, it puts the customer on the receipt (its points earned when
+-- paid); its points used as a discount (USE_POINTS: the rules of MM_CORE, POINTS_MIN, POINT_VALUE).
+--
 -- From INSTALL.sql (after MM_CORE). Errors MM-3xx.
 
 -- a register is a till (POS) or a self-checkout (SCO); an item asks for the age of the buyer (alcohol, tobacco)
@@ -66,6 +69,20 @@ create table if not exists mm_sco_event (
 );
 create index if not exists mm_sco_event_reg_ix on mm_sco_event (register_id, at);
 
+-- the kinds of an event: CARD (the card of a customer), POINTS (its points used) too
+declare
+  n number;
+begin
+  select count(*) into n from user_constraints
+  where table_name = 'MM_SCO_EVENT' and constraint_name = 'MM_SCO_EVENT_KIND_CK' and search_condition_vc like '%POINTS%';
+  if n = 0 then
+    execute immediate 'alter table mm_sco_event drop constraint mm_sco_event_kind_ck';
+    execute immediate q'[alter table mm_sco_event add constraint mm_sco_event_kind_ck check (kind in ('START', 'SCAN',
+      'REMOVE', 'ALERT', 'CLEAR', 'PAY', 'CANCEL', 'OFF', 'ON', 'ERROR', 'CARD', 'POINTS'))]';
+  end if;
+end;
+/
+
 -- the bagging scale of each kiosk: what it read last, when (null: nothing in the bag yet)
 declare
   procedure add_col(t varchar2, c varchar2, ddl varchar2) is
@@ -91,6 +108,10 @@ create or replace package mm_sco as
   procedure help(p_register_id number, p_text varchar2 default null);
   function pay(p_register_id number, p_payment varchar2) return number;  -- the receipt (its id), posted
   procedure cancel(p_register_id number);                          -- the basket out (the draft deleted)
+  -- the card of a customer (SCAN of a card does the same): the customer of the receipt
+  procedure card(p_register_id number, p_card varchar2);
+  -- its points as a discount (0: none); the rules of mm_core.use_points
+  procedure use_points(p_register_id number, p_points number);
   -- the bagging scale: the grams it reads; what it reads less (or more) than the basket: the alert WEIGHT.
   -- Returns the difference (grams; + too heavy)
   function weigh(p_register_id number, p_grams number) return number;
@@ -209,6 +230,10 @@ create or replace package body mm_sco as
   begin
     need_open(s);
     need_no_alert(s);
+    if mm_core.card_customer(trim(p_code)) is not null then   -- the card of a customer, not an item
+      card(p_register_id, p_code);
+      return null;
+    end if;
     item := mm_core.find_item(trim(p_code));
     if item is null then
       fail(6, 'Δεν βρέθηκε το είδος ' || p_code);
@@ -299,6 +324,37 @@ create or replace package body mm_sco as
            started_at = null, alert = null, alert_text = null, alert_at = null, age_ok = 'N', scale_g = null,
            scale_at = null, updated_at = sysdate
     where register_id = p_register_id;
+  end;
+
+  procedure card(p_register_id number, p_card varchar2) is
+    s mm_sco_state%rowtype := state(p_register_id);
+    cu number := mm_core.card_customer(p_card);
+    nm varchar2(200 char);
+    d number;
+  begin
+    need_open(s);
+    need_no_alert(s);
+    if cu is null then
+      fail(17, 'Δεν βρέθηκε η κάρτα ' || p_card);
+    end if;
+    d := nvl(s.doc_id, start_(p_register_id));
+    mm_core.set_doc_customer(d, cu);
+    select name into nm from mm_customer where id = cu;
+    update mm_sco_state set customer = substr(nm, 1, 60), updated_at = sysdate where register_id = p_register_id;
+    event(p_register_id, 'CARD', d, nm);
+  end;
+
+  procedure use_points(p_register_id number, p_points number) is
+    s mm_sco_state%rowtype := state(p_register_id);
+  begin
+    need_open(s);
+    need_no_alert(s);
+    if s.doc_id is null then
+      fail(9, 'Το καλάθι είναι άδειο: σαρώστε πρώτα τα είδη');
+    end if;
+    mm_core.use_points(s.doc_id, p_points);
+    event(p_register_id, 'POINTS', s.doc_id, to_char(nvl(p_points, 0)));
+    update mm_sco_state set updated_at = sysdate where register_id = p_register_id;
   end;
 
   function expected_g(p_doc_id number) return number is
@@ -427,6 +483,10 @@ create or replace package body mm_sco as
     lines number;
     v number;
     g number;
+    has number;
+    tot number;
+    used_ number;
+    pts number;
     unit_ varchar2(3);
     code varchar2(20);
     r number := dbms_random.value;
@@ -452,7 +512,15 @@ create or replace package body mm_sco as
       end if;
     else
       select count(*) into lines from mm_doc_line where doc_id = s.doc_id;
-      if lines < nvl(s.sim_items, 3) then
+      if lines = 0 and r < 0.35 then         -- a customer with a card (of the lab)
+        select max(card) into code from (
+          select card from mm_customer where active = 'Y' and card is not null and name like '%(lab)'
+          order by dbms_random.value) where rownum = 1;
+        if code is not null then
+          card(s.register_id, code);
+        end if;
+        next_ := dbms_random.value(2, 4);
+      elsif lines < nvl(s.sim_items, 3) then
         code := sim_item(s.register_id);
         if code is null then
           cancel(s.register_id);             -- nothing on the shelves
@@ -478,6 +546,15 @@ create or replace package body mm_sco as
         cancel(s.register_id);
         next_ := dbms_random.value(5, 10);
       else
+        -- its points, now and then (as many as the receipt takes, from the least it may)
+        select max(c.points), max(d.total), max(d.points_used) into has, tot, used_ from mm_doc d
+        join mm_customer c on c.id = d.customer_id where d.id = s.doc_id;
+        if has >= setting('POINTS_MIN', 100) and nvl(used_, 0) = 0 and r < 0.5 then
+          pts := least(has, trunc(tot / setting('POINT_VALUE', 0.01)));
+          if pts >= setting('POINTS_MIN', 100) then
+            use_points(s.register_id, pts);
+          end if;
+        end if;
         v := pay(s.register_id, case when dbms_random.value < 0.7 then 'CARD' else 'CASH' end);
         next_ := dbms_random.value(4, 12);
       end if;
@@ -531,6 +608,7 @@ select r.id register_id, r.code, r.name, nvl(st.status, 'IDLE') status, st.custo
        st.alert_at, nvl(st.sim, 'N') sim, st.doc_id, d.total basket_total,
        case when st.doc_id is not null then mm_sco.expected_g(st.doc_id) end expected_g,
        case when st.doc_id is not null then mm_sco.unknown_n(st.doc_id) end unknown_n, st.scale_g,
+       d.customer_id, d.points_used,
        (select count(*) from mm_doc_line l where l.doc_id = st.doc_id) basket_lines,
        (select nvl(sum(l.qty), 0) from mm_doc_line l where l.doc_id = st.doc_id) basket_qty,
        z.id z_id, z.z_no,

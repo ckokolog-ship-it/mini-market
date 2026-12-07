@@ -71,6 +71,28 @@ select 'T1', 'Ταμείο 1' from dual where not exists (select 1 from mm_regis
 -- the self-checkouts: their kiosks made by MM_SCO.sql (with or without the demo); here the beer and the
 -- wine ask for the age of the customer
 update mm_item set age_check = 'Y' where code in ('POT05', 'POT06') and age_check = 'N';
+-- customers with a card of the shop (the lab: not real people), for the self-checkouts of the simulation;
+-- a few points of welcome each
+declare
+  type t_names is varray(12) of varchar2(40 char);
+  f t_names := t_names('Μαρία Π.', 'Γιώργος Α.', 'Ελένη Κ.', 'Νίκος Δ.', 'Κατερίνα Μ.', 'Δημήτρης Σ.',
+                       'Σοφία Λ.', 'Κώστας Β.', 'Άννα Ρ.', 'Γιάννης Τ.', 'Χριστίνα Ζ.', 'Μιχάλης Ν.');
+  id_ number;
+  c varchar2(13);
+begin
+  for i in 1 .. f.count loop
+    select max(id) into id_ from mm_customer where name = f(i) || ' (lab)';
+    if id_ is null then
+      insert into mm_customer (name) values (f(i) || ' (lab)') returning id into id_;
+      c := mm_core.new_card(id_);
+      insert into mm_points (customer_id, points, note) values (id_, 40 * i, 'Καλωσόρισμα');
+      update mm_customer set points = points + 40 * i where id = id_;
+    end if;
+  end loop;
+  commit;
+end;
+/
+
 -- the weight of a piece (the bagging scale of the self-checkouts); the rest: not known
 merge into mm_item i using (select * from (values
   ('ART01', 1020), ('ART02', 265), ('ART03', 110), ('GAL01', 1060), ('GAL02', 1040), ('GAL03', 255), ('GAL04', 390),

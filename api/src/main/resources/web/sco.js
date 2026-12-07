@@ -5,6 +5,7 @@
 // the screen until it is cleared at «Αυτόματα ταμεία» of the pages. A kiosk of the simulation: only shown.
 // The scales: an item by the kilo is weighed (the scale of the kiosk: here the kilos typed, the lab); the
 // bagging area weighs the basket after each item (here: the weight it should be, or one typed: the lab).
+// The card of a customer: scanned as an item; its points shown, used as a discount, earned when paid.
 //
 //   /web/sco.html?r=SCO4
 import { canScan, codeOf, scanOnce } from './scan.js';
@@ -143,6 +144,24 @@ async function add(c, qty) {
   draw();
 }
 
+// the card of the customer: its points, used or not
+function memberBox() {
+  const m = state.member;
+  if (!m) return el('p', { class: 'muted k-member' }, 'Έχετε κάρτα πελάτη; Σαρώστε τη για πόντους.');
+  const used = state.points_used || 0;
+  const can = Math.min(m.points, Math.floor((state.total + used * m.value) / m.value + 1e-9));
+  const set = (n) => async () => {
+    try { state = await api(sco('points'), { points: n }); draw(); } catch (e) { fail(e); }
+  };
+  return el('div', { class: 'k-member' },
+    el('div', {}, `⭐ Γεια σας, ${m.name} · ${m.points} πόντοι`),
+    el('div', { class: 'muted' }, `Με αυτή την αγορά: +${m.earn} πόντοι`),
+    used ? [el('div', {}, `Πόντοι ${used}: −${money(used * m.value)} €`),
+      el('button', { type: 'button', onclick: set(0) }, 'Χωρίς πόντους')]
+      : can >= m.min ? el('button', { type: 'button', class: 'primary', onclick: set(can) },
+        `Χρήση ${can} πόντων (−${money(can * m.value)} €)`) : null);
+}
+
 // the scale of the kiosk: the item by the kilo on it
 function weighBox() {
   const kg = el('input', { name: 'kg', type: 'number', step: '0.005', min: '0.005', max: '30', inputmode: 'decimal',
@@ -223,14 +242,17 @@ function draw() {
   if (step === 'done' && paid) {
     show(el('div', { class: 'k-welcome' }, el('h1', {}, 'Ευχαριστούμε!'),
       el('p', {}, `Απόδειξη ΑΛΠ ${paid.doc_no} · ${money(paid.total)} € · ${paid.payment === 'CARD' ? 'κάρτα' : 'μετρητά'}`),
+      paid.points_now !== null && paid.points_now !== undefined
+        ? el('p', {}, `⭐ +${paid.points_earned} πόντοι · έχετε τώρα ${paid.points_now}`) : null,
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary k-big', onclick: () => printReceipt(paid.id) }, 'Εκτύπωση απόδειξης'),
         el('button', { type: 'button', class: 'k-big', onclick: () => { step = 'shop'; paid = null; draw(); } }, 'Νέα αγορά'))));
     return;
   }
   if (!state.lines.length) {
     step = 'shop';
-    show(el('div', { class: 'k-welcome' }, el('h1', {}, 'Καλώς ήρθατε'), el('p', {}, 'Σαρώστε το πρώτο σας είδος'),
-      weighing ? weighBox() : scanBox()), overlay());
+    show(el('div', { class: 'k-welcome' }, el('h1', {}, 'Καλώς ήρθατε'),
+      state.member ? el('p', { class: 'k-hello' }, `⭐ Γεια σας, ${state.member.name} · ${state.member.points} πόντοι`) : null,
+      el('p', {}, 'Σαρώστε το πρώτο σας είδος'), weighing ? weighBox() : scanBox()), overlay());
     return;
   }
   if (step === 'pay' || step === 'paying') {
@@ -267,6 +289,7 @@ function draw() {
       el('div', { class: 'k-side' },
         el('div', { class: 'k-total' }, el('div', { class: 'fig-label' }, `Σύνολο (${state.lines.length} είδη)`),
           el('div', { class: 'fig-value' }, money(state.total) + ' €')),
+        memberBox(),
         el('button', { type: 'button', class: 'primary k-big', onclick: () => { step = 'pay'; draw(); } }, 'Πληρωμή'),
         el('button', { type: 'button', class: 'danger k-big', onclick: async () => {
           if (!confirm('Ακύρωση όλης της αγοράς;')) return;

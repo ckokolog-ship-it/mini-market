@@ -1,8 +1,9 @@
 // sco_check.js -- the kiosk (sco.html) in a real browser (Chromium, Playwright), from tests/test_sco.py:
-// BASE, CASHIER, PW (the user of the kiosk), KG (the code of an item by the kilo), PCS (one by the piece, 250 g).
+// BASE, CASHIER, PW (the user of the kiosk), KG (the code of an item by the kilo), PCS (one by the piece, 250 g),
+// CARD (the card of a customer with 300 points).
 const { chromium } = require('playwright');
 
-const { BASE, CASHIER, PW, KG, PCS } = process.env;
+const { BASE, CASHIER, PW, KG, PCS, CARD } = process.env;
 let failed = 0;
 function ok(cond, what) {
   console.log((cond ? 'ok   ' : 'FAIL ') + what);
@@ -22,6 +23,12 @@ function ok(cond, what) {
   await page.waitForSelector('input[name=code]');
   ok(true, 'the kiosk logged in');
 
+  // the card of a customer: its name and points
+  await page.fill('input[name=code]', CARD);
+  await page.press('input[name=code]', 'Enter');
+  await page.waitForSelector('.k-hello');
+  ok((await page.textContent('.k-hello')).includes('300 πόντοι'), 'the card: hello and its points');
+
   // an item by the kilo: the scale of the kiosk asks for its kilos
   await page.fill('input[name=code]', KG);
   await page.press('input[name=code]', 'Enter');
@@ -36,6 +43,13 @@ function ok(cond, what) {
   await page.fill('input[name=code]', PCS);
   await page.press('input[name=code]', 'Enter');
   await page.waitForFunction(() => document.querySelectorAll('.k-lines li').length === 2);
+  ok((await page.textContent('.k-member')).includes('Χρήση 300 πόντων'), 'its points may be used');
+  await page.click('.k-member button');
+  await page.waitForFunction(() => document.querySelector('.k-member').textContent.includes('Χωρίς πόντους'));
+  const tot = await page.textContent('.k-total');
+  ok(tot.includes('0,26'), 'the points: 3,26 − 3,00 = 0,26 €: ' + tot + ' | ' + (await page.textContent('.k-member')));
+  await page.click('.k-member button');
+  await page.waitForFunction(() => document.querySelector('.k-member').textContent.includes('Χρήση'));
   await page.click('.k-bag summary');
   ok((await page.textContent('.k-bag summary')).includes('το καλάθι 750 g'), 'the basket should weigh 750 g');
   await page.fill('input[name=grams]', '300');
