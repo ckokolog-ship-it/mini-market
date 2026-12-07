@@ -236,7 +236,7 @@ PACKAGE BODY ui IS
     c VARCHAR2(10) := upper(nvl(name_in('CTL.REG_CODE'), 'T1'));
     r NUMBER;
   BEGIN
-    SELECT id INTO r FROM mm_register WHERE code = c;
+    SELECT id INTO r FROM mm_register WHERE code = c AND kind = 'POS';   -- (not a self-checkout)
     IF g_uid IS NOT NULL AND mm_auth.may_use(g_uid, r) <> 'Y' THEN   -- (g_uid: the login of ui.init)
       message('Το ταμείο ' || c || ' δεν είναι του καταστήματός σου');
       RAISE form_trigger_failure;
@@ -258,7 +258,8 @@ PACKAGE BODY ui IS
     IF c_block = 'PL' THEN
       SELECT max(g.code) INTO r FROM mm_user u, mm_register g WHERE u.id = g_uid AND g.id = u.register_id;
       IF r IS NULL THEN
-        SELECT min(g.code) INTO r FROM mm_register g WHERE g.active = 'Y' AND mm_auth.may_use(g_uid, g.id) = 'Y';
+        SELECT min(g.code) INTO r FROM mm_register g WHERE g.active = 'Y' AND g.kind = 'POS'
+          AND mm_auth.may_use(g_uid, g.id) = 'Y';
       END IF;
       IF r IS NOT NULL THEN
         copy(r, 'CTL.REG_CODE');

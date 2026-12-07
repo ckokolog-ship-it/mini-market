@@ -134,6 +134,9 @@ def cleanup(c):
               "or customer_id in (select id from mm_customer where name like 'Test %')")
     c.execute(f'delete from mm_doc where id in ({TEST_DOCS})')
     c.execute("delete from mm_z where register_id in (select id from mm_register where code = 'TST')")
+    # the register TST as a self-checkout (test_sco.py)
+    c.execute("delete from mm_sco_event where register_id in (select id from mm_register where code = 'TST')")
+    c.execute("delete from mm_sco_state where register_id in (select id from mm_register where code = 'TST')")
     c.execute("delete from mm_register where code = 'TST'")
     c.execute("delete from mm_warehouse where code like 'TST%'")
     # the totals of the months of the test items (row by row: MM_MONTHS.REBUILD), of its partners. A

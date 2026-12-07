@@ -52,6 +52,26 @@ public final class Main {
                 System.err.println("== myDATA: " + e.getMessage());
             }
         }, every, every, java.util.concurrent.TimeUnit.SECONDS);
+        // the self-checkouts: a step of the simulation every few seconds (MM_SCO.SIM_TICK: nothing unless the
+        // setting SCO_SIM is Y; each kiosk locked, skip locked: two mm-api never move the same one)
+        long simEvery = Long.parseLong(env("MM_SCO_SIM_EVERY", "3"));
+        Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "sco-sim");
+            t.setDaemon(true);
+            return t;
+        }).scheduleWithFixedDelay(() -> {
+            try (java.sql.Connection c = db.connection()) {
+                try {
+                    Db.exec(c, "declare n number; begin n := mm_sco.sim_tick; end;");
+                    c.commit();
+                } catch (java.sql.SQLException | RuntimeException e) {
+                    c.rollback();
+                    throw e;
+                }
+            } catch (Exception e) {
+                System.err.println("== sco-sim: " + e.getMessage());
+            }
+        }, simEvery, simEvery, java.util.concurrent.TimeUnit.SECONDS);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.stop(1);
             db.close();

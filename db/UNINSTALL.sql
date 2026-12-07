@@ -6,6 +6,11 @@ set feedback off
 -- (else ORA-00054 at once, e.g. at "create index if not exists" of a table a form has open)
 alter session set ddl_lock_timeout = 60;
 prompt == drop the package and the tables of the mini market
+-- the self-checkouts (MM_SCO.sql: they read the registers and the documents)
+drop view if exists mm_sco_v;
+drop package if exists mm_sco;
+drop table if exists mm_sco_event purge;
+drop table if exists mm_sco_state purge;
 drop package if exists mm_core;
 drop package if exists mm_text;
 drop package if exists mm_pin;

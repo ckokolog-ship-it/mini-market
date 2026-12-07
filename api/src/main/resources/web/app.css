@@ -386,3 +386,63 @@ body.track main { max-width: 720px; margin: 0 auto; padding: 12px; }
 .track-state.next { border-color: var(--good); background: color-mix(in srgb, var(--good) 12%, var(--panel)); }
 .track-state.next h1 { color: var(--good); }
 .track-state.bad h1 { color: var(--bad); }
+
+/* the self-checkouts: the screen of the attendant (#/sco) */
+.sco-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.sco-card { background: var(--panel); border: 1px solid var(--line); border-left: 6px solid var(--good); border-radius: 10px;
+            padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sco-card.sco-busy { border-left-color: var(--accent); }
+.sco-card.sco-off { border-left-color: var(--muted); opacity: .75; }
+.sco-card.sco-alert { border-color: var(--bad); border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--panel));
+                      animation: sco-pulse 1.4s ease-in-out infinite; }
+@keyframes sco-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--bad) 30%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .sco-card.sco-alert { animation: none; } }
+.sco-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.sco-head .muted { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sco-state { font-weight: 600; }
+.sco-alert .sco-state, .sco-alert > div:first-child { color: var(--bad); font-weight: 600; }
+.sco-total { font-weight: 600; font-variant-numeric: tabular-nums; }
+ul.sco-lines { list-style: none; margin: 4px 0 0; padding: 0; font-size: 13px; }
+ul.sco-lines li { display: flex; justify-content: space-between; gap: 8px; border-top: 1px dashed var(--line); padding: 2px 0; }
+ul.sco-lines li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ul.sco-lines li span:last-child { font-variant-numeric: tabular-nums; }
+.sco-day { font-size: 13px; }
+.sco-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.sco-actions button, .sco-actions a.button { padding: 6px 10px; font-size: 14px; }
+button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+/* the self-checkout: the kiosk of the customer (sco.html), by touch */
+body.kiosk { margin: 0; min-height: 100vh; display: flex; flex-direction: column; font-size: 18px; }
+body.kiosk header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--accent); color: var(--accent-ink); }
+body.kiosk header .brand { flex: 1; font-size: 1.3rem; color: inherit; }
+body.kiosk header button { background: var(--panel); color: var(--ink); font-size: 1.1rem; padding: 10px 18px; }
+body.kiosk main { flex: 1; display: flex; flex-direction: column; padding: 16px; gap: 16px; max-width: 1200px; width: 100%;
+                  box-sizing: border-box; margin: 0 auto; }
+.k-welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; }
+.k-welcome h1 { font-size: 2.4rem; margin: 0; }
+.k-welcome p { font-size: 1.3rem; color: var(--muted); margin: 0; }
+.k-scan { display: flex; gap: 8px; width: 100%; }
+.k-scan input { flex: 1; min-width: 0; font-size: 1.3rem; padding: 14px; }
+.k-scan button { font-size: 1.2rem; padding: 12px 18px; }
+.k-body { flex: 1; display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 760px) { .k-body { grid-template-columns: 1fr; } }
+ul.k-lines { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+ul.k-lines li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 12px 14px;
+                border-top: 1px solid var(--line); }
+ul.k-lines li:first-child { border-top: 0; }
+ul.k-lines .k-name { overflow-wrap: anywhere; }
+ul.k-lines .k-sum { font-weight: 600; font-variant-numeric: tabular-nums; }
+ul.k-lines button { font-size: 1rem; padding: 8px 12px; }
+.k-side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 16px; }
+.k-total { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; text-align: center; }
+.k-total .fig-value { font-size: 2.6rem; }
+.k-big { font-size: 1.5rem; padding: 18px; border-radius: 10px; width: 100%; }
+.k-pay { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 560px) { .k-pay { grid-template-columns: 1fr; } }
+.k-pay button { font-size: 1.6rem; padding: 36px 12px; border-radius: 12px; }
+.k-msg { text-align: center; font-size: 1.3rem; }
+.k-overlay { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 70%, transparent); display: flex; align-items: center;
+             justify-content: center; padding: 16px; }
+.k-overlay .panel { max-width: 560px; text-align: center; border: 3px solid var(--bad); }
+.k-overlay h2 { color: var(--bad); font-size: 2rem; margin: 0 0 8px; }
+.k-sim { text-align: center; color: var(--muted); }

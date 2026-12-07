@@ -65,7 +65,7 @@ final class Pos {
                     select r.id, r.code, r.name, z.id z_id, z.z_no, z.opened_at,
                            case when r.id = (select register_id from mm_user where id = ?) then 'Y' else 'N' end mine
                     from mm_register r left join mm_z z on z.register_id = r.id and z.status = 'O'
-                    where r.active = 'Y' and mm_auth.may_use(?, r.id) = 'Y' order by r.code""", u.id(), u.id()));
+                    where r.active = 'Y' and r.kind = 'POS' and mm_auth.may_use(?, r.id) = 'Y' order by r.code""", u.id(), u.id()));
         }
         if (p.length == 2) {
             return state(c, register(c, u, p[1]));
@@ -367,7 +367,8 @@ final class Pos {
     /** a register by its code, if the user may work on it (mm_auth.may_use: its store, its register) */
     private static long register(Connection c, Api.User u, String code) throws SQLException {
         List<Map<String, Object>> r = Db.rows(c, """
-                select id, mm_auth.may_use(?, id) may from mm_register where code = upper(?) and active = 'Y'""",
+                select id, mm_auth.may_use(?, id) may from mm_register where code = upper(?) and active = 'Y'
+                  and kind = 'POS'""",
                 u.id(), java.net.URLDecoder.decode(code, java.nio.charset.StandardCharsets.UTF_8));
         if (r.isEmpty()) {
             throw new Http.Fail(404, "not_found", "no such register: " + code);
@@ -611,7 +612,7 @@ final class Pos {
     }
 
     /** a posted (or cancelled) receipt of this register, as printed: the PINs of its cards sold today */
-    private static Object receipt(Connection c, Api.User u, long reg, long id) throws SQLException {
+    static Object receipt(Connection c, Api.User u, long reg, long id) throws SQLException {
         List<Map<String, Object>> h = Db.rows(c, """
                 select d.id, d.doc_no, d.created_at, d.status, d.payment, d.net, d.vat, d.total, d.deposit,
                        d.total - d.deposit due, r.code register, r.name register_name, z.z_no,
