@@ -5,7 +5,7 @@
 ## Περιεχόμενα
 
 - [Πίνακες](#πίνακες) (74)
-- [Όψεις](#όψεις) (33)
+- [Όψεις](#όψεις) (35)
 - [Πακέτα](#πακέτα) (18)
 - [Triggers](#triggers) (28)
 - [Είδη παραστατικών](#είδη-παραστατικών)
@@ -479,6 +479,7 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `promo_disc` | NUMBER(12,2) | όχι | 0 |  |  |
 | `doc_disc` | NUMBER(12,2) | όχι | 0 |  |  |
 | `options` | VARCHAR2(400) | ναι |  |  |  |
+| `lot` | VARCHAR2(40) | ναι |  |  | the lot (παρτίδα) of the goods received: of the line of the receipt (mm_core.set_lot), into the layer it brings; a transfer: of the layer it came from. Where a lot is, where it went: MM_LOT, /api/lots |
 
 - μοναδικό: `doc_id, line_no`
 - έλεγχος: `discount between 0 and 100`
@@ -549,6 +550,7 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `left_` | NUMBER(12,3) | όχι |  |  |  |
 | `warehouse_id` | NUMBER | ναι |  | FK → [`MM_WAREHOUSE`](#mm_warehouse) |  |
 | `expires` | DATE | ναι |  |  | the expiry of a layer: of the line of the receipt that brought it; a transfer: of the layer it came from |
+| `lot` | VARCHAR2(40) | ναι |  |  |  |
 
 ### MM_FIFO_OUT
 
@@ -1379,6 +1381,9 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `count_id` | NUMBER | ναι |  | FK → [`MM_COUNT`](#mm_count) |  |
 | `unit_last` | NUMBER(12,4) | ναι |  |  | the cost by piece of the last purchase when a move was made (mm_core.fifo_apply): its cost when the shop counts its costs so (MM_SETTING COST_METHOD LAST) and not by FIFO |
 | `warehouse_id` | NUMBER | ναι |  | FK → [`MM_WAREHOUSE`](#mm_warehouse) |  |
+| `from_move_id` | NUMBER | ναι |  |  | a move out of one layer (mm_core.withdraw_layer: an expired one, a lot recalled), not the oldest: the move that brought the layer, its lot and its expiry (a layer is known by these when FIFO is built again) |
+| `from_lot` | VARCHAR2(40) | ναι |  |  |  |
+| `from_expires` | DATE | ναι |  |  |  |
 
 - έλεγχος: `(kind = 'DOC' and doc_id is not null) or (kind <> 'DOC' and doc_id is null)`
 - έλεγχος: `kind in ('INIT', 'DOC', 'ADJ', 'ASM')`
@@ -1607,13 +1612,15 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `MM_CHECK` | Ο έλεγχος της βάσης: κάθε γραμμή είναι κάτι που δεν συμφωνεί (απόθεμα, σύνολα, Ζ, FIFO, πόντοι, μήνες). Άδεια: όλα σωστά. | `what`, `id`, `detail` |
 | `MM_CONSUMPTION` | Οι αναλώσεις (DAN) ανά αποθήκη, αιτία και είδος, με κόστος. | `doc_id`, `doc_no`, `day`, `warehouse_id`, `warehouse`, `warehouse_name`, `reason`, `item_id`, `code`, `name`, `unit`, `qty`, `cost_fifo`, `cost_last` |
 | `MM_DOC_SERIALS` | Τα serials κάθε γραμμής παραστατικού. | `doc_id`, `doc_type`, `doc_no`, `line_id`, `line_no`, `code`, `name`, `serial`, `status` |
-| `MM_EXPIRY` | Οι λήξεις: οι στρώσεις FIFO με ημερομηνία λήξης που έχουν ακόμα απόθεμα, ανά αποθήκη. | `item_id`, `code`, `name`, `unit`, `category`, `fifo_id`, `line_id`, `warehouse_id`, `warehouse`, `warehouse_name`, `expires`, `days_left`, `qty`, `left_`, `doc_id`, `doc_type`, `doc_no`, `doc_date`, `supplier` |
+| `MM_EXPIRY` | Οι λήξεις: οι στρώσεις FIFO με ημερομηνία λήξης που έχουν ακόμα απόθεμα, ανά αποθήκη. | `item_id`, `code`, `name`, `unit`, `category`, `fifo_id`, `line_id`, `warehouse_id`, `warehouse`, `warehouse_name`, `expires`, `days_left`, `lot`, `qty`, `left_`, `doc_id`, `doc_type`, `doc_no`, `doc_date`, `supplier` |
 | `MM_FIFO_VALUE` | Η αξία του αποθέματος κάθε είδους με FIFO, και το κόστος της επόμενης εξόδου. | `item_id`, `code`, `name`, `unit`, `category`, `stock`, `last_cost`, `value`, `unit_cost`, `next_cost`, `value_last` |
 | `MM_ITEM_AVAIL` | Το διαθέσιμο κάθε είδους: απόθεμα μείον όσα είναι δεσμευμένα σε κρατήσεις. | `item_id`, `code`, `name`, `stock`, `reserved`, `available` |
 | `MM_ITEM_OPTION_ALLOWED` | Οι επιλογές που μπορεί να έχει κάθε είδος: των ομάδων του, για την κατηγορία του. | `item_id`, `group_id`, `option_id` |
 | `MM_ITEM_OPTION_GROUP` | Οι ομάδες επιλογών κάθε είδους: της κατηγορίας του (εκτός από όσες εξαιρεί) και οι δικές του. | `item_id`, `group_id`, `source_` |
 | `MM_ITEM_WAREHOUSE` | Ένα είδος σε κάθε αποθήκη (η φόρμα των ειδών): απόθεμα, ελάχιστο, όσα λείπουν, αξία FIFO, πρώτη λήξη. | `id`, `item_id`, `code`, `name`, `main`, `stock`, `min_stock`, `missing`, `value_`, `expires` |
 | `MM_KIT_AVAIL` | Πόσα καλάθια ή σετ μπορούν να φτιαχτούν από το απόθεμα των ειδών τους. | `kit_id`, `code`, `name`, `ready`, `can_make` |
+| `MM_LOT` | the lots (παρτίδες): each layer of FIFO with a lot, what is left of it, in its warehouse, the document that brought it (the receipt, or a transfer) and the supplier of the receipt; where they went: MM_LOT_OUT | `lot`, `item_id`, `code`, `name`, `unit`, `fifo_id`, `warehouse_id`, `warehouse`, `warehouse_name`, `expires`, `days_left`, `qty`, `left_`, `in_at`, `doc_id`, `doc_type`, `doc_no`, `doc_date`, `supplier` |
+| `MM_LOT_OUT` | where the goods of a lot went: what each document (a sale, a transfer, a consumption, ...) took of each layer of it, less what came back to it (a cancellation), with the customer of a sale | `lot`, `item_id`, `code`, `name`, `warehouse_id`, `warehouse`, `doc_id`, `doc_type`, `doc_no`, `doc_date`, `status`, `customer_id`, `customer`, `phone`, `qty` |
 | `MM_MIN_STOCK` | Τα είδη κάτω από το ελάχιστο απόθεμα, με τον τελευταίο προμηθευτή. | `category`, `code`, `name`, `unit`, `stock`, `min_stock`, `missing`, `supplier`, `item_id`, `serial_tracked`, `supplier_id` |
 | `MM_MOVE_COST` | Το κόστος κάθε κίνησης αποθήκης: FIFO και τελευταίας αγοράς. | `move_id`, `item_id`, `kind`, `doc_id`, `doc_line_id`, `move_at`, `qty`, `note`, `cost`, `cost_last` |
 | `MM_PARTNER_EVENT` | Οι κινήσεις των πελατών και των προμηθευτών (παραστατικά, εισπράξεις, πληρωμές), για τις καρτέλες. | `kind`, `partner_id`, `ldate`, `debit`, `credit` |
@@ -1780,6 +1787,9 @@ same transaction still sees the stock before the change (the change is applied a
   -- the date a line of goods received expires (a draft that brings stock from a supplier: DPA, TAD);
   -- null: none. What is left of them: MM_EXPIRY
   procedure set_expiry(p_line_id number, p_expires date);
+  -- the lot (παρτίδα) of a line of goods received (the same drafts; upper case; null: none); into the layer
+  -- of FIFO it brings, with the goods when they are transferred: MM_LOT
+  procedure set_lot(p_line_id number, p_lot varchar2);
   -- what is left of an item, expired (layers of FIFO with a date before today), in a warehouse (null: all).
   -- A sale of an item with some (DAP, TDA, ALP, ...: out of the stock): MM_SETTING EXPIRED_SALE BLOCK
   -- refuses its line and its posting (MM-196: to be taken out first, on the page Λήξεις); else (WARN, the
@@ -1804,6 +1814,9 @@ same transaction still sees the stock before the change (the change is applied a
 
   -- the stock by hand
   procedure adjust_stock(p_item_id number, p_qty number, p_note varchar2, p_warehouse_id number default null);
+  -- out of the stock of its warehouse, from one layer of FIFO (an expired one, a lot recalled), not the
+  -- oldest: p_qty up to what is left of it (MM-197)
+  procedure withdraw_layer(p_fifo_id number, p_qty number, p_note varchar2);
 
   -- the cash register: one open Z at a time
   function open_z(p_register_id number, p_cash number default 0) return number;
@@ -2411,12 +2424,12 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 | MM-189 | Το παραστατικό έχει διαβιβαστεί στο myDATA (MARK<br>Το<br>Διαβιβάζεται μόνο καταχωρημένο παραστατικό<br>Έχει ήδη διαβιβαστεί στο myDATA (MARK<br>Ο πελάτης του παραστατικού δεν έχει ΑΦΜ: το myDATA τον θέλει |
 | MM-190 | Η έκδοση του σκρατς: 4 ψηφία (τα πρώτα του barcode)<br>Το είδος ενός σκρατς είναι είδος με serials (π.χ. «Σκρατς 1 €»)<br>Δελτία ανά πακέτο: από 1 έως 999<br>Το πακέτο: το barcode ενός δελτίου του (14 ψηφία) ή έκδοση και πακέτο (11 ψηφία)<br>Η έκδοση<br>Το πακέτο |
 | MM-191 | Δεν υπάρχει πελάτης<br>Πελάτης με κάρτα μπαίνει μόνο σε απόδειξη λιανικής<br>Η απόδειξη δεν έχει πελάτη: σάρωσε την κάρτα του<br>Πόντοι: ακέραιος, 0 ή περισσότεροι<br>Εξαργύρωση από<br>Ο πελάτης έχει |
-| MM-192 | Δεν υπάρχει γραμμή<br>Ημερομηνία λήξης μπαίνει στην παραλαβή από προμηθευτή (δελτίο παραλαβής, τιμολόγιο - δελτίο παραλαβής) |
+| MM-192 | Δεν υπάρχει γραμμή<br>Ημερομηνία λήξης μπαίνει στην παραλαβή από προμηθευτή (δελτίο παραλαβής, τιμολόγιο - δελτίο παραλαβής)<br>Παρτίδα μπαίνει στην παραλαβή από προμηθευτή (δελτίο παραλαβής, τιμολόγιο - δελτίο παραλαβής)<br>Η παρτίδα έχει έως 40 χαρακτήρες |
 | MM-193 | Δεν υπάρχει ενεργή αποθήκη<br>Δεν υπάρχει αποθήκη |
 | MM-194 | Αιτία έχει μόνο το δελτίο ανάλωσης<br>Αιτία ανάλωσης: USE (ανάλωση), DAMAGE (φθορά), SAMPLE (δείγμα), EXPIRED (λήξη)<br>Η ενδοδιακίνηση και η ανάλωση δεν έχουν πελάτη, προμηθευτή ή ταμείο<br>Η ανάλωση δεν έχει αποθήκη παραλαβής<br>Η ενδοδιακίνηση θέλει άλλη ενεργή αποθήκη παραλαβής<br>Αποθήκη παραλαβής έχει μόνο η ενδοδιακίνηση |
 | MM-195 | Το ελάχιστο απόθεμα δεν μπορεί να είναι αρνητικό<br>Το ελάχιστο από το κεντρικό: ένα ενεργό υποκατάστημα |
 | MM-196 | Δεν υπάρχει ενεργό ταμείο<br>Το ταμείο του χρήστη πρέπει να είναι του καταστήματός του<br>Δεν υπάρχει ενεργό κατάστημα<br>Το |
-| MM-197 | Δεν επιτρέπεται: |
+| MM-197 | Δεν υπάρχει η στρώση<br>Από αυτή την παραλαβή μένουν<br>Δεν επιτρέπεται: |
 | MM-198 | Δεν υπάρχει ρόλος<br>Πρέπει να μείνει τουλάχιστον ένας ενεργός χρήστης με όλα τα δικαιώματα<br>Κωδικός ρόλου: 2 έως 30 λατινικά γράμματα, ψηφία ή _, από γράμμα<br>Ο ρόλος θέλει όνομα<br>Όλα τα δικαιώματα: Y ή N<br>Υπάρχει ήδη ρόλος |
 | MM-199 | Το ιστορικό κρατιέται τουλάχιστον 30 ημέρες |
 | MM-201 | Το αυτοκίνητο θέλει όνομα<br>Το όνομα του αυτοκινήτου: ως 40 χαρακτήρες<br>Η πινακίδα: ως 10 χαρακτήρες<br>Παραγγελίες ανά δρομολόγιο: 1 ως 200<br>Ενεργό: Y ή N<br>Δεν υπάρχει ενεργός χρήστης |

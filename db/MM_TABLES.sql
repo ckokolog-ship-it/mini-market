@@ -989,6 +989,15 @@ begin
   add_col('MM_FIFO', 'WAREHOUSE_ID', 'warehouse_id number constraint mm_fifo_wh_fk references mm_warehouse');
   -- the expiry of a layer: of the line of the receipt that brought it; a transfer: of the layer it came from
   add_col('MM_FIFO', 'EXPIRES', 'expires date');
+  -- the lot (παρτίδα) of the goods received: of the line of the receipt (mm_core.set_lot), into the layer
+  -- it brings; a transfer: of the layer it came from. Where a lot is, where it went: MM_LOT, /api/lots
+  add_col('MM_DOC_LINE', 'LOT', 'lot varchar2(40)');
+  add_col('MM_FIFO', 'LOT', 'lot varchar2(40)');
+  -- a move out of one layer (mm_core.withdraw_layer: an expired one, a lot recalled), not the oldest: the
+  -- move that brought the layer, its lot and its expiry (a layer is known by these when FIFO is built again)
+  add_col('MM_STOCK_MOVE', 'FROM_MOVE_ID', 'from_move_id number');
+  add_col('MM_STOCK_MOVE', 'FROM_LOT', 'from_lot varchar2(40)');
+  add_col('MM_STOCK_MOVE', 'FROM_EXPIRES', 'from_expires date');
   add_col('MM_DOC', 'WAREHOUSE_ID', 'warehouse_id number constraint mm_doc_wh_fk references mm_warehouse');
   add_col('MM_REGISTER', 'WAREHOUSE_ID', 'warehouse_id number constraint mm_register_wh_fk references mm_warehouse');
   -- a transfer between two warehouses (Δελτίο ενδοδιακίνησης, DEN: side T): the warehouse it goes to
@@ -1015,6 +1024,7 @@ end;
 /
 create index if not exists mm_stock_move_wh_ix on mm_stock_move (item_id, warehouse_id);
 create index if not exists mm_fifo_wh_ix on mm_fifo (item_id, warehouse_id, id);
+create index if not exists mm_fifo_lot_ix on mm_fifo (lot);
 
 -- the stock of each item in each warehouse: the sum of its moves there (MM_ITEM.STOCK: of all of them)
 create or replace view mm_warehouse_stock as

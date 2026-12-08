@@ -182,3 +182,86 @@ def test_expired_sale(api, milk, users):
         db.cur.execute("delete from mm_setting where name = 'EXPIRED_SALE'")
         db.commit()
     test_core.close_open_z(db, ids['reg'])
+
+
+def test_lots(api, milk, users):
+    """the lots (παρτίδες): of each line of goods received, into its layer of FIFO, with the goods when they
+    are transferred; a lot: where it is, where it went (MM_LOT, MM_LOT_OUT, /api/lots); taken out (a
+    recall); what is refused"""
+    db, ids, item, code = milk
+    tag = ids['tag'][:6].upper()
+    la, lb = 'TSTA' + tag, 'TSTB' + tag
+    d = post(api, '/api/docs', {'doc_type': 'DPA', 'supplier_id': ids['supplier']})['id']
+    r = post(api, '/api/docs/%d/lines' % d, {'code': code, 'qty': 5, 'expires': iso(90), 'lot': ' ' + la.lower() + ' '})
+    assert r['lines'][0]['lot'] == la
+    line = post(api, '/api/docs/%d/lines' % d, {'code': code, 'qty': 4})['lines'][1]['id']
+    assert post(api, '/api/docs/%d/lines/%d' % (d, line), {'lot': lb})['lines'][1]['lot'] == lb   # (no expiry: a lot only)
+    post(api, '/api/docs/%d/post' % d)
+    # 6 sold (a delivery note to a customer): 5 of the lot A, 1 of B
+    s = post(api, '/api/docs', {'doc_type': 'DAP', 'customer_id': ids['customer']})['id']
+    post(api, '/api/docs/%d/lines' % s, {'code': code, 'qty': 6})
+    assert post(api, '/api/docs/%d/lines/%d' % (s, db.one('select id from mm_doc_line where doc_id = :d', d=s)[0]),
+                {'lot': 'X'}, status=400)['error'] == 'MM-192'                           # (not on a sale)
+    s_no = post(api, '/api/docs/%d/post' % s)['doc_no']
+    # 2 of B to a branch: the lot goes with them
+    w = db.cur.var(int)
+    db.cur.execute("insert into mm_warehouse (code, name) values (:c, 'Test παρτίδες') returning id into :v",
+                   c='TSTL' + ids['tag'][:4], v=w)
+    w, wcode = w.getvalue()[0], 'TSTL' + ids['tag'][:4]
+    t = db.fn('new_doc', int, 'DEN', p_warehouse_id=db.fn('main_warehouse', int), p_to_warehouse_id=w)
+    db.fn('add_line', int, t, item, 2)
+    db.fn('post_doc', int, t)
+    db.commit()
+    r = get(api, '/api/lots?lot=' + lb.lower())
+    assert r['lot'] == lb
+    assert sorted((x['warehouse'], x['qty'], x['left_'], x['doc_type']) for x in r['rows']) == sorted(
+        [('K', 4, 1, 'DPA'), (wcode, 2, 2, 'DEN')])
+    assert sorted((x['doc_type'], x['qty'], x['customer']) for x in r['out']) == sorted(
+        [('DAP', 1, db.one('select name from mm_customer where id = :c', c=ids['customer'])[0]), ('DEN', 2, None)])
+    r = get(api, '/api/lots?lot=' + la)
+    assert [(x['left_'], x['expires'][:10]) for x in r['rows']] == [(0, iso(90))]
+    assert [(x['doc_type'], x['doc_no'], x['qty']) for x in r['out']] == [('DAP', s_no, 5)]
+    # the lots that begin so; the lot in the list of the expiries
+    assert {x['lot'] for x in get(api, '/api/lots?q=tst')['lots']} >= {lb}
+    assert [x['lot'] for x in get(api, '/api/expiry?days=120')['rows'] if x['item_id'] == item] == []   # (A: nothing left)
+    # a recall: what is left of B in the branch out of its stock
+    f = [x for x in get(api, '/api/lots?lot=' + lb)['rows'] if x['warehouse'] == wcode][0]
+    assert post(api, '/api/expiry/withdraw', {'fifo_id': f['fifo_id'], 'qty': 2})['withdrawn'] == 2
+    assert db.one("select note from mm_stock_move where item_id = :i order by id desc fetch first 1 rows only",
+                  i=item)[0] == 'Ανάκληση: παρτίδα %s (DEN %s)' % (lb, db.one('select doc_no from mm_doc where id = :d', d=t)[0])
+    assert [x['left_'] for x in get(api, '/api/lots?lot=' + lb)['rows'] if x['warehouse'] == wcode] == [0]
+    # FIFO built again: the same lots
+    db.proc('fifo_rebuild', item)
+    db.commit()
+    db.cur.execute('select lot, warehouse_id, sum(left_) from mm_fifo where item_id = :i and lot is not null '
+                   'group by lot, warehouse_id order by lot, warehouse_id', i=item)
+    assert [(a, b, float(c)) for a, b, c in db.cur] == [(la, db.fn('main_warehouse', int), 0), (lb, db.fn('main_warehouse', int), 1), (lb, w, 0)]
+    # refused: too long; the cashier
+    p = post(api, '/api/docs', {'doc_type': 'DPA', 'supplier_id': ids['supplier']})['id']
+    assert post(api, '/api/docs/%d/lines' % p, {'code': code, 'qty': 1, 'lot': 'L' * 41}, status=400)['error'] == 'MM-192'
+    post(api, '/api/docs/%d/delete' % p)
+    assert get(api, '/api/lots?lot=' + lb, 403, token='CASHIER')['error'] == 'forbidden'
+
+
+def test_withdraw_the_layer(api, milk, users):
+    """taken out of one layer (an expired one, a lot recalled), not the oldest: that layer goes down, the
+    others stay, and so they are when FIFO is built again"""
+    db, ids, item, code = milk
+    tag = ids['tag'][:6].upper()
+    d = post(api, '/api/docs', {'doc_type': 'DPA', 'supplier_id': ids['supplier']})['id']
+    post(api, '/api/docs/%d/lines' % d, {'code': code, 'qty': 5, 'expires': iso(60), 'lot': 'TSTO' + tag})
+    post(api, '/api/docs/%d/lines' % d, {'code': code, 'qty': 4, 'expires': iso(-1), 'lot': 'TSTN' + tag})
+    post(api, '/api/docs/%d/post' % d)
+    newer = [x for x in get(api, '/api/lots?lot=TSTN' + tag)['rows']][0]
+    post(api, '/api/expiry/withdraw', {'fifo_id': newer['fifo_id'], 'qty': 3})
+    want = [('TSTN' + tag, 1), ('TSTO' + tag, 5)]
+    lots = lambda: [(x['lot'], x['left_']) for x in sorted(  # noqa: E731
+        get(api, '/api/lots?q=TST')['lots'], key=lambda x: x['lot']) if x['lot'] in ('TSTN' + tag, 'TSTO' + tag)]
+    assert lots() == want
+    assert db.fn('expired_qty', float, item) == 1
+    db.proc('fifo_rebuild', item)
+    db.commit()
+    assert lots() == want
+    newer = get(api, '/api/lots?lot=TSTN' + tag)['rows'][0]                          # (built again: new layers)
+    assert post(api, '/api/expiry/withdraw', {'fifo_id': newer['fifo_id'], 'qty': 2}, status=400)['error'] == 'bad_number'
+    db.fails(197, 'withdraw_layer', newer['fifo_id'], 2, 'x')

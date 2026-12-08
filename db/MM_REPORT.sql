@@ -41,7 +41,7 @@ group by d.doc_date, l.vat_code, l.vat_rate;
 create or replace view mm_expiry as
 select f.item_id, i.code, i.name, i.unit, c.name category, f.id fifo_id, f.doc_line_id line_id,
        f.warehouse_id, w.code warehouse, w.name warehouse_name, f.expires, f.expires - trunc(sysdate) days_left,
-       f.qty, f.left_, d.id doc_id, d.doc_type, d.doc_no, d.doc_date,
+       f.lot, f.qty, f.left_, d.id doc_id, d.doc_type, d.doc_no, d.doc_date,
        (select max(s.name) keep (dense_rank last order by o.id) from mm_doc_line ol join mm_doc od on od.id = ol.doc_id
           join mm_supplier s on s.id = od.supplier_id join mm_fifo o on o.doc_line_id = ol.id
         where o.item_id = f.item_id and o.expires = f.expires and od.supplier_id is not null) supplier
@@ -52,6 +52,37 @@ join mm_warehouse w on w.id = f.warehouse_id
 left join mm_stock_move m on m.id = f.move_id
 left join mm_doc d on d.id = m.doc_id
 where f.expires is not null and f.left_ > 0;
+
+-- the lots (παρτίδες): each layer of FIFO with a lot, what is left of it, in its warehouse, the document that
+-- brought it (the receipt, or a transfer) and the supplier of the receipt; where they went: MM_LOT_OUT
+create or replace view mm_lot as
+select f.lot, f.item_id, i.code, i.name, i.unit, f.id fifo_id, f.warehouse_id, w.code warehouse,
+       w.name warehouse_name, f.expires, f.expires - trunc(sysdate) days_left, f.qty, f.left_, f.in_at,
+       d.id doc_id, d.doc_type, d.doc_no, d.doc_date, s.name supplier
+from mm_fifo f
+join mm_item i on i.id = f.item_id
+join mm_warehouse w on w.id = f.warehouse_id
+left join mm_stock_move m on m.id = f.move_id
+left join mm_doc d on d.id = m.doc_id
+left join mm_supplier s on s.id = d.supplier_id
+where f.lot is not null and f.qty > 0;
+
+-- where the goods of a lot went: what each document (a sale, a transfer, a consumption, ...) took of each
+-- layer of it, less what came back to it (a cancellation), with the customer of a sale
+create or replace view mm_lot_out as
+select f.lot, f.item_id, i.code, i.name, m.warehouse_id, w.code warehouse, d.id doc_id, d.doc_type, d.doc_no,
+       d.doc_date, d.status, d.customer_id, c.name customer, c.phone, sum(o.qty) qty
+from mm_fifo_out o
+join mm_fifo f on f.id = o.fifo_id
+join mm_item i on i.id = f.item_id
+join mm_stock_move m on m.id = o.move_id
+join mm_warehouse w on w.id = m.warehouse_id
+left join mm_doc d on d.id = m.doc_id
+left join mm_customer c on c.id = d.customer_id
+where f.lot is not null
+group by f.lot, f.item_id, i.code, i.name, m.warehouse_id, w.code, d.id, d.doc_type, d.doc_no, d.doc_date, d.status,
+         d.customer_id, c.name, c.phone
+having sum(o.qty) <> 0;
 
 -- FIFO: the value of the stock of each item (its layers left, each at its cost; a shortage below 0, at
 -- the cost it was taken), the cost by piece of what is left, and the cost of the next piece out; and

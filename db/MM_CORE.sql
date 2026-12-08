@@ -48,6 +48,9 @@ create or replace package mm_core as
   -- the date a line of goods received expires (a draft that brings stock from a supplier: DPA, TAD);
   -- null: none. What is left of them: MM_EXPIRY
   procedure set_expiry(p_line_id number, p_expires date);
+  -- the lot (παρτίδα) of a line of goods received (the same drafts; upper case; null: none); into the layer
+  -- of FIFO it brings, with the goods when they are transferred: MM_LOT
+  procedure set_lot(p_line_id number, p_lot varchar2);
   -- what is left of an item, expired (layers of FIFO with a date before today), in a warehouse (null: all).
   -- A sale of an item with some (DAP, TDA, ALP, ...: out of the stock): MM_SETTING EXPIRED_SALE BLOCK
   -- refuses its line and its posting (MM-196: to be taken out first, on the page Λήξεις); else (WARN, the
@@ -72,6 +75,9 @@ create or replace package mm_core as
 
   -- the stock by hand
   procedure adjust_stock(p_item_id number, p_qty number, p_note varchar2, p_warehouse_id number default null);
+  -- out of the stock of its warehouse, from one layer of FIFO (an expired one, a lot recalled), not the
+  -- oldest: p_qty up to what is left of it (MM-197)
+  procedure withdraw_layer(p_fifo_id number, p_qty number, p_note varchar2);
 
   -- the cash register: one open Z at a time
   function open_z(p_register_id number, p_cash number default 0) return number;
@@ -827,6 +833,28 @@ create or replace package body mm_core as
     update mm_doc_line set expires = trunc(p_expires) where id = p_line_id;
   end;
 
+  procedure set_lot(p_line_id number, p_lot varchar2) is
+    l mm_doc_line%rowtype;
+    d mm_doc%rowtype;
+    t mm_doc_type%rowtype;
+    v varchar2(400) := upper(trim(p_lot));
+  begin
+    begin
+      select * into l from mm_doc_line where id = p_line_id;
+    exception
+      when no_data_found then fail(92, 'Δεν υπάρχει γραμμή ' || p_line_id);
+    end;
+    d := draft(l.doc_id);
+    t := doc_type_row(d.doc_type);
+    if not (t.side = 'P' and t.stock_sign = 1) then
+      fail(92, 'Παρτίδα μπαίνει στην παραλαβή από προμηθευτή (δελτίο παραλαβής, τιμολόγιο - δελτίο παραλαβής)');
+    end if;
+    if length(v) > 40 then
+      fail(92, 'Η παρτίδα έχει έως 40 χαρακτήρες');
+    end if;
+    update mm_doc_line set lot = v where id = p_line_id;
+  end;
+
   procedure update_line(p_line_id number, p_qty number, p_price number, p_discount number default 0) is
     l mm_doc_line%rowtype;
     d mm_doc%rowtype;
@@ -913,6 +941,7 @@ create or replace package body mm_core as
     cancel boolean := m.kind = 'DOC' and nvl(m.note, '-') = 'Ακύρωση';   -- (nvl: a null note, false, not null)
     side_ varchar2(1);                        -- of its document: T a transfer
     exp_ date;
+    lot_ varchar2(40);
   begin
     -- the cost of the last purchase now (the other way of counting the costs: COST_METHOD LAST)
     unit := fifo_unit(m.item_id);
@@ -941,11 +970,11 @@ create or replace package body mm_core as
       end if;
       if side_ = 'T' then
         for o in (select /*+ leading(s o f) use_nl(o f) index(s mm_stock_move_doc_ix) index(o mm_fifo_out_move_ix) */
-                         f.unit_cost, f.expires, sum(o.qty) q       -- (the expiry of the goods goes with them)
+                         f.unit_cost, f.expires, f.lot, sum(o.qty) q   -- (the expiry, the lot go with them)
                   from mm_fifo_out o join mm_fifo f on f.id = o.fifo_id join mm_stock_move s on s.id = o.move_id
                   where s.doc_id = m.doc_id and s.doc_line_id = m.doc_line_id
                     and s.item_id = m.item_id and s.warehouse_id <> m.warehouse_id and s.qty < 0
-                  group by f.unit_cost, f.expires order by min(o.id)) loop
+                  group by f.unit_cost, f.expires, f.lot order by min(o.id)) loop
           exit when r <= 0;
           q := least(r, o.q);
           r := r - q;
@@ -957,8 +986,8 @@ create or replace package body mm_core as
             q := q - unit;
           end loop;
           if q > 0 then
-            insert into mm_fifo (item_id, move_id, doc_line_id, in_at, qty, unit_cost, left_, warehouse_id, expires)
-            values (m.item_id, m.id, m.doc_line_id, m.move_at, q, o.unit_cost, q, m.warehouse_id, o.expires);
+            insert into mm_fifo (item_id, move_id, doc_line_id, in_at, qty, unit_cost, left_, warehouse_id, expires, lot)
+            values (m.item_id, m.id, m.doc_line_id, m.move_at, q, o.unit_cost, q, m.warehouse_id, o.expires, o.lot);
           end if;
         end loop;
       end if;
@@ -973,15 +1002,16 @@ create or replace package body mm_core as
       if r > 0 then
         -- its cost: a receipt from a supplier, the net of its line by piece; else that of the newest layer
         -- (and its expiry: of the line, a receipt of goods)
-        select max(case when t.side = 'P' and l.qty <> 0 then round(l.net / l.qty, 4) end), max(l.expires)
-        into unit, exp_
+        select max(case when t.side = 'P' and l.qty <> 0 then round(l.net / l.qty, 4) end), max(l.expires),
+               max(l.lot)
+        into unit, exp_, lot_
         from mm_doc_line l join mm_doc d on d.id = l.doc_id join mm_doc_type t on t.code = d.doc_type
         where l.id = m.doc_line_id and l.item_id = m.item_id;
         if unit is null then
           unit := fifo_unit(m.item_id);
         end if;
-        insert into mm_fifo (item_id, move_id, doc_line_id, in_at, qty, unit_cost, left_, warehouse_id, expires)
-        values (m.item_id, m.id, m.doc_line_id, m.move_at, r, unit, r, m.warehouse_id, exp_);
+        insert into mm_fifo (item_id, move_id, doc_line_id, in_at, qty, unit_cost, left_, warehouse_id, expires, lot)
+        values (m.item_id, m.id, m.doc_line_id, m.move_at, r, unit, r, m.warehouse_id, exp_, lot_);
       end if;
     else
       if cancel then
@@ -990,6 +1020,18 @@ create or replace package body mm_core as
                          f.id, f.left_, f.unit_cost from mm_fifo f join mm_stock_move s on s.id = f.move_id
                   where s.doc_id = m.doc_id and f.item_id = m.item_id and f.warehouse_id = m.warehouse_id
                     and nvl(f.doc_line_id, -1) = nvl(m.doc_line_id, -1) and f.left_ > 0 order by f.id) loop
+          exit when r <= 0;
+          q := least(r, f.left_);
+          fifo_take(f.id, f.unit_cost, q, m);
+          r := r - q;
+        end loop;
+      end if;
+      -- out of one layer (withdraw_layer): that one first, known by the move that brought it, its lot, its expiry
+      if m.from_move_id is not null then
+        for f in (select /*+ index(mm_fifo mm_fifo_move_ix) */ id, left_, unit_cost from mm_fifo
+                  where move_id = m.from_move_id and item_id = m.item_id and warehouse_id = m.warehouse_id
+                    and decode(lot, m.from_lot, 1, 0) = 1 and decode(expires, m.from_expires, 1, 0) = 1
+                    and left_ > 0 order by id) loop
           exit when r <= 0;
           q := least(r, f.left_);
           fifo_take(f.id, f.unit_cost, q, m);
@@ -1033,7 +1075,9 @@ create or replace package body mm_core as
 
   procedure stock_move(p_item_id number, p_kind varchar2, p_qty number, p_doc_id number default null,
                        p_line_id number default null, p_note varchar2 default null,
-                       p_count_id number default null, p_warehouse_id number default null) is
+                       p_count_id number default null, p_warehouse_id number default null,
+                       p_from_move_id number default null, p_from_lot varchar2 default null,
+                       p_from_expires date default null) is
     m mm_stock_move%rowtype;
   begin
     if p_qty = 0 then
@@ -1045,9 +1089,12 @@ create or replace package body mm_core as
       select warehouse_id into m.warehouse_id from mm_doc where id = p_doc_id;
     end if;
     m.warehouse_id := nvl(m.warehouse_id, main_warehouse);
-    insert into mm_stock_move (item_id, kind, qty, doc_id, doc_line_id, note, count_id, warehouse_id)
-    values (p_item_id, p_kind, p_qty, p_doc_id, p_line_id, p_note, p_count_id, m.warehouse_id)
+    insert into mm_stock_move (item_id, kind, qty, doc_id, doc_line_id, note, count_id, warehouse_id,
+                               from_move_id, from_lot, from_expires)
+    values (p_item_id, p_kind, p_qty, p_doc_id, p_line_id, p_note, p_count_id, m.warehouse_id,
+            p_from_move_id, p_from_lot, p_from_expires)
     returning id, move_at into m.id, m.move_at;
+    m.from_move_id := p_from_move_id; m.from_lot := p_from_lot; m.from_expires := p_from_expires;
     update mm_item set stock = stock + p_qty where id = p_item_id;   -- reservable: no row lock
     m.item_id := p_item_id; m.kind := p_kind; m.qty := p_qty; m.doc_id := p_doc_id;
     m.doc_line_id := p_line_id; m.note := p_note;
@@ -1370,6 +1417,27 @@ create or replace package body mm_core as
       fail(33, 'Το απόθεμα ενός είδους με serials αλλάζει με τα serials (load_serial)');
     end if;
     stock_move(p_item_id, 'ADJ', p_qty, p_note => p_note, p_warehouse_id => p_warehouse_id);
+  end;
+
+  procedure withdraw_layer(p_fifo_id number, p_qty number, p_note varchar2) is
+    f mm_fifo%rowtype;
+  begin
+    begin
+      select * into f from mm_fifo where id = p_fifo_id;
+    exception
+      when no_data_found then fail(97, 'Δεν υπάρχει η στρώση ' || p_fifo_id);
+    end;
+    if p_qty is null or p_qty <= 0 or p_qty > f.left_ then
+      fail(97, 'Από αυτή την παραλαβή μένουν ' || f.left_ || ': πάνω από 0, έως τόσα');
+    end if;
+    if p_note is null then
+      fail(16, 'Η διόρθωση αποθέματος θέλει αιτιολογία');
+    end if;
+    if tracked(f.item_id) then
+      fail(33, 'Το απόθεμα ενός είδους με serials αλλάζει με τα serials (load_serial)');
+    end if;
+    stock_move(f.item_id, 'ADJ', -p_qty, p_note => p_note, p_warehouse_id => f.warehouse_id,
+               p_from_move_id => f.move_id, p_from_lot => f.lot, p_from_expires => f.expires);
   end;
 
   -- ---------------------------------------------------------------------------------------------

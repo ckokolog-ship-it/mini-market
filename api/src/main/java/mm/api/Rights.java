@@ -113,7 +113,7 @@ final class Rights {
                         need(u, "WAREHOUSES", null, "R");
                     }
                 }
-                case "expiry" -> need(u, "EXPIRY", null, "R");
+                case "expiry", "lots" -> need(u, "EXPIRY", null, "R");
                 case "users" -> need(u, "USERS", null, "R");
                 case "roles", "menu" -> need(u, "ROLES", null, "R");
                 case "audit" -> need(u, "AUDIT", null, "R");
