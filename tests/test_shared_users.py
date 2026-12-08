@@ -56,6 +56,7 @@ def test_db_a_user_of_the_bank(env):
         db.cur.execute("update mm_user set auth = 'BANK' where role = 'ADMIN' and username <> :a", a=adm)
         fails(db, 181, 'mm_auth.set_auth', adm, 'BANK')
         db.cur.execute("update mm_user set auth = 'MM' where role = 'ADMIN' and username <> :a", a=adm)
+        db.cur.callfunc('mm_auth.create_user', int, [adm + 'b', 'Test ADMIN 2', 'ADMIN', PW])   # (another one left)
         db.cur.callproc('mm_auth.set_auth', [adm, 'BANK'])
         assert db.one('select auth from mm_user where username = :u', u=adm)[0] == 'BANK'
     finally:
