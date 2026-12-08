@@ -113,6 +113,8 @@ label.check { flex-direction: row; align-items: center; gap: 6px; padding-bottom
 .label .name { font-size: 8.5pt; line-height: 1.15; max-height: 2.3em; overflow: hidden; }
 .label .price { font-size: 14pt; font-weight: 700; margin-top: .5mm; }
 .label .code { font-size: 7pt; color: #333; }
+.label .promo { display: inline-block; font-size: 8pt; font-weight: 700; background: #000; color: #fff; padding: 0 1.5mm; margin-top: .5mm; }
+.label .was { font-size: 9pt; font-weight: 400; color: #333; }
 .label .qr-box { grid-row: 1 / 3; grid-column: 2; align-self: center; }
 .label .qr { width: 19mm; height: 19mm; display: block; }
 .label .bc { grid-column: 1; align-self: end; }

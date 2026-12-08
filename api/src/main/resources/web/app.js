@@ -2054,19 +2054,40 @@ function store(key, fallback) {
 function keep(key, v) {
   try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* a private window */ }
 }
-let labelList = store('mm.labels', []);          // [{ code, barcode, name, price, unit, n }]
+let labelList = store('mm.labels', []);          // [{ code, barcode, name, price, unit, promo_text, promo_price, promo_to, n }]
+const LABEL_KEYS = ['code', 'barcode', 'name', 'price', 'unit', 'promo_text', 'promo_price', 'promo_to'];
 function labelAdd(x, n) {
   const have = labelList.find((l) => l.code === x.code);
   if (have) have.n += n;
-  else labelList.push({ code: x.code, barcode: x.barcode, name: x.name, price: x.price, unit: x.unit, n });
+  else labelList.push({ ...Object.fromEntries(LABEL_KEYS.map((k) => [k, x[k] === undefined ? null : x[k]])), n });
   keep('mm.labels', labelList);
 }
+// the labels as the items are now (MM_SHELF: their price, their promotion), before they are printed
+// (true: something changed, to be drawn again)
+async function labelsFresh() {
+  if (!labelList.length) return false;
+  const r = await api('labels?codes=' + encodeURIComponent(labelList.map((x) => x.code).join(',')));
+  const by = Object.fromEntries(r.rows.map((x) => [x.code, x]));
+  let changed = false;
+  labelList.forEach((x) => {
+    if (by[x.code]) LABEL_KEYS.forEach((k) => { if (x[k] !== by[x.code][k]) { x[k] = by[x.code][k]; changed = true; } });
+  });
+  keep('mm.labels', labelList);
+  return changed;
+}
+const SHELF_REASON = { NEW: 'Νέο είδος', PRICE: 'Νέα τιμή', PROMO_START: 'Μπήκε σε προσφορά', PROMO_END: 'Τέλος προσφοράς', PROMO: 'Άλλη προσφορά' };
 function label(x, opt) {
   const b = itemBars(x);
-  const price = opt.price && x.price !== null && x.price !== undefined
-    ? el('div', { class: 'price' }, money(x.price) + ' €' + (x.unit === 'KG' ? ' / κιλό' : '')) : null;
-  return el('div', { class: 'label' },
-    el('div', { class: 'txt' }, el('div', { class: 'name' }, x.name), price, el('div', { class: 'code' }, x.code)),
+  const per = x.unit === 'KG' ? ' / κιλό' : '';
+  const has = x.price !== null && x.price !== undefined;
+  const promo = opt.price && has && x.promo_text
+    ? el('div', { class: 'promo' }, x.promo_text + (x.promo_to ? ' έως ' + day(String(x.promo_to).slice(0, 10)).slice(0, 5) : '')) : null;
+  const price = !opt.price || !has ? null
+    : x.promo_price !== null && x.promo_price !== undefined
+      ? el('div', { class: 'price' }, el('s', { class: 'was' }, money(x.price)), ' ' + money(x.promo_price) + ' €' + per)
+      : el('div', { class: 'price' }, money(x.price) + ' €' + per);
+  return el('div', { class: 'label' + (promo ? ' on-promo' : '') },
+    el('div', { class: 'txt' }, el('div', { class: 'name' }, x.name), promo, price, el('div', { class: 'code' }, x.code)),
     el('div', { class: 'qr-box' }, qrSvg(opt.base.replace(/\/+$/, '') + '/web/#/item/' + encodeURIComponent(x.code))),
     el('div', { class: 'bc', 'data-kind': b.kind }, barsSvg(b.bars), el('div', { class: 'digits' }, b.text)));
 }
@@ -2088,6 +2109,7 @@ async function labelsPage() {
   const q = el('input', { name: 'q', type: 'search', placeholder: 'περιγραφή, κωδικός ή barcode (Enter: σάρωση)', autocomplete: 'off' });
   const found = el('div');
   const chosen = el('div');
+  const due = el('section', { class: 'panel', id: 'shelf-due' });
   const preview = el('div', { class: 'sheets' });
   const sheet = el('select', { name: 'sheet' }, Object.entries(SHEETS).map(([k, v]) => el('option', { value: k, selected: k === opt.sheet }, v.name)));
   const start = el('input', { name: 'start', type: 'number', min: '1', max: '24', value: opt.start, class: 'w6' });
@@ -2106,17 +2128,26 @@ async function labelsPage() {
           keep('mm.labels', labelList);
           redraw();
         });
-        return el('tr', {}, el('td', {}, x.code), el('td', { class: 'wrap' }, x.name), num(x.price), el('td', { class: 'num' }, n),
+        const promo = x.promo_price !== null && x.promo_price !== undefined;
+        return el('tr', {}, el('td', {}, x.code), el('td', { class: 'wrap' }, x.name),
+          el('td', { class: 'num' }, money(promo ? x.promo_price : x.price) + (x.promo_text ? ' · ' + x.promo_text : '')), el('td', { class: 'num' }, n),
           el('td', { class: 'num' }, el('button', {
             type: 'button', class: 'danger', 'aria-label': 'Βγάλε ' + x.code,
             onclick: () => { labelList = labelList.filter((y) => y !== x); keep('mm.labels', labelList); redraw(); },
           }, '×')));
       })) : el('p', { class: 'muted' }, 'Καμία ετικέτα ακόμα: ψάξε ή σάρωσε είδη.'),
     el('p', { class: 'muted' }, `${total} ετικέτες`));
+    doneBtn.disabled = !total;
     try {
       preview.replaceChildren(...labelSheets(opt));
     } catch (e) { fail(e); }
     printBtn.disabled = !total;
+  };
+  // (from the items: their promotion too, from the labels)
+  const addFresh = async (xs) => {
+    xs.forEach((x) => labelAdd(x, 1));
+    redraw();
+    try { if (await labelsFresh()) redraw(); } catch (e) { fail(e); }
   };
   const search = async () => {
     const v = q.value.trim();
@@ -2126,9 +2157,9 @@ async function labelsPage() {
       found.replaceChildren(r.rows.length ? el('div', {},
         table([['Κωδικός'], ['Περιγραφή'], ['Τιμή', 'num'], ['']], r.rows.map((x) => el('tr', {},
           el('td', {}, x.code), el('td', { class: 'wrap' }, x.name), num(x.price),
-          el('td', { class: 'num' }, el('button', { type: 'button', onclick: () => { labelAdd(x, 1); redraw(); } }, '+ 1'))))),
+          el('td', { class: 'num' }, el('button', { type: 'button', onclick: () => addFresh([x]) }, '+ 1'))))),
         el('div', { class: 'row' }, el('button', {
-          type: 'button', onclick: () => { r.rows.forEach((x) => labelAdd(x, 1)); redraw(); },
+          type: 'button', onclick: () => addFresh(r.rows),
         }, `Όλα αυτά (${r.rows.length})`), r.total > r.rows.length ? el('span', { class: 'muted' }, `τα πρώτα 20 από ${r.total}`) : null))
         : el('p', { class: 'muted' }, 'Τίποτα.'));
     } catch (e) { fail(e); }
@@ -2141,26 +2172,62 @@ async function labelsPage() {
     const v = q.value.trim();
     if (!v) return;
     try {                                           // a scan: the item straight to the labels
-      labelAdd(await api('items/' + encodeURIComponent(v)), 1);
+      const x = await api('items/' + encodeURIComponent(v));
       q.value = '';
       found.replaceChildren();
-      redraw();
+      addFresh([x]);
     } catch (e) { search(); }
     q.focus();
   });
   [sheet, start, price, base].forEach((e) => e.addEventListener('change', redraw));
   const printBtn = el('button', { type: 'button', class: 'primary', onclick: () => window.print() }, 'Εκτύπωση');
+  // the items whose label on the shelf is out of date: a new price, a promotion begun or ended, a new item
+  const loadDue = async () => {
+    let r;
+    try { r = await api('labels'); } catch (e) { fail(e); return; }
+    const was = (x) => (x.label_price === null || x.label_price === undefined ? '' : money(x.label_price)) + (x.label_promo_text ? ' · ' + x.label_promo_text : '');
+    const now = (x) => money(x.promo_price !== null && x.promo_price !== undefined ? x.promo_price : x.price) + (x.promo_text ? ' · ' + x.promo_text : '');
+    due.replaceChildren(el('h2', {}, `Για αλλαγή στο ράφι (${r.rows.length})`),
+      r.rows.length ? el('div', {},
+        el('p', { class: 'muted' }, 'Τα είδη που η ετικέτα τους στο ράφι δεν λέει πια σωστά: νέα τιμή, προσφορά που άρχισε ή τελείωσε, νέο είδος.'),
+        table([['Κωδικός'], ['Περιγραφή'], ['Γιατί'], ['Η ετικέτα λέει', 'num hide-phone'], ['Τώρα', 'num'], ['']], r.rows.map((x) => el('tr', { 'data-code': x.code },
+          el('td', {}, x.code), el('td', { class: 'wrap' }, x.name), el('td', {}, SHELF_REASON[x.reason] || x.reason),
+          el('td', { class: 'num hide-phone' }, was(x)), el('td', { class: 'num' }, now(x)),
+          el('td', { class: 'num' }, el('button', { type: 'button', onclick: () => { labelAdd(x, 1); redraw(); } }, '+ 1'))))),
+        el('div', { class: 'row' }, el('button', {
+          type: 'button', class: 'primary', onclick: () => { r.rows.forEach((x) => { if (!labelList.some((l) => l.code === x.code)) labelAdd(x, 1); }); redraw(); },
+        }, 'Όλα στις ετικέτες')))
+        : el('p', { class: 'muted' }, 'Όλες οι ετικέτες στο ράφι λένε σωστά.'));
+  };
+  const doneBtn = el('button', {
+    type: 'button',
+    hidden: !act('LABELS'),
+    onclick: async () => {
+      if (!confirm('Τυπώθηκαν και μπήκαν στο ράφι οι ετικέτες αυτών των ειδών;')) return;
+      try {
+        const r = await api('labels/printed', { codes: labelList.map((x) => x.code) });
+        toast(`${r.printed} είδη: η ετικέτα τους λέει σωστά`);
+        labelList = [];
+        keep('mm.labels', labelList);
+        redraw();
+        loadDue();
+      } catch (e) { fail(e); }
+    },
+  }, 'Τυπώθηκαν');
   show(el('div', { class: 'no-print' },
     el('h1', {}, 'Ετικέτες'),
+    due,
     el('div', { class: 'panel row' }, el('label', { class: 'grow' }, 'Είδος', q), camera(q)), found,
     el('h2', {}, 'Για εκτύπωση'), chosen,
     el('div', { class: 'panel row' }, el('label', {}, 'Φύλλο A4', sheet), el('label', {}, 'Από την ετικέτα', start),
       el('label', { class: 'check' }, price, 'Τιμή'), el('label', {}, 'Διεύθυνση για το QR', base),
-      printBtn, el('button', { type: 'button', onclick: () => { labelList = []; keep('mm.labels', labelList); redraw(); } }, 'Καθάρισε')),
-    el('p', { class: 'muted' }, 'Στην εκτύπωση: μέγεθος A4, κλίμακα 100% (όχι «Προσαρμογή»), χωρίς περιθώρια, κεφαλίδες και υποσέλιδα. «Από την ετικέτα»: για φύλλο που έχει ήδη χρησιμοποιηθεί.')),
+      printBtn, doneBtn, el('button', { type: 'button', onclick: () => { labelList = []; keep('mm.labels', labelList); redraw(); } }, 'Καθάρισε')),
+    el('p', { class: 'muted' }, 'Στην εκτύπωση: μέγεθος A4, κλίμακα 100% (όχι «Προσαρμογή»), χωρίς περιθώρια, κεφαλίδες και υποσέλιδα. «Από την ετικέτα»: για φύλλο που έχει ήδη χρησιμοποιηθεί. «Τυπώθηκαν»: όταν μπουν στο ράφι, για να φύγουν από τα «Για αλλαγή στο ράφι».')),
   preview);
   redraw();
   q.focus();
+  loadDue();
+  try { if (await labelsFresh()) redraw(); } catch (e) { fail(e); }
 }
 
 // -- the till (as the form MM_POS): a register, its Z, the receipt of the register (made at the first
