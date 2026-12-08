@@ -4,9 +4,9 @@
 
 ## Περιεχόμενα
 
-- [Πίνακες](#πίνακες) (69)
-- [Όψεις](#όψεις) (32)
-- [Πακέτα](#πακέτα) (16)
+- [Πίνακες](#πίνακες) (70)
+- [Όψεις](#όψεις) (33)
+- [Πακέτα](#πακέτα) (17)
 - [Triggers](#triggers) (27)
 - [Είδη παραστατικών](#είδη-παραστατικών)
 - [Λάθη MM-xxx](#λάθη-mm-xxx)
@@ -70,6 +70,7 @@
 | [`MM_SERIAL`](#mm_serial) | Τα serials: κάρτες κινητής (με PIN κρυπτογραφημένο), δελτία σκρατς. Νέο, διαθέσιμο, δεσμευμένο, πουλημένο, άκυρο. |
 | [`MM_SESSION`](#mm_session) | Οι συνδέσεις του REST: μόνο το SHA-256 του token, ο χρήστης, η λήξη. |
 | [`MM_SETTING`](#mm_setting) | Οι ρυθμίσεις του μαγαζιού: διεύθυνση των reports, myDATA, ημέρες λήξεων, πόντοι, μέθοδος κόστους, backup, κεφαλίδα απόδειξης. |
+| [`MM_SHELF_LABEL`](#mm_shelf_label) |  |
 | [`MM_SHIFT`](#mm_shift) |  |
 | [`MM_SIZE`](#mm_size) | Τα μεγέθη των παραλλαγών, με τη σειρά τους. |
 | [`MM_STOCK_MOVE`](#mm_stock_move) | Οι κινήσεις αποθήκης: κάθε αλλαγή του αποθέματος, ανά αποθήκη (παραστατικό, διόρθωση, απογραφή, συναρμολόγηση). |
@@ -1234,6 +1235,17 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `name` | VARCHAR2(30) | όχι |  | PK |  |
 | `value` | VARCHAR2(400) | ναι |  |  |  |
 
+### MM_SHELF_LABEL
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `item_id` | NUMBER | όχι |  | PK FK → [`MM_ITEM`](#mm_item) (on delete cascade) |  |
+| `price` | NUMBER(12,2) | όχι |  |  |  |
+| `promo_id` | NUMBER | ναι |  |  |  |
+| `promo_text` | VARCHAR2(60) | ναι |  |  |  |
+| `printed_at` | DATE | όχι | sysdate |  |  |
+| `printed_by` | VARCHAR2(64) | ναι |  |  |  |
+
 ### MM_SHIFT
 
 | Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
@@ -1543,6 +1555,7 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `MM_SCO_V` |  | `register_id`, `code`, `name`, `status`, `customer`, `started_at`, `alert`, `alert_text`, `alert_at`, `sim`, `doc_id`, `basket_total`, `expected_g`, `unknown_n`, `scale_g`, `customer_id`, `points_used`, `basket_lines`, `basket_qty`, `z_id`, `z_no`, `today_receipts`, `today_total`, `updated_at` |
 | `MM_SCRATCH_PACK` | Τα πακέτα σκρατς: πόσα δελτία πουλήθηκαν και πόσα μένουν. | `game`, `pack`, `item_id`, `code`, `name`, `price`, `tickets`, `sold`, `left_`, `returned`, `loaded_at`, `last_sold` |
 | `MM_SERIAL_CHECK` | Ο έλεγχος ότι το απόθεμα των ειδών με serials είναι όσα serials είναι διαθέσιμα. | `item_id`, `code`, `stock`, `available` |
+| `MM_SHELF_DUE` |  | `item_id`, `code`, `barcode`, `name`, `unit`, `price`, `promo_id`, `promo_text`, `promo_price`, `promo_to`, `label_price`, `label_promo_id`, `label_promo_text`, `printed_at`, `printed_by`, `reason` |
 | `MM_SHIFT_REPORT` |  | `id`, `register_id`, `register`, `z_id`, `z_no`, `username`, `started_at`, `ended_at`, `status`, `hours`, `docs`, `credits`, `total`, `basket`, `cash`, `card`, `in_out`, `start_cash`, `end_cash`, `expected_cash`, `difference`, `ended_by`, `note` |
 | `MM_USER_MENU` | Το μενού κάθε χρήστη: οι οθόνες που μπορεί να δει, στις ομάδες τους. | `user_id`, `group_code`, `group_name`, `group_sort`, `code`, `name`, `route`, `form`, `sort_no`, `lvl` |
 | `MM_USER_RIGHT` | Το δικαίωμα κάθε ενεργού χρήστη: το περισσότερο από τους ρόλους του. | `user_id`, `object_id`, `object_code`, `item_id`, `item_code`, `kind`, `lv`, `lvl` |
@@ -2147,6 +2160,8 @@ The errors: MM-197 (not allowed), MM-198 (the roles and the grants).
 
 ### MM_SCO
 
+### MM_SHELF
+
 ### MM_SHIFTS
 
 ### MM_SUGGEST
@@ -2227,7 +2242,7 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 
 | Κωδικός | Μηνύματα |
 |---|---|
-| MM-101 | Ο κωδικός και το όνομα χρειάζονται<br>Ενεργός: Y ή N<br>Άγνωστο είδος παραστατικού<br>Το κανάλι θέλει κωδικό και όνομα<br>Δεν υπάρχει ταμείο<br>Το ταμείο δεν έχει ανοιχτό Ζ: άνοιξε πρώτα Ζ |
+| MM-101 | Ο κωδικός και το όνομα χρειάζονται<br>Ενεργός: Y ή N<br>Άγνωστο είδος παραστατικού<br>Το κανάλι θέλει κωδικό και όνομα<br>Δεν υπάρχει το είδος<br>Δεν υπάρχει ταμείο |
 | MM-102 | Το IBAN δεν είναι σωστό<br>Το παραστατικό<br>Η διεύθυνση: http:// ή https://<br>Είδος NTFY ή WEBHOOK, διεύθυνση http(s)://…<br>Στο ταμείο είναι ήδη ανοιχτή η βάρδια του<br>Η ποσότητα: 0 ή περισσότερο |
 | MM-103 | Ο λογαριασμός έχει ήδη αρχικό υπόλοιπο: ακύρωσέ το πρώτα<br>Δεν υπάρχει παραστατικό<br>Δεν υπάρχει:<br>Τι θα στέλνει: DOWN, UP, BACKUP (με κόμματα)<br>Το ταμείο δεν έχει ανοιχτή βάρδια<br>Δεν παραγγέλνεται το είδος |
 | MM-104 | Το ποσό δεν μπορεί να είναι μηδέν<br>Είδος: έξοδα, τόκοι ή άλλη· ποσό όχι μηδέν<br>Το ποσό πρέπει να είναι θετικό<br>Το<br>Είδος HEALTH ή HTTP, ενεργός Y ή N<br>Δεν υπάρχει κανάλι |

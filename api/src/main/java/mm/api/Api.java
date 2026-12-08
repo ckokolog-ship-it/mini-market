@@ -266,6 +266,9 @@ final class Api {
         if ("order-suggest".equals(p[0])) {
             return Suggest.post(c, p, in);
         }
+        if ("labels".equals(p[0])) {
+            return Labels.post(c, p, in);
+        }
         if ("shifts".equals(p[0])) {
             return Shift.post(c, u, p, in);
         }
@@ -769,6 +772,9 @@ final class Api {
             }
             case "order-suggest" -> {
                 return Suggest.get(c, q);
+            }
+            case "labels" -> {
+                return Labels.get(c, q);
             }
             case "shifts" -> {
                 return Shift.get(c, u);

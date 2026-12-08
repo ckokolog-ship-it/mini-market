@@ -124,6 +124,7 @@ final class Rights {
                 case "notify" -> need(u, "MONITOR", null, "R");
                 case "bank" -> need(u, "BANK", null, "R");
                 case "order-suggest" -> need(u, "ORDER_SUGGEST", null, "R");
+                case "labels" -> need(u, "LABELS", null, "R");
                 case "shifts" -> need(u, "SHIFTS", null, "R");
                 case "reports" -> {
                     if (n == 2 && report(p[1]) != null) {          // (another: not found)
@@ -178,6 +179,7 @@ final class Rights {
                     : "import".equals(a2) || "auto-match".equals(a2) ? "RECONCILE" : "MOVE", "W");
             case "bank-moves" -> need(u, "BANK", "MOVE", "W");
             case "order-suggest" -> need(u, "ORDER_SUGGEST", "ORDER", "W");
+            case "labels" -> need(u, "LABELS", null, "W");
             case "shifts" -> need(u, "SHIFTS", "start".equals(a2) ? "START" : null, "W");   // (another's end: END_ANY, in Shift)
             case "bank-stmt" -> {
                 need(u, "BANK", "RECONCILE", "W");

@@ -311,6 +311,16 @@ An address to its point on the map (the deliveries: the pin of an order), throug
 
 The answers (JSON, UTF-8) and the errors of the service.
 
+### Labels.java
+
+The shelf labels to print again (db/MM_SHELF.sql, the page #/labels, LABELS): the items whose price changed, or whose promotion began or ended, since their label was printed.
+
+```
+  GET  /api/labels                  the items to print again (reason: NEW, PRICE, PROMO_START, PROMO_END, PROMO)
+  GET  /api/labels?codes=A,B        these items as they are now (their price, their promotion), to print
+  POST /api/labels/printed          {codes: [...]}: their labels say what they are now        (LABELS, W)
+```
+
 ### Monitor.java
 
 The services of the shop watched (db/MM_MONITOR.sql, the page #/monitor, MONITOR): each target asked by its address, all of them at once, every MONITOR_EVERY seconds (MM_SETTING, 60; 0: never), by one mm-api at a time (the turn: the row MONITOR_TURN, skip locked; the others see that it was asked). HEALTH: an mm-api, up when its /api/health says HTTP 200 and "db":"ok"; HTTP: up with any answer 200-399.
@@ -707,6 +717,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_sco.py` (18) | the self-checkouts (db/MM_SCO.sql) in a live database. |
 | `test_scratch.py` (1) | the scratch tickets in packs (MM_SCRATCH_GAME, mm_core.load_pack, scratch_prize; the REST of Scratch.java and the till): a game and its item; a pack loaded from the barcode of one of its tickets (game 4 digits, pack 7, ticket 3): its tickets as serials, the stock; at the till a scan sells that very ticket, a second scan says it is sold; a prize paid from the drawer; what is refused. |
 | `test_serials.py` (11) | the cards of mobile phones (items with serial numbers) in MM_CORE, and their PINs (MM_PIN, encrypted). Needs EXECUTE on DBMS_CRYPTO (db/GRANT_CRYPTO.sql). |
+| `test_shelf.py` (3) | the shelf labels to print again (db/MM_SHELF.sql, Labels.java, the page #/labels) in a live database and a mm-api of the tests. |
 | `test_shift.py` (3) | the shifts of the cashiers (db/MM_SHIFT.sql, Shift.java, the pages #/shifts and #/reports/shifts) in a live database and a mm-api of the tests. |
 | `test_suggest.py` (4) | the order proposal (db/MM_SUGGEST.sql, Suggest.java, the page #/order-suggest) in a live database and a mm-api of the tests. |
 | `test_tiles.py` (4) | the buttons of the till (a cafe: coffees, juices, sweets without a barcode): MM_TILE_GROUP, MM_TILE and MM_ITEM.PLU, the rules of mm_core (tile_group_save, tile_add, tile_move, tile_delete, set_plu, find_item by PLU; errors MM-132), the REST of Tiles.java (the page Κουμπιά ταμείου, the rights of TILES) and of the till (GET /api/pos/tiles, POST /api/pos/{register}/item): a receipt from the buttons, posted, the database still adding up (MM_CHECK); the pages in a browser (tests/tiles_check.js). |
