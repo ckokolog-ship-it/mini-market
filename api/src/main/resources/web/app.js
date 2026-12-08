@@ -2066,10 +2066,11 @@ async function partsPage(params) {
       ...r.groups.map((g) => partGroup(g, edit, () => load(v))),
       edit ? partNew(v && !r.groups.length ? v : '', (g) => load(g)) : null);
   };
+  const imp = edit ? partImport(() => load()) : null;
   show(el('h1', {}, 'Ανταλλακτικά'),
     el('form', { class: 'panel row', onsubmit: (e) => { e.preventDefault(); load(); } },
       el('label', { class: 'grow' }, 'Κωδικός', q), camera(q, () => load()), el('button', { class: 'primary', type: 'submit' }, 'Αναζήτηση')),
-    out);
+    out, imp);
   await load();
   q.focus();
 }
@@ -2133,6 +2134,37 @@ function partGroup(g, edit, reload) {
       },
     }, el('label', {}, 'Μάρκα', f.brand), el('label', { class: 'grow' }, 'Κωδικός', f.code), el('label', {}, 'Είδος κωδικού', f.kind),
     el('label', {}, 'Είδος του καταστήματος', f.item), el('button', { type: 'submit' }, 'Προσθήκη κωδικού')) : null);
+}
+// the codes from a CSV (a list of a supplier): first what it would do, then done
+const PART_IMPORT = { NEW_GROUP: 'νέα ομάδα', ADDED: 'προστέθηκε', CHANGED: 'άλλαξε', SAME: 'υπήρχε ήδη', CONFLICT: 'σε δύο ομάδες', ERROR: 'λάθος' };
+function partImport(done) {
+  const file = el('input', { type: 'file', name: 'csv', accept: '.csv,.txt,text/csv' });
+  const res = el('div', { id: 'part-import-result' });
+  let text = null;
+  const run = async (apply) => {
+    if (!text) { toast('Διάλεξε ένα αρχείο CSV', true); return; }
+    let r;
+    try { r = await api('parts/import', { csv: text, apply }); } catch (e) { fail(e); return; }
+    const shown = r.rows.filter((x) => x.status !== 'SAME');
+    res.replaceChildren(
+      el('p', {}, `${apply ? 'Έγινε' : 'Θα γίνει'}: ${r.groups_new} νέες ομάδες, ${r.added} νέοι κωδικοί, ${r.changed} αλλαγές, ${r.same} ίδιοι`
+        + (r.conflict || r.error ? ` · ${r.conflict} σε δύο ομάδες, ${r.error} με λάθος` : '') + ` (${r.lines} γραμμές).`),
+      shown.length ? table([['Γραμμή', 'num'], ['Ομάδα'], ['Μάρκα'], ['Κωδικός'], ['Τι'], ['', 'wrap']], shown.slice(0, 300).map((x) => el('tr', { class: x.status === 'ERROR' || x.status === 'CONFLICT' ? 'expired' : null, 'data-status': x.status },
+        el('td', { class: 'num' }, String(x.line)), el('td', { class: 'wrap' }, x.group || ''), el('td', {}, x.brand || ''), el('td', {}, x.code || ''),
+        el('td', {}, PART_IMPORT[x.status] || x.status), el('td', { class: 'wrap' }, x.message || '')))) : null,
+      shown.length > 300 ? el('p', { class: 'muted' }, `οι πρώτες 300 από ${shown.length}`) : null,
+      !apply && (r.added || r.changed || r.groups_new) ? el('button', { class: 'primary', type: 'button', onclick: () => run(true) }, 'Εισαγωγή') : null);
+    if (apply) { toast('Οι κωδικοί μπήκαν'); file.value = ''; text = null; done(); }
+  };
+  file.addEventListener('change', async () => {
+    res.replaceChildren();
+    text = file.files[0] ? await readText(file.files[0]) : null;
+    if (text) run(false);
+  });
+  return el('section', { class: 'panel', id: 'part-import' }, el('h2', {}, 'Εισαγωγή κωδικών από CSV'),
+    el('p', { class: 'muted' }, 'Ένας κωδικός ανά γραμμή, με στήλες «Ομάδα», «Μάρκα», «Κωδικός», και προαιρετικά «Είδος κωδικού» (OE ή AM), «Όνομα», «Είδος καταστήματος», «Σημείωση». Οι γραμμές με την ίδια «Ομάδα» είναι ένα ανταλλακτικό. '
+      + 'Ή ζευγάρια, με στήλες «Μάρκα OE», «Κωδικός OE», «Μάρκα», «Κωδικός»: σε κάθε γραμμή ένας κωδικός OE και ένας συμβατός. Πρώτα δείχνει τι θα γίνει, και η «Εισαγωγή» το κάνει.'),
+    el('label', {}, 'Αρχείο', file), res);
 }
 function partNew(code, done) {
   const f = {

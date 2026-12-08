@@ -392,6 +392,19 @@ The parts of cars and their codes (db/MM_PARTS.sql, the page #/parts, PARTS): a 
   POST /api/parts/codes/{cid}/delete
   POST /api/parts/codes/{cid}/item       {item}: the item of the shop that is this code (null: none)
   POST /api/parts/codes/{cid}/replace    {by}: the id of the code that replaced it (null: not replaced)
+  POST /api/parts/import                 {csv, apply}: the codes from a CSV (PartsCsv); apply false: only what it would do
+```
+
+### PartsCsv.java
+
+The codes of the parts from a CSV (a list of a supplier, a sheet of the shop), POST /api/parts/import {csv, apply}: apply false (or none) only tells what it would do, true does it. The columns by their titles, in Greek or English (the lines before the titles are passed over; the separator ; , or tab): A part whose codes are known already: into their group; else a new one (its name: the Όνομα of its first line that has one, else the Ομάδα or the OE code). Codes of one part in two groups already: not done (CONFLICT: to merge them first, on the page). A code known: its kind, item, note changed only when given. Each line: NEW_GROUP / ADDED / CHANGED / SAME / CONFLICT / ERROR (with its message).
+
+```
+  one code a line:  Ομάδα (Group)  Μάρκα (Brand)  Κωδικός (Code)  [Είδος κωδικού (Kind: OE, AM)]
+                    [Όνομα (Name)]  [Είδος καταστήματος (Item)]  [Σημείωση (Note)]
+                    the lines of the same Ομάδα (any text: the OE code, a number of the list) are one part
+  pairs:            Μάρκα OE (OE brand)  Κωδικός OE (OE code)  Μάρκα  Κωδικός  [Όνομα] [Είδος καταστήματος] [Σημείωση]
+                    each line an OE code and one that fits it (the same OE on many lines: one part)
 ```
 
 ### Pos.java
@@ -723,7 +736,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_mydata.py` (2) | myDATA of AADE (mm-api MyData.java) against a little AADE of the tests (fake_aade.py): the XML of an invoice and of its credit note, checked against the XSD of AADE (xmllint) as well as by the service; sent (MARK, UID, QR into the document), an error of AADE, sent by itself (MYDATA_AUTO and the worker), cancelled at AADE then here; what is refused before anything goes. |
 | `test_notify.py` (4) | the notifications out of the pages (db/MM_NOTIFY.sql, Notify.java, #/monitor) in a live database and a mm-api of the tests, with a small HTTP server here as the phone (ntfy) and the web hook. |
 | `test_options.py` (4) | the options of an item at the till (a cafe: sugar, milk, extras): MM_OPTION_GROUP, MM_OPTION, MM_ITEM_OPTION, MM_DOC_LINE_OPTION and MM_DOC_LINE.OPTIONS; the rules of mm_core (option_group_save, option_save, option_delete, option_move, item_option, add_line_options; errors MM-132), the number at the counter (counter_ticket, MM_DOC.TICKET_NO); the REST (POST /api/pos/{register}/item with options, a scan with the defaults, the receipt and its ticket, /api/tiles/options...); the dialog in a browser (tests/tiles_check.js, with test_tiles.py). |
-| `test_parts.py` (5) | the parts of cars and their codes (db/MM_PARTS.sql, Parts.java, the page #/parts) in a live database and a mm-api of the tests. |
+| `test_parts.py` (6) | the parts of cars and their codes (db/MM_PARTS.sql, Parts.java, the page #/parts) in a live database and a mm-api of the tests. |
 | `test_payments.py` (2) | receipts from customers and payments to suppliers (MM_CORE.RECEIVE, PAY, CANCEL_PAYMENT): the rules, the move of the register (CASH/CARD with a register), the cancel. |
 | `test_places.py` (2) | where a user works (mm_auth.set_place, may_use; MM_USER.WAREHOUSE_ID, REGISTER_ID): its store and its register; the till of the pages only on the registers it may use (a cashier with a register: only that one; with a store: the registers of it; a manager: of its store; an administrator: all); the users in the pages (ADMIN): one made, changed (its place, role, active, password). |
 | `test_points.py` (2) | the points of the retail customers (MM_POINTS; mm_core.new_card, card_customer, set_doc_customer, use_points, post_doc, cancel_doc): a card (EAN-13 2990...), a receipt of a customer gives points by its total, points used as the discount of a receipt (its VAT right), a receipt cancelled gives them back; what is refused. The settings POINTS_PER_EURO, POINT_VALUE, POINTS_MIN. |
