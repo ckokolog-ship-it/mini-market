@@ -15,8 +15,8 @@ create or replace package mm_core as
   function afm_ok(p_afm varchar2) return varchar2;
   function ean_ok(p_code varchar2) return varchar2;
 
-  -- an item by barcode or by code, else by its short number (PLU, the buttons of the till); null if there is
-  -- none (or it is inactive and p_active = 'Y')
+  -- an item by barcode or by code, else by its short number (PLU, the buttons of the till), else by a code
+  -- of a part of a car that is it (MM_PART_CODE); null if there is none (or it is inactive and p_active = 'Y')
   function find_item(p_code varchar2, p_active varchar2 default 'Y') return number;
 
   -- net, VAT and total of a line: the price with VAT (p_incl = 'Y') or without
@@ -345,6 +345,12 @@ create or replace package body mm_core as
       and (p_active = 'N' or active = 'Y');
     if v is null and regexp_like(trim(p_code), '^[0-9]{1,5}$') then
       select min(id) into v from mm_item where plu = to_number(trim(p_code)) and (p_active = 'N' or active = 'Y');
+    end if;
+    -- a part of a car by one of its codes (MM_PART_CODE: an item of the shop, of one brand only)
+    if v is null and length(regexp_replace(upper(p_code), '[^0-9A-Z]', '')) >= 3 then
+      select case when count(*) = 1 then min(i.id) end into v
+      from mm_part_code pc join mm_item i on i.id = pc.item_id
+      where pc.norm = regexp_replace(upper(p_code), '[^0-9A-Z]', '') and (p_active = 'N' or i.active = 'Y');
     end if;
     return v;
   end;

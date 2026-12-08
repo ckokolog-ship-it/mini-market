@@ -14,7 +14,7 @@ const RANK = { CASHIER: 1, MANAGER: 2, ADMIN: 3 };
 const MENU = [
   ['Πωλήσεις', [['#/pos', 'Ταμείο', 'CASHIER'], ['#/sco', 'Αυτόματα ταμεία', 'CASHIER'], ['#/shifts', 'Βάρδιες', 'CASHIER'], ['#/tiles', 'Κουμπιά ταμείου', 'MANAGER'], ['#/orders', 'Παραγγελίες', 'CASHIER'], ['#/deliveries', 'Διανομές', 'MANAGER'],
     ['#/driver', 'Διανομή (οδηγός)', 'CASHIER']]],
-  ['Αποθήκη', [['#/items', 'Είδη', 'CASHIER'], ['#/labels', 'Ετικέτες', 'CASHIER'], ['#/counts', 'Απογραφή', 'CASHIER'], ['#/order-suggest', 'Πρόταση παραγγελίας', 'MANAGER'], ['#/scratch', 'Σκρατς', 'MANAGER'], ['#/expiry', 'Λήξεις', 'MANAGER'],
+  ['Αποθήκη', [['#/items', 'Είδη', 'CASHIER'], ['#/parts', 'Ανταλλακτικά', 'CASHIER'], ['#/labels', 'Ετικέτες', 'CASHIER'], ['#/counts', 'Απογραφή', 'CASHIER'], ['#/order-suggest', 'Πρόταση παραγγελίας', 'MANAGER'], ['#/scratch', 'Σκρατς', 'MANAGER'], ['#/expiry', 'Λήξεις', 'MANAGER'],
     ['#/warehouses', 'Αποθήκες', 'MANAGER']]],
   ['Διαχείριση', [['#/users', 'Χρήστες', 'ADMIN'], ['#/roles', 'Ρόλοι και δικαιώματα', 'ADMIN'], ['#/audit', 'Ιστορικό ενεργειών', 'ADMIN'], ['#/monitor', 'Παρακολούθηση υπηρεσιών', 'ADMIN']]],
   ['Γραφείο', [['#/docs', 'Τιμολόγια', 'MANAGER'], ['#/payments', 'Εισπράξεις', 'MANAGER'], ['#/bank', 'Τράπεζες', 'MANAGER'],
@@ -420,6 +420,7 @@ async function itemPage(code) {
       el('div', { class: 'row' },
         el('button', { onclick: () => history.back() }, 'Πίσω'),
         el('button', { onclick: () => { labelAdd(x, 1); location.hash = '#/labels'; } }, 'Ετικέτα'),
+        may('PARTS') ? el('button', { onclick: () => { location.hash = '#/parts?q=' + encodeURIComponent(x.code); } }, 'Ισοδύναμα') : null,
         may('LEDGERS') && el('button', { class: 'primary', onclick: () => { location.hash = '#/ledger/item/' + x.id; } }, 'Καρτέλα')));
   } catch (e) {
     fail(e);
@@ -2040,6 +2041,124 @@ async function countPage(id) {
   show(title, form, last, out, el('h2', {}), actions, el('p', {}, el('a', { href: '#/counts' }, 'Όλες οι απογραφές')));
   await load();
   code.focus();
+}
+
+// -- the parts of cars (MM_PARTS): any code (of the maker of the car, OE, or of another brand that fits,
+// AM; with or without spaces and dashes) finds its group: all the codes that are the same part, which of
+// them are on the shelf, their stock in each warehouse and their price; a code replaced, by the new one --
+const PART_KIND = { OE: 'OE (κατασκευαστή)', AM: 'Συμβατό' };
+async function partsPage(params) {
+  const edit = act('PARTS', 'EDIT');
+  const q = el('input', { name: 'q', type: 'search', placeholder: 'κωδικός OE ή συμβατού, π.χ. 1K0 698 151 (Enter)', autocomplete: 'off', value: params.get('q') || '' });
+  const out = el('div');
+  let asked = 0;                                  // (only the answer to the last search is drawn)
+  const load = async (text) => {
+    const v = (text === undefined ? q.value : text).trim();
+    const mine = ++asked;
+    try { history.replaceState(null, '', '#/parts' + (v ? '?q=' + encodeURIComponent(v) : '')); } catch (e) { /* a sandboxed frame */ }
+    let r;
+    try { r = await api('parts?q=' + encodeURIComponent(v)); } catch (e) { if (mine === asked) fail(e); return; }
+    if (mine !== asked) return;
+    const head = !v ? 'Οι τελευταίες ομάδες'
+      : r.found === 'exact' ? (r.groups.length === 1 ? 'Βρέθηκε' : `Βρέθηκαν ${r.groups.length} ομάδες`)
+        : r.groups.length ? 'Κανένας ακριβώς· αυτοί που αρχίζουν έτσι, ή ομάδες με αυτό το όνομα' : 'Δεν βρέθηκε τίποτα';
+    out.replaceChildren(el('p', { class: 'muted', id: 'parts-found' }, head),
+      ...r.groups.map((g) => partGroup(g, edit, () => load(v))),
+      edit ? partNew(v && !r.groups.length ? v : '', (g) => load(g)) : null);
+  };
+  show(el('h1', {}, 'Ανταλλακτικά'),
+    el('form', { class: 'panel row', onsubmit: (e) => { e.preventDefault(); load(); } },
+      el('label', { class: 'grow' }, 'Κωδικός', q), camera(q, () => load()), el('button', { class: 'primary', type: 'submit' }, 'Αναζήτηση')),
+    out);
+  await load();
+  q.focus();
+}
+function partGroup(g, edit, reload) {
+  const call = async (path, body, ok) => {
+    try { await api(path, body); if (ok) toast(ok); reload(); } catch (e) { fail(e); }
+  };
+  const others = (c) => g.codes.filter((x) => x.id !== c.id);
+  const rows = g.codes.map((c) => {
+    const wh = c.warehouses.length > 1 ? el('div', { class: 'muted' }, c.warehouses.map((w) => `${w.warehouse} ${qty(w.stock)}`).join(' · ')) : null;
+    return el('tr', { 'data-code': c.brand + ' ' + c.code, class: [c.matched === 'Y' ? 'matched' : '', c.replaced_by ? 'muted' : ''].join(' ').trim() || null },
+      el('td', {}, c.brand), el('td', {}, el('strong', {}, c.code), c.kind === 'OE' ? el('span', { class: 'badge' }, 'OE') : null,
+        c.replaced_by ? el('div', { class: 'muted' }, '→ αντικαταστάθηκε από ' + c.replaced_by_code) : null,
+        c.note ? el('div', { class: 'muted' }, c.note) : null),
+      el('td', { class: 'wrap' }, c.item_code ? el('a', { href: '#/item/' + encodeURIComponent(c.item_code) }, c.item_name) : el('span', { class: 'muted' }, '—')),
+      el('td', { class: 'num' }, c.item_code ? money(c.price) : ''),
+      el('td', { class: 'num' + (c.item_code && !(c.available > 0) ? ' bad' : '') }, c.item_code ? qty(c.available) : '', wh),
+      edit ? el('td', { class: 'row' },
+        el('button', { type: 'button', onclick: () => {
+          const v = prompt(`Το είδος του καταστήματος για ${c.brand} ${c.code} (κωδικός ή barcode· κενό: κανένα)`, c.item_code || '');
+          if (v !== null) call(`parts/codes/${c.id}/item`, { item: v.trim() || null });
+        } }, 'Είδος'),
+        others(c).length ? el('select', {
+          'aria-label': 'Αντικαταστάθηκε από ' + c.code,
+          onchange: (e) => call(`parts/codes/${c.id}/replace`, { by: e.target.value ? Number(e.target.value) : null }),
+        }, el('option', { value: '' }, c.replaced_by ? 'δεν αντικαταστάθηκε' : 'αντικαταστάθηκε από…'),
+        others(c).map((o) => el('option', { value: o.id, selected: o.id === c.replaced_by }, `${o.brand} ${o.code}`))) : null,
+        el('button', { type: 'button', class: 'danger', 'aria-label': 'Αφαίρεση ' + c.code, onclick: () => { if (confirm(`Να φύγει ο κωδικός ${c.brand} ${c.code};`)) call(`parts/codes/${c.id}/delete`, {}); } }, '×'))
+        : null);
+  });
+  const f = {
+    brand: el('input', { name: 'brand', maxlength: 40, class: 'w8', placeholder: 'Μάρκα', required: true }),
+    code: el('input', { name: 'code', maxlength: 40, placeholder: 'Κωδικός', required: true }),
+    kind: el('select', { name: 'kind' }, Object.entries(PART_KIND).map(([k, v]) => el('option', { value: k, selected: k === 'AM' }, v))),
+    item: el('input', { name: 'item', maxlength: 40, class: 'w11', placeholder: 'είδος μας (προαιρετικό)' }),
+  };
+  return el('section', { class: 'panel parts', 'data-group': g.id },
+    el('div', { class: 'row' }, el('h2', { class: 'grow' }, g.name, el('span', { class: 'badge' }, g.in_stock ? `${g.in_stock} σε απόθεμα` : 'κανένα σε απόθεμα')),
+      edit ? el('button', { type: 'button', onclick: () => {
+        const v = prompt('Όνομα της ομάδας', g.name);
+        if (v) call(`parts/${g.id}`, { name: v, note: g.note });
+      } }, 'Μετονομασία') : null,
+      edit ? el('button', { type: 'button', onclick: async () => {
+        const v = prompt('Ένας κωδικός της άλλης ομάδας: οι κωδικοί της έρχονται σε αυτή');
+        if (!v) return;
+        try {
+          const r = await api('parts?q=' + encodeURIComponent(v));
+          const o = r.found === 'exact' ? r.groups.filter((x) => x.id !== g.id) : [];
+          if (o.length !== 1) { toast(o.length ? 'Ο κωδικός είναι σε πολλές ομάδες' : 'Δεν βρέθηκε άλλη ομάδα με αυτόν τον κωδικό', true); return; }
+          if (confirm(`Να έρθουν οι κωδικοί της «${o[0].name}» σε αυτή;`)) call(`parts/${g.id}/merge`, { from: o[0].id }, 'Συγχωνεύτηκαν');
+        } catch (e) { fail(e); }
+      } }, 'Συγχώνευση') : null,
+      edit ? el('button', { type: 'button', class: 'danger', onclick: () => { if (confirm(`Να διαγραφεί η ομάδα «${g.name}» με όλους τους κωδικούς της;`)) call(`parts/${g.id}/delete`, {}, 'Διαγράφηκε'); } }, 'Διαγραφή') : null),
+    g.note ? el('p', { class: 'muted' }, g.note) : null,
+    table([['Μάρκα'], ['Κωδικός'], ['Είδος του καταστήματος'], ['Τιμή', 'num'], ['Διαθέσιμα', 'num'], edit ? [''] : null].filter(Boolean), rows),
+    edit ? el('form', {
+      class: 'row',
+      onsubmit: (e) => {
+        e.preventDefault();
+        call(`parts/${g.id}/codes`, { brand: f.brand.value.trim(), code: f.code.value.trim(), kind: f.kind.value, item: f.item.value.trim() || null }, 'Προστέθηκε');
+      },
+    }, el('label', {}, 'Μάρκα', f.brand), el('label', { class: 'grow' }, 'Κωδικός', f.code), el('label', {}, 'Είδος κωδικού', f.kind),
+    el('label', {}, 'Είδος του καταστήματος', f.item), el('button', { type: 'submit' }, 'Προσθήκη κωδικού')) : null);
+}
+function partNew(code, done) {
+  const f = {
+    name: el('input', { name: 'gname', maxlength: 100, placeholder: 'π.χ. Τακάκια εμπρός', required: true }),
+    brand: el('input', { name: 'gbrand', maxlength: 40, class: 'w8', placeholder: 'π.χ. VW', required: true }),
+    code: el('input', { name: 'gcode', maxlength: 40, value: code, required: true }),
+  };
+  return el('section', { class: 'panel', id: 'part-new' }, el('h2', {}, 'Νέα ομάδα (ένα ανταλλακτικό)'),
+    el('p', { class: 'muted' }, 'Ξεκινά με τον κωδικό του κατασκευαστή του αυτοκινήτου (OE). Μετά προσθέτεις τους συμβατούς κωδικούς των άλλων μαρκών.'),
+    el('form', {
+      class: 'row',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        try {
+          const g = await api('parts', { name: f.name.value.trim() });
+          try {
+            await api(`parts/${g.id}/codes`, { brand: f.brand.value.trim(), code: f.code.value.trim(), kind: 'OE' });
+          } catch (x) {
+            await api(`parts/${g.id}/delete`, {});
+            throw x;
+          }
+          done(f.code.value.trim());
+        } catch (x) { fail(x); }
+      },
+    }, el('label', { class: 'grow' }, 'Όνομα', f.name), el('label', {}, 'Μάρκα', f.brand), el('label', {}, 'Κωδικός OE', f.code),
+    el('button', { class: 'primary', type: 'submit' }, 'Δημιουργία')));
 }
 
 // -- the labels: A4 sheets of stickers (3 x 8 or 3 x 7), each the name, the price, the barcode (its
@@ -4434,6 +4553,7 @@ function render() {
     case 'deliveries': return need('DELIVERIES', () => deliveriesPage(params));
     case 'driver': return need('DRIVER', () => driverPage());
     case 'labels': return need('LABELS', () => labelsPage());
+    case 'parts': return need('PARTS', () => partsPage(params));
     case 'item': return need('ITEMS', () => itemPage(p[1]));
     case 'partners': return need(partner(p[1]), () => partnersPage(p[1], params));
     case 'partner': return need(partner(p[1]), () => partnerPage(p[1], p[2]));
