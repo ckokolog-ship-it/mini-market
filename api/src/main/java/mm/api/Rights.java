@@ -123,6 +123,7 @@ final class Rights {
                 case "monitor" -> need(u, "MONITOR", null, "R");
                 case "bank" -> need(u, "BANK", null, "R");
                 case "order-suggest" -> need(u, "ORDER_SUGGEST", null, "R");
+                case "shifts" -> need(u, "SHIFTS", null, "R");
                 case "reports" -> {
                     if (n == 2 && report(p[1]) != null) {          // (another: not found)
                         need(u, report(p[1]), null, "R");
@@ -176,6 +177,7 @@ final class Rights {
                     : "import".equals(a2) || "auto-match".equals(a2) ? "RECONCILE" : "MOVE", "W");
             case "bank-moves" -> need(u, "BANK", "MOVE", "W");
             case "order-suggest" -> need(u, "ORDER_SUGGEST", "ORDER", "W");
+            case "shifts" -> need(u, "SHIFTS", "start".equals(a2) ? "START" : null, "W");   // (another's end: END_ANY, in Shift)
             case "bank-stmt" -> {
                 need(u, "BANK", "RECONCILE", "W");
                 if ("payment".equals(a2)) {
@@ -242,6 +244,7 @@ final class Rights {
             case "profit" -> "PROFIT";
             case "stock-value" -> "STOCK_VALUE";
             case "year-end" -> "YEAR_END";
+            case "shifts" -> "REP_SHIFTS";
             default -> null;
         };
     }

@@ -20,6 +20,7 @@
 |---|---|---|---|---|---|
 | **Ταμείο** `POS` | `#/pos` | `MM_POS` | W | W | ενέργεια `OPEN_Z` Άνοιγμα Ζ (W/W)<br>ενέργεια `CLOSE_Z` Κλείσιμο Ζ (W/W)<br>ενέργεια `CASH` Μετρητά μέσα και έξω (W/W)<br>ενέργεια `VOID` Ακύρωση απόδειξης (W/W)<br>ενέργεια `PRIZE` Κέρδος σκρατς (W/W)<br>ενέργεια `WAREHOUSE` Αποθήκη του ταμείου (N/W)<br>ενέργεια `SETTINGS` Κεφαλίδα και υποσέλιδο αποδείξεων (N/W) |
 | **Αυτόματα ταμεία** `SCO_MONITOR` | `#/sco` |  | W | W | ενέργεια `CLEAR` Έγκριση ειδοποίησης (W/W)<br>ενέργεια `POWER` Άνοιγμα και κλείσιμο (W/W)<br>ενέργεια `SIM` Προσομοίωση (N/W) |
+| **Βάρδιες** `SHIFTS` | `#/shifts` |  | W | W | ενέργεια `START` Έναρξη βάρδιας (W/W)<br>ενέργεια `END_ANY` Τέλος βάρδιας άλλου (N/W) |
 | **Κουμπιά ταμείου** `TILES` | `#/tiles` |  | N | W | ενέργεια `PLU` Σύντομοι κωδικοί (PLU) (N/W) |
 | **Παραγγελίες** `ORDERS` | `#/orders` |  | W | W | ενέργεια `CONFIRM` Επιβεβαίωση (W/W)<br>ενέργεια `CANCEL` Ακύρωση (W/W)<br>ενέργεια `NOTE` Δελτίο αποστολής (N/W) |
 | **Διανομές** `DELIVERIES` | `#/deliveries` |  | N | W | ενέργεια `VEHICLES` Αυτοκίνητα (N/W) |
@@ -64,6 +65,7 @@
 | **Πωλήσεις ανά κατάστημα και ταμία** `REP_SALES_BY` | `#/reports/sales-by` |  | N | R |  |
 | **Αυτόματα ταμεία** `REP_SCO` | `#/reports/sco` |  | N | R |  |
 | **ΦΠΑ** `REP_VAT` | `#/reports/vat` |  | N | R |  |
+| **Βάρδιες και ταμίες** `REP_SHIFTS` | `#/reports/shifts` |  | N | R |  |
 | **Ελάχιστο απόθεμα** `REP_MIN_STOCK` | `#/reports/min-stock` |  | N | W | ενέργεια `ORDER` Παραγγελίες σε προμηθευτές (N/W) |
 | **Ισοζύγιο ειδών** `TRIAL_ITEMS` | `#/reports/trial-items` |  | N | R |  |
 | **Ισοζύγιο πελατών** `TRIAL_CUSTOMERS` | `#/reports/trial-customers` |  | N | R |  |
@@ -462,6 +464,19 @@ The scratch tickets (σκρατς): bought in packs (e.g. 300 of 1 €), sold on
   POST /api/scratch/returns {code}          its tickets not sold back to the supplier (void, out of the stock)
 ```
 
+### Shift.java
+
+The shifts of the cashiers (db/MM_SHIFT.sql, the page #/shifts, SHIFTS; the report #/reports/shifts, REP_SHIFTS): who is at a register, the cash of the drawer at its start and its end, the difference.
+
+```
+  GET  /api/shifts                          the registers with an open Z: their open shift, what the drawer
+                                            should have now; my last shifts
+  POST /api/shifts/{register}/start         {start_cash}                                   (SHIFTS.START)
+  POST /api/shifts/{register}/end           {end_cash, note}: mine; another's: SHIFTS.END_ANY
+  GET  /api/reports/shifts?from=&amp;to=&amp;user=  the shifts with their receipts, sales, cash, card, difference;
+                                            the totals by cashier                               (REP_SHIFTS)
+```
+
 ### Shop.java
 
 The page of the shop for its customers (/shop/, the WiFi of the shop): no login. Only what a customer may see (the active items with their retail price and whether there are any: no cost, no stock, no cards with a PIN) and an order of a name and a phone, for today; the shop confirms it (a call) and it goes on as any order (Orders: picked, ready, the till). The page of its status by a token, not by its number. At most MM_SHOP_ORDERS orders (10) an address in 10 minutes; 40 lines, up to 99 of each.
@@ -679,6 +694,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_sco.py` (18) | the self-checkouts (db/MM_SCO.sql) in a live database. |
 | `test_scratch.py` (1) | the scratch tickets in packs (MM_SCRATCH_GAME, mm_core.load_pack, scratch_prize; the REST of Scratch.java and the till): a game and its item; a pack loaded from the barcode of one of its tickets (game 4 digits, pack 7, ticket 3): its tickets as serials, the stock; at the till a scan sells that very ticket, a second scan says it is sold; a prize paid from the drawer; what is refused. |
 | `test_serials.py` (11) | the cards of mobile phones (items with serial numbers) in MM_CORE, and their PINs (MM_PIN, encrypted). Needs EXECUTE on DBMS_CRYPTO (db/GRANT_CRYPTO.sql). |
+| `test_shift.py` (3) | the shifts of the cashiers (db/MM_SHIFT.sql, Shift.java, the pages #/shifts and #/reports/shifts) in a live database and a mm-api of the tests. |
 | `test_suggest.py` (4) | the order proposal (db/MM_SUGGEST.sql, Suggest.java, the page #/order-suggest) in a live database and a mm-api of the tests. |
 | `test_tiles.py` (4) | the buttons of the till (a cafe: coffees, juices, sweets without a barcode): MM_TILE_GROUP, MM_TILE and MM_ITEM.PLU, the rules of mm_core (tile_group_save, tile_add, tile_move, tile_delete, set_plu, find_item by PLU; errors MM-132), the REST of Tiles.java (the page Κουμπιά ταμείου, the rights of TILES) and of the till (GET /api/pos/tiles, POST /api/pos/{register}/item): a receipt from the buttons, posted, the database still adding up (MM_CHECK); the pages in a browser (tests/tiles_check.js). |
 | `test_transfer.py` (2) | the transfer between two warehouses (Δελτίο ενδοδιακίνησης, DEN; mm_core.new_doc with p_to_warehouse_id, add_line at cost, post_doc, cancel_doc; FIFO): bought at two costs into the main one, sent to a branch: its lines at the cost of each layer (x at a, y at b), no VAT; posted, out of the one and into the other with the same layers and costs; sold there at those costs; a transfer cancelled: back in both; FIFO built again, the same; not a sale (no profit, no VAT); what is refused. |

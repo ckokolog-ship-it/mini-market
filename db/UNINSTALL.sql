@@ -6,6 +6,10 @@ set feedback off
 -- (else ORA-00054 at once, e.g. at "create index if not exists" of a table a form has open)
 alter session set ddl_lock_timeout = 60;
 prompt == drop the package and the tables of the mini market
+-- the shifts of the cashiers (MM_SHIFT.sql)
+drop view if exists mm_shift_report;
+drop package if exists mm_shifts;
+drop table if exists mm_shift purge;
 -- the order proposal (MM_SUGGEST.sql: its columns go with MM_SUPPLIER and MM_ITEM)
 drop package if exists mm_suggest;
 -- the bank accounts (MM_BANK.sql)

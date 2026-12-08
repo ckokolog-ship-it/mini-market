@@ -12,7 +12,7 @@ const RANK = { CASHIER: 1, MANAGER: 2, ADMIN: 3 };
 // the pages the web has (the menu itself, its groups, their order, names: from the database, MM_RIGHTS: only
 // the screens with a page here and a right to read them)
 const MENU = [
-  ['Πωλήσεις', [['#/pos', 'Ταμείο', 'CASHIER'], ['#/sco', 'Αυτόματα ταμεία', 'CASHIER'], ['#/tiles', 'Κουμπιά ταμείου', 'MANAGER'], ['#/orders', 'Παραγγελίες', 'CASHIER'], ['#/deliveries', 'Διανομές', 'MANAGER'],
+  ['Πωλήσεις', [['#/pos', 'Ταμείο', 'CASHIER'], ['#/sco', 'Αυτόματα ταμεία', 'CASHIER'], ['#/shifts', 'Βάρδιες', 'CASHIER'], ['#/tiles', 'Κουμπιά ταμείου', 'MANAGER'], ['#/orders', 'Παραγγελίες', 'CASHIER'], ['#/deliveries', 'Διανομές', 'MANAGER'],
     ['#/driver', 'Διανομή (οδηγός)', 'CASHIER']]],
   ['Αποθήκη', [['#/items', 'Είδη', 'CASHIER'], ['#/labels', 'Ετικέτες', 'CASHIER'], ['#/counts', 'Απογραφή', 'CASHIER'], ['#/order-suggest', 'Πρόταση παραγγελίας', 'MANAGER'], ['#/scratch', 'Σκρατς', 'MANAGER'], ['#/expiry', 'Λήξεις', 'MANAGER'],
     ['#/warehouses', 'Αποθήκες', 'MANAGER']]],
@@ -21,7 +21,7 @@ const MENU = [
     ['#/partners/customers', 'Πελάτες', 'MANAGER'], ['#/partners/suppliers', 'Προμηθευτές', 'MANAGER']]],
   ['Αναφορές', [['#/dash', 'Πίνακας: σήμερα, τώρα', 'MANAGER'], ['#/day', 'Σύνοψη ημέρας', 'MANAGER'], ['#/chart', 'Γράφημα πωλήσεων', 'MANAGER'], ['#/reports/sales', 'Πωλήσεις', 'MANAGER'], ['#/reports/vat', 'ΦΠΑ', 'MANAGER'],
     ['#/reports/min-stock', 'Ελάχιστο απόθεμα', 'MANAGER'], ['#/reports/sales-by', 'Πωλήσεις ανά κατάστημα', 'MANAGER'],
-    ['#/reports/sco', 'Αυτόματα ταμεία', 'MANAGER'],
+    ['#/reports/sco', 'Αυτόματα ταμεία', 'MANAGER'], ['#/reports/shifts', 'Βάρδιες και ταμίες', 'MANAGER'],
     ['#/reports/consumption', 'Αναλώσεις', 'MANAGER'], ['#/reports/trial-items', 'Ισοζύγιο ειδών', 'MANAGER'],
     ['#/reports/trial-customers', 'Ισοζύγιο πελατών', 'MANAGER'], ['#/reports/trial-suppliers', 'Ισοζύγιο προμηθευτών', 'MANAGER'],
     ['#/reports/profit', 'Μικτό κέρδος', 'MANAGER'], ['#/reports/stock-value', 'Αξία αποθήκης', 'MANAGER'], ['#/reports/year-end', 'Αλλαγή χρόνου', 'MANAGER']]],
@@ -932,6 +932,86 @@ async function suggestPage(params) {
   await go();
 }
 
+// the shifts of the cashiers (βάρδιες): at each register with an open Z, its open shift (who, since when, what
+// the drawer should have now) or «Έναρξη» with the cash counted; «Τέλος» with the cash counted again: the
+// difference. And my last shifts
+async function shiftsPage() {
+  const out = el('div');
+  const mine = el('div');
+  const start = act('SHIFTS', 'START');
+  const me = session && session.username;
+  const go = async () => {
+    try {
+      const r = await api('shifts');
+      out.replaceChildren(r.registers.length ? table([['Ταμείο'], ['Ζ', 'num'], ['Βάρδια'], ['Από'], ['Συρτάρι τώρα', 'num'], ['']],
+        r.registers.map((g) => {
+          const cash = el('input', { type: 'number', step: '0.01', min: 0, class: 'w8', 'aria-label': 'Μετρητά στο συρτάρι ' + g.register, placeholder: 'μετρητά' });
+          const run = async (what) => {
+            try {
+              const s = await api(`shifts/${encodeURIComponent(g.register)}/${what}`, what === 'start'
+                ? { start_cash: Number(cash.value) || 0 } : { end_cash: cash.value === '' ? null : Number(cash.value) });
+              toast(what === 'start' ? 'Η βάρδια ξεκίνησε'
+                : s.difference === null || s.difference === undefined ? 'Η βάρδια έκλεισε (χωρίς μέτρημα)'
+                  : `Η βάρδια έκλεισε· διαφορά ${money(s.difference)}`, s.difference < 0);
+              go();
+            } catch (e) { fail(e); }
+          };
+          const own = g.username && me && g.username.toLowerCase() === me.toLowerCase();
+          return el('tr', { 'data-register': g.register },
+            el('td', {}, `${g.register} ${g.name}`), num(g.z_no, String),
+            el('td', {}, g.username ? el('strong', {}, g.username) : el('span', { class: 'muted' }, 'καμία')),
+            el('td', {}, g.started_at ? day(g.started_at) : ''),
+            num(g.shift_id ? g.expected_cash : null),
+            el('td', {}, el('div', { class: 'row' }, ...(g.shift_id
+              ? (own || act('SHIFTS', 'END_ANY') ? [cash, el('button', { type: 'button', class: 'primary', onclick: () => run('end') }, 'Τέλος βάρδιας')] : [])
+              : start ? [cash, el('button', { type: 'button', class: 'primary', onclick: () => run('start') }, 'Έναρξη βάρδιας')] : []))));
+        }))
+        : el('p', { class: 'muted' }, 'Κανένα ταμείο με ανοιχτό Ζ: η βάρδια ξεκινά μετά το άνοιγμα του Ζ.'));
+      mine.replaceChildren(el('h2', {}, 'Οι βάρδιές μου'), r.mine.length ? table([['Ταμείο'], ['Από'], ['Έως'], ['Ώρες', 'num'],
+        ['Αποδείξεις', 'num'], ['Πωλήσεις', 'num'], ['Συρτάρι', 'num'], ['Μετρήθηκαν', 'num'], ['Διαφορά', 'num']],
+      r.mine.map((s) => el('tr', {}, el('td', {}, `${s.register} (Ζ ${s.z_no})`), el('td', {}, day(s.started_at)), el('td', {}, s.ended_at ? day(s.ended_at) : 'ανοιχτή'),
+        num(s.hours, qty), num(s.docs, String), num(s.total), num(s.expected_cash), num(s.end_cash), num(s.difference))))
+        : el('p', { class: 'muted' }, 'Καμία ακόμα.'));
+    } catch (e) { fail(e); }
+  };
+  show(el('h1', {}, 'Βάρδιες'), el('p', { class: 'muted' },
+    'Στην αρχή και στο τέλος της βάρδιας μέτρησε τα μετρητά του συρταριού. «Συρτάρι τώρα»: όσα πρέπει να έχει, δηλαδή την αρχή, συν τα μετρητά των πωλήσεων, μείον τις επιστροφές και τις αναλήψεις.'),
+  el('section', { class: 'panel' }, out), el('section', { class: 'panel' }, mine));
+  await go();
+}
+
+// the shifts of a period: each with its receipts, sales, cash, card and the difference of the drawer; the totals by cashier
+async function shiftsReportPage(params) {
+  const now = new Date();
+  const from = el('input', { type: 'date', name: 'from', value: params.get('from') || isoDay(new Date(now.getFullYear(), now.getMonth(), 1)) });
+  const to = el('input', { type: 'date', name: 'to', value: params.get('to') || isoToday() });
+  const user = el('input', { name: 'user', value: params.get('user') || '', class: 'w11', placeholder: 'όλοι' });
+  const out = el('div');
+  const go = async () => {
+    try {
+      const r = await api(`reports/shifts?from=${from.value}&to=${to.value}&user=${encodeURIComponent(user.value.trim())}`);
+      out.replaceChildren(
+        el('section', { class: 'panel', id: 'by-cashier' }, el('h2', {}, 'Ανά ταμία'), r.cashiers.length ? table([['Ταμίας'], ['Βάρδιες', 'num'], ['Ώρες', 'num'],
+          ['Αποδείξεις', 'num'], ['Πωλήσεις', 'num'], ['Μέση απόδειξη', 'num'], ['Ανά ώρα', 'num hide-phone'], ['Διαφορές', 'num'], ['Χωρίς μέτρημα', 'num hide-phone']],
+        r.cashiers.map((x) => el('tr', {}, el('td', {}, x.username), num(x.shifts, String), num(x.hours, qty), num(x.docs, String), num(x.total),
+          num(x.basket), num(x.per_hour, money, 'num hide-phone'), num(x.difference), num(x.not_counted, String, 'num hide-phone'))))
+          : el('p', { class: 'muted' }, 'Καμία βάρδια στο διάστημα.')),
+        el('section', { class: 'panel', id: 'shifts' }, el('h2', {}, 'Οι βάρδιες'), r.rows.length ? table([['Ταμίας'], ['Ταμείο'], ['Από'], ['Έως'], ['Ώρες', 'num hide-phone'],
+          ['Αποδείξεις', 'num'], ['Πωλήσεις', 'num'], ['Μετρητά', 'num hide-phone'], ['Κάρτα', 'num hide-phone'], ['Συρτάρι', 'num'], ['Μετρήθηκαν', 'num'], ['Διαφορά', 'num']],
+        r.rows.map((s) => el('tr', { class: s.status === 'O' ? 'open' : null }, el('td', {}, s.username), el('td', {}, `${s.register} (Ζ ${s.z_no})`),
+          el('td', {}, day(s.started_at)), el('td', {}, s.ended_at ? day(s.ended_at) + (s.ended_by === 'Z' ? ' (Ζ)' : '') : 'ανοιχτή'),
+          num(s.hours, qty, 'num hide-phone'), num(s.docs, String), num(s.total), num(s.cash, money, 'num hide-phone'), num(s.card, money, 'num hide-phone'),
+          num(s.expected_cash), s.end_cash === null || s.end_cash === undefined ? el('td', { class: 'num muted' }, s.status === 'O' ? '' : 'δεν μετρήθηκε') : num(s.end_cash),
+          num(s.difference))))
+          : el('p', { class: 'muted' }, 'Καμία.')));
+    } catch (e) { fail(e); }
+  };
+  show(el('h1', {}, 'Βάρδιες και ταμίες'), el('form', { class: 'panel row', onsubmit: (ev) => { ev.preventDefault(); go(); } },
+    el('label', {}, 'Από', from), el('label', {}, 'Έως', to), el('label', {}, 'Ταμίας', user),
+    el('button', { class: 'primary', type: 'submit' }, 'Εμφάνιση')), out);
+  await go();
+}
+
 // -- the summary of a day (σύνοψη ημέρας), after the Z: the Z of the registers, the sales and their VAT,
 // the items sold most, the scratch tickets, the orders, myDATA, the minimum stock, the backup. A day back
 // and forth; printed on A4
@@ -1597,7 +1677,7 @@ const AUDIT = {
   DOC_POST: 'Καταχώριση παραστατικού', DOC_CANCEL: 'Ακύρωση παραστατικού', DOC_DELETE: 'Σβήσιμο πρόχειρου',
   Z_OPEN: 'Άνοιγμα Ζ', Z_CLOSE: 'Κλείσιμο Ζ', CASH_IN: 'Μετρητά μέσα', CASH_OUT: 'Μετρητά έξω',
   STOCK_ADJ: 'Διόρθωση αποθέματος', COUNT_POST: 'Καταχώριση απογραφής', COUNT_CANCEL: 'Ακύρωση απογραφής',
-  PAYMENT_IN: 'Είσπραξη', PAYMENT_OUT: 'Πληρωμή', PAYMENT_CANCEL: 'Ακύρωση είσπραξης/πληρωμής', BANK_MOVE: 'Κίνηση τράπεζας', BANK_CANCEL: 'Ακύρωση κίνησης τράπεζας',
+  PAYMENT_IN: 'Είσπραξη', PAYMENT_OUT: 'Πληρωμή', PAYMENT_CANCEL: 'Ακύρωση είσπραξης/πληρωμής', BANK_MOVE: 'Κίνηση τράπεζας', BANK_CANCEL: 'Ακύρωση κίνησης τράπεζας', SHIFT_START: 'Έναρξη βάρδιας', SHIFT_END: 'Τέλος βάρδιας',
   ITEM_NEW: 'Νέο είδος', ITEM_CHANGE: 'Αλλαγή είδους', CUSTOMER_NEW: 'Νέος πελάτης', CUSTOMER_CHANGE: 'Αλλαγή πελάτη',
   SUPPLIER_NEW: 'Νέος προμηθευτής', SUPPLIER_CHANGE: 'Αλλαγή προμηθευτή', USER_NEW: 'Νέος χρήστης', USER_CHANGE: 'Αλλαγή χρήστη',
   USER_ROLE_ADD: 'Ρόλος σε χρήστη', USER_ROLE_DROP: 'Ρόλος από χρήστη', ROLE_NEW: 'Νέος ρόλος', ROLE_CHANGE: 'Αλλαγή ρόλου',
@@ -4239,10 +4319,11 @@ function render() {
     case 'partners': return need(partner(p[1]), () => partnersPage(p[1], params));
     case 'partner': return need(partner(p[1]), () => partnerPage(p[1], p[2]));
     case 'ledger': return need('LEDGERS', () => ledgerPage(p[1], p[2], params));
-    case 'reports': return p[1] === 'year-end' ? need('YEAR_END', () => yearEndPage(params)) : need(REPORT[p[1]] || 'NONE', () => reportPage(p[1], params));
+    case 'reports': return p[1] === 'year-end' ? need('YEAR_END', () => yearEndPage(params)) : p[1] === 'shifts' ? need('REP_SHIFTS', () => shiftsReportPage(params)) : need(REPORT[p[1]] || 'NONE', () => reportPage(p[1], params));
     case 'bank': return need('BANK', () => (p[2] === 'reconcile' ? bankReconcilePage(p[1], params) : p[1] ? bankAccountPage(p[1], params) : bankPage()));
     case 'counts': return need('COUNTS', () => countsPage());
     case 'order-suggest': return need('ORDER_SUGGEST', () => suggestPage(params));
+    case 'shifts': return need('SHIFTS', () => shiftsPage());
     case 'scratch': return need('SCRATCH', () => scratchPage());
     case 'dash': return need('DASH', () => dashPage());
     case 'day': return need('DAY', () => dayPage(params));
