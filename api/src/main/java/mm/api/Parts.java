@@ -26,10 +26,16 @@ import java.util.Map;
  *   POST /api/parts/codes/{cid}/item       {item}: the item of the shop that is this code (null: none)
  *   POST /api/parts/codes/{cid}/replace    {by}: the id of the code that replaced it (null: not replaced)
  *   POST /api/parts/import                 {csv, apply}: the codes from a CSV (PartsCsv); apply false: only what it would do
+ *   GET  /api/parts?car={id}               the groups that fit a car
+ *   POST /api/parts/{id}/fit               {car, note}: the part fits it; /unfit {car}: not
+ *   GET  /api/cars?make=&amp;model=&amp;year=     the makes, the models of a make, the cars (of a make, a model, a year)
+ *   POST /api/cars                         {id, make, model, engine, engine_code, fuel, power_kw, year_from, year_to, note}
+ *   POST /api/cars/{id}/delete
  * </pre>
  * Each group: {id, name, note, codes: [{id, brand, code, kind, note, matched, replaced_by, replaced_by_code,
  * item_code, item_name, price, stock, available, active, warehouses: [{warehouse, warehouse_name, stock}]}],
- * in_stock (how many of its items are there)}.
+ * in_stock (how many of its items are there), cars: [{id, make, model, engine, engine_code, fuel, power_kw, year_from,
+ * year_to, note}]}.
  */
 final class Parts {
     private Parts() {
@@ -41,6 +47,23 @@ final class Parts {
         }
         String text = q.get("q") == null ? "" : q.get("q").trim();
         Map<String, Object> out = new LinkedHashMap<>();
+        if (q.get("car") != null && !q.get("car").isBlank()) {
+            long car = Http.id(q.get("car"));
+            List<Map<String, Object>> cs = Db.rows(c, CAR + "where id = ?", car);
+            if (cs.isEmpty()) {
+                throw new Http.Fail(404, "not_found", "Δεν υπάρχει το όχημα " + car);
+            }
+            out.put("car", cs.get(0));
+            List<Object> groups = new ArrayList<>();
+            for (Map<String, Object> r : Db.rows(c, """
+                    select g.id from mm_part_fit f join mm_part_group g on g.id = f.group_id
+                    where f.car_id = ? order by g.name""", car)) {
+                groups.add(group(c, ((Number) r.get("id")).longValue(), null));
+            }
+            out.put("found", "car");
+            out.put("groups", groups);
+            return out;
+        }
         out.put("q", text);
         List<Object> ids = new ArrayList<>();
         String how;
@@ -113,7 +136,73 @@ final class Parts {
         }
         out.put("codes", codes);
         out.put("in_stock", inStock);
+        out.put("cars", Db.rows(c, """
+                select c.id, c.make, c.model, c.engine, c.engine_code, c.fuel, c.power_kw, c.year_from, c.year_to, f.note
+                from mm_part_fit f join mm_car c on c.id = f.car_id
+                where f.group_id = ? order by c.make, c.model, c.year_from, c.engine""", id));
         return out;
+    }
+
+    private static final String CAR = "select id, make, model, engine, engine_code, fuel, power_kw, year_from, year_to, note from mm_car\n";
+
+    /** GET /api/cars: the makes; with make: its models; the cars of a make, a model, a year */
+    static Object cars(Connection c, Map<String, String> q) throws SQLException {
+        String make = blank(q.get("make"));
+        String model = blank(q.get("model"));
+        Integer year = null;
+        if (blank(q.get("year")) != null) {
+            try {
+                year = Integer.valueOf(q.get("year").trim());
+            } catch (NumberFormatException e) {
+                throw new Http.Fail(400, "bad_year", "year: a year");
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("makes", Db.rows(c, "select make, count(*) cars from mm_car group by make order by make"));
+        out.put("models", make == null ? List.of() : Db.rows(c, """
+                select model, min(year_from) year_from, max(nvl(year_to, 9999)) year_to, count(*) cars
+                from mm_car where make = upper(trim(?)) group by model order by model""", make));
+        out.put("rows", make == null ? List.of() : Db.rows(c, CAR + """
+                where make = upper(trim(?)) and (? is null or upper(model) = upper(trim(?)))
+                  and (? is null or (year_from <= ? and nvl(year_to, 9999) >= ?))
+                order by model, year_from, engine""", make, model, model, year, year, year));
+        return out;
+    }
+
+    /** POST /api/cars: a car new or changed; /api/cars/{id}/delete */
+    static Object carPost(Connection c, String[] p, Map<String, Object> in) throws SQLException {
+        if (p.length == 3 && "delete".equals(p[2])) {
+            Docs.call(c, "begin mm_parts.remove_car(?); end;", Http.id(p[1]));
+            return Map.of("ok", true);
+        }
+        if (p.length != 1) {
+            throw new Http.Fail(404, "not_found", "no such call");
+        }
+        Object id = in.get("id") instanceof Number n ? n.longValue() : null;
+        long v = Docs.fn(c, "begin ? := mm_parts.save_car(?, ?, ?, ?, ?, ?, ?, ?, ?, ?); end;", id, Http.text(in, "make", false),
+                Http.text(in, "model", false), Http.text(in, "engine", false), whole(in, "year_from"), whole(in, "year_to"),
+                Http.text(in, "fuel", false), whole(in, "power_kw"), Http.text(in, "engine_code", false), Http.text(in, "note", false));
+        return Db.rows(c, CAR + "where id = ?", v).get(0);
+    }
+
+    private static Long whole(Map<String, Object> in, String name) {
+        Object v = in.get(name);
+        if (v == null || (v instanceof String t && t.isBlank())) {
+            return null;
+        }
+        try {
+            double d = v instanceof Number n ? n.doubleValue() : Double.parseDouble(String.valueOf(v).trim());
+            if (d == Math.floor(d)) {
+                return (long) d;
+            }
+        } catch (NumberFormatException e) {
+            // below
+        }
+        throw new Http.Fail(400, "bad_" + name, name + ": a whole number");
+    }
+
+    private static String blank(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 
     static Object post(Connection c, String[] p, Map<String, Object> in) throws SQLException {
@@ -166,6 +255,18 @@ final class Parts {
                     throw new Http.Fail(400, "bad_from", "from: the id of a group");
                 }
                 Docs.call(c, "begin mm_parts.merge_groups(?, ?); end;", id, from.longValue());
+                return group(c, id, null);
+            }
+            case "fit", "unfit" -> {
+                Long car = whole(in, "car");
+                if (car == null) {
+                    throw new Http.Fail(400, "bad_car", "car: the id of a car");
+                }
+                if ("fit".equals(p[2])) {
+                    Docs.call(c, "begin mm_parts.fit(?, ?, ?); end;", id, car, Http.text(in, "note", false));
+                } else {
+                    Docs.call(c, "begin mm_parts.unfit(?, ?); end;", id, car);
+                }
                 return group(c, id, null);
             }
             case "codes" -> {

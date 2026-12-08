@@ -124,6 +124,7 @@ def cleanup(c):
     c.execute("update mm_doc_line set promo_id = null where promo_id in (select id from mm_promo where name like 'Test %')")
     c.execute("delete from mm_promo where name like 'Test %'")
     c.execute("delete from mm_part_group where name like 'Test %'")          # (MM_PARTS: their codes with them)
+    c.execute("delete from mm_car where make like 'TST%'")                  # (MM_PARTS: the cars; their fits with them)
     c.execute(f'delete from mm_promo_item where item_id in ({TEST_ITEMS})')
     c.execute(f'delete from mm_pin_log where serial_id in (select id from mm_serial where item_id in ({TEST_ITEMS}))')
     c.execute(f'delete from mm_serial where item_id in ({TEST_ITEMS})')

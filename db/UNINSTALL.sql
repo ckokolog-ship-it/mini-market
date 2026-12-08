@@ -12,6 +12,8 @@ drop package if exists mm_shifts;
 drop table if exists mm_shift purge;
 -- the parts of cars (MM_PARTS.sql; their tables in MM_TABLES.sql)
 drop package if exists mm_parts;
+drop table if exists mm_part_fit purge;
+drop table if exists mm_car purge;
 drop table if exists mm_part_code purge;
 drop table if exists mm_part_group purge;
 -- the shelf labels (MM_SHELF.sql)

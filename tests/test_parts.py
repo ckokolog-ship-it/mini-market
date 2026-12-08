@@ -223,3 +223,56 @@ def test_import_csv(parts, api, users):
 def find_ids(db, code):
     db.cur.execute('select column_value from table(mm_parts.find(:c))', c=code)
     return [r[0] for r in db.cur.fetchall()]
+
+
+def test_cars(parts, api, users):
+    """the cars (mm_car) and the parts that fit them (mm_part_fit): in the database and by the api"""
+    db, ids, k = parts
+    c1 = pa(db, 'save_car', None, ' tstcar ', 'Golf V', '1.9 TDI', 2004, 2008, 'd', 77, 'bkc')
+    assert db.one('select make, fuel, engine_code from mm_car where id = :i', i=c1) == ('TSTCAR', 'D', 'BKC')
+    fails(db, 568, 'save_car', None, 'TSTCAR', 'Golf V', '1.9 TDI', 2004)
+    fails(db, 567, 'save_car', None, 'TSTCAR', 'Golf V', 'x', 2009, 2008)
+    fails(db, 567, 'save_car', None, 'TSTCAR', 'Golf V', 'x', 2009, None, 'Q')
+    fails(db, 566, 'save_car', -1, 'TSTCAR', 'Golf V', 'x', 2009)
+    fails(db, 566, 'fit', k['g'], -1, rtype=None)
+    pp(db, 'fit', k['g'], c1, 'εμπρός')
+    pp(db, 'fit', k['g'], c1, 'εμπρός 2')                                      # (again: its note)
+    assert db.one('select note from mm_part_fit where car_id = :i', i=c1) == ('εμπρός 2',)
+    db.commit()
+    # the api: the cashier reads, the manager writes
+    post(api, '/api/cars', {'make': 'TSTCAR', 'model': 'Polo', 'year_from': 2010}, token='CASHIER', status=403)
+    c2 = post(api, '/api/cars', {'make': 'tstcar', 'model': 'Polo', 'engine': '1.2', 'year_from': '2010', 'fuel': 'P'})
+    assert c2['make'] == 'TSTCAR' and c2['year_from'] == 2010 and c2['year_to'] is None
+    c2 = post(api, '/api/cars', dict(c2, year_to=2014))
+    assert c2['year_to'] == 2014
+    assert post(api, '/api/cars', {'make': 'TSTCAR', 'model': 'X', 'year_from': 'abc'}, status=400)['error'] == 'bad_year_from'
+    assert post(api, '/api/cars', {'make': 'TSTCAR', 'model': 'X'}, status=400)['error'] == 'MM-567'
+    r = get(api, '/api/cars?make=tstcar', token='CASHIER')
+    assert {'make': 'TSTCAR', 'cars': 2} in r['makes'] and [m['model'] for m in r['models']] == ['Golf V', 'Polo']
+    assert [c['id'] for c in r['rows']] == [c1, c2['id']]
+    assert [c['id'] for c in get(api, '/api/cars?make=TSTCAR&model=polo')['rows']] == [c2['id']]
+    assert [c['id'] for c in get(api, '/api/cars?make=TSTCAR&year=2006')['rows']] == [c1]
+    assert get(api, '/api/cars?make=TSTCAR&year=2020')['rows'] == []
+    assert get(api, '/api/cars?make=TSTCAR&year=x', status=400)['error'] == 'bad_year'
+    # a part fits it: by the group and by the car
+    g = post(api, '/api/parts/%d/fit' % k['g'], {'car': c2['id'], 'note': 'πίσω'})
+    assert [c['id'] for c in g['cars']] == [c1, c2['id']] and g['cars'][1]['note'] == 'πίσω'
+    assert post(api, '/api/parts/%d/fit' % k['g'], {}, status=400)['error'] == 'bad_car'
+    post(api, '/api/parts/%d/fit' % k['g'], {'car': c2['id']}, token='CASHIER', status=403)
+    r = get(api, '/api/parts?car=%d' % c2['id'], token='CASHIER')
+    assert r['found'] == 'car' and r['car']['model'] == 'Polo' and [x['id'] for x in r['groups']] == [k['g']]
+    get(api, '/api/parts?car=999999999', status=404)
+    g = post(api, '/api/parts/%d/unfit' % k['g'], {'car': c2['id']})
+    assert [c['id'] for c in g['cars']] == [c1]
+    # a car removed: its fits with it
+    post(api, '/api/parts/%d/fit' % k['g'], {'car': c2['id']})
+    assert post(api, '/api/cars/%d/delete' % c2['id'], {}) == {'ok': True}
+    assert [c['id'] for c in get(api, '/api/parts/%d' % k['g'])['cars']] == [c1]
+    # merged: the fits go with the codes
+    t = pa(db, 'new_group', 'Test fits')
+    c3 = pa(db, 'save_car', None, 'TSTCAR', 'Golf V', '2.0 FSI', 2004, 2008, 'P')
+    pp(db, 'fit', t, c3)
+    pp(db, 'fit', t, c1)
+    pp(db, 'merge_groups', k['g'], t)
+    assert db.one('select count(*) from mm_part_fit where group_id = :g', g=k['g'])[0] == 2
+    db.commit()

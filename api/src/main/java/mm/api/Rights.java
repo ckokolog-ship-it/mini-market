@@ -126,6 +126,7 @@ final class Rights {
                 case "order-suggest" -> need(u, "ORDER_SUGGEST", null, "R");
                 case "labels" -> need(u, "LABELS", null, "R");
                 case "parts" -> need(u, "PARTS", null, "R");
+                case "cars" -> need(u, "PARTS", null, "R");
                 case "shifts" -> need(u, "SHIFTS", null, "R");
                 case "reports" -> {
                     if (n == 2 && report(p[1]) != null) {          // (another: not found)
@@ -182,6 +183,7 @@ final class Rights {
             case "order-suggest" -> need(u, "ORDER_SUGGEST", "ORDER", "W");
             case "labels" -> need(u, "LABELS", null, "W");
             case "parts" -> need(u, "PARTS", "EDIT", "W");
+            case "cars" -> need(u, "PARTS", "EDIT", "W");
             case "shifts" -> need(u, "SHIFTS", "start".equals(a2) ? "START" : null, "W");   // (another's end: END_ANY, in Shift)
             case "bank-stmt" -> {
                 need(u, "BANK", "RECONCILE", "W");
