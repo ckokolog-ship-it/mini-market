@@ -25,6 +25,7 @@ import java.util.Map;
  *   POST /api/parts/codes/{cid}/delete
  *   POST /api/parts/codes/{cid}/item       {item}: the item of the shop that is this code (null: none)
  *   POST /api/parts/codes/{cid}/replace    {by}: the id of the code that replaced it (null: not replaced)
+ *   POST /api/parts/import                 {csv, apply}: the codes from a CSV (PartsCsv); apply false: only what it would do
  * </pre>
  * Each group: {id, name, note, codes: [{id, brand, code, kind, note, matched, replaced_by, replaced_by_code,
  * item_code, item_name, price, stock, available, active, warehouses: [{warehouse, warehouse_name, stock}]}],
@@ -119,6 +120,9 @@ final class Parts {
         if (p.length == 1) {
             long id = Docs.fn(c, "begin ? := mm_parts.new_group(?, ?); end;", Http.text(in, "name", false), Http.text(in, "note", false));
             return group(c, id, null);
+        }
+        if ("import".equals(p[1]) && p.length == 2) {
+            return PartsCsv.importCsv(c, Http.text(in, "csv", true), Boolean.TRUE.equals(in.get("apply")));
         }
         if ("codes".equals(p[1])) {
             if (p.length != 4) {

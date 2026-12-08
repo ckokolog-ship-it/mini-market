@@ -170,3 +170,56 @@ def test_web_parts(parts, api, users):
     print(r.stdout, r.stderr)
     assert r.returncode == 0 and '== parts OK' in r.stdout, r.stdout + r.stderr
     assert db.one("select count(*) from mm_part_group where name = 'Test web pads'")[0] == 1
+
+
+CSV = '''Λίστα αντιστοιχιών (test)
+Ομάδα;Μάρκα;Κωδικός;Είδος κωδικού;Όνομα;Είδος καταστήματος;Σημείωση
+P1;TSTOE;1K0-698-151;OE;;;
+P1;TSTNEW;"N 100";;;;νέος
+P2;TSTOE2;7L0 111;Γνήσιο;Test filter;;
+P2;TSTAM2;F 9;AM;;{b};
+P3;TSTAM;GDB1550;;;;
+P3;TSTOE;1K0698151A;;;;
+P4;;X;;;;
+
+'''
+
+
+def test_import_csv(parts, api, users):
+    db, ids, k = parts
+    b = db.one('select code from mm_item where id = :i', i=ids['b'])[0]
+    csv = CSV.replace('{b}', b)
+    post(api, '/api/parts/import', {'csv': csv}, token='CASHIER', status=403)
+    assert post(api, '/api/parts/import', {'csv': 'a;b\n1;2\n'}, status=400)['error'] == 'bad_csv'
+    # what it would do: nothing done
+    r = post(api, '/api/parts/import', {'csv': csv})
+    st = [(x['line'], x['brand'], x['status']) for x in r['rows']]
+    assert st == [(3, 'TSTOE', 'SAME'), (4, 'TSTNEW', 'ADDED'), (5, 'TSTOE2', 'NEW_GROUP'), (6, 'TSTAM2', 'ERROR'),
+                  (7, 'TSTAM', 'CONFLICT'), (8, 'TSTOE', 'CONFLICT'), (9, None, 'ERROR')], st
+    assert (r['apply'], r['lines'], r['groups_new'], r['added'], r['same'], r['conflict'], r['error']) == (False, 7, 1, 2, 1, 2, 2)
+    assert 'TSTAM GDB 1550' in r['rows'][3]['message'] and 'Test pads' in r['rows'][4]['message']
+    assert r['rows'][1]['group'] == 'Test pads' and r['rows'][2]['group'] == 'Test filter'
+    assert db.one("select count(*) from mm_part_group where name = 'Test filter'")[0] == 0
+    assert db.one("select count(*) from mm_part_code where brand = 'TSTNEW'")[0] == 0
+    # done
+    r = post(api, '/api/parts/import', {'csv': csv, 'apply': True})
+    assert (r['apply'], r['groups_new'], r['added']) == (True, 1, 2)
+    assert find_ids(db, 'N100') == [k['g']] and db.one("select note from mm_part_code where brand = 'TSTNEW'")[0] == 'νέος'
+    f = db.one("select id from mm_part_group where name = 'Test filter'")[0]
+    assert db.one("select kind from mm_part_code where brand = 'TSTOE2'")[0] == 'OE' and find_ids(db, '7L0111') == [f]
+    # the item of a known code: kept when not given
+    assert db.one("select item_id from mm_part_code where id = :i", i=k['oe'])[0] == ids['a']
+    # again: all the same
+    r = post(api, '/api/parts/import', {'csv': csv, 'apply': True})
+    assert (r['groups_new'], r['added'], r['changed'], r['same']) == (0, 0, 0, 3)
+    # pairs, with commas and English titles; the same OE written twice: one
+    pairs = 'OE brand,OE code,Brand,Part number,Name\nTSTPOE,9Z9-001,TSTPA,"PA,1",Test pair\nTSTPOE,9Z9 001,TSTPB,PB-2,\n'
+    r = post(api, '/api/parts/import', {'csv': pairs, 'apply': True})
+    assert [(x['brand'], x['status']) for x in r['rows']] == [('TSTPOE', 'NEW_GROUP'), ('TSTPA', 'ADDED'), ('TSTPB', 'ADDED')]
+    g = get(api, '/api/parts?q=PA1')['groups']
+    assert len(g) == 1 and g[0]['name'] == 'Test pair' and {c['code'] for c in g[0]['codes']} == {'9Z9-001', 'PA,1', 'PB-2'}
+
+
+def find_ids(db, code):
+    db.cur.execute('select column_value from table(mm_parts.find(:c))', c=code)
+    return [r[0] for r in db.cur.fetchall()]
