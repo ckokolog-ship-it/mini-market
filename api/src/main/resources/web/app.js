@@ -14,7 +14,7 @@ const RANK = { CASHIER: 1, MANAGER: 2, ADMIN: 3 };
 const MENU = [
   ['Πωλήσεις', [['#/pos', 'Ταμείο', 'CASHIER'], ['#/sco', 'Αυτόματα ταμεία', 'CASHIER'], ['#/tiles', 'Κουμπιά ταμείου', 'MANAGER'], ['#/orders', 'Παραγγελίες', 'CASHIER'], ['#/deliveries', 'Διανομές', 'MANAGER'],
     ['#/driver', 'Διανομή (οδηγός)', 'CASHIER']]],
-  ['Αποθήκη', [['#/items', 'Είδη', 'CASHIER'], ['#/labels', 'Ετικέτες', 'CASHIER'], ['#/counts', 'Απογραφή', 'CASHIER'], ['#/scratch', 'Σκρατς', 'MANAGER'], ['#/expiry', 'Λήξεις', 'MANAGER'],
+  ['Αποθήκη', [['#/items', 'Είδη', 'CASHIER'], ['#/labels', 'Ετικέτες', 'CASHIER'], ['#/counts', 'Απογραφή', 'CASHIER'], ['#/order-suggest', 'Πρόταση παραγγελίας', 'MANAGER'], ['#/scratch', 'Σκρατς', 'MANAGER'], ['#/expiry', 'Λήξεις', 'MANAGER'],
     ['#/warehouses', 'Αποθήκες', 'MANAGER']]],
   ['Διαχείριση', [['#/users', 'Χρήστες', 'ADMIN'], ['#/roles', 'Ρόλοι και δικαιώματα', 'ADMIN'], ['#/audit', 'Ιστορικό ενεργειών', 'ADMIN'], ['#/monitor', 'Παρακολούθηση υπηρεσιών', 'ADMIN']]],
   ['Γραφείο', [['#/docs', 'Τιμολόγια', 'MANAGER'], ['#/payments', 'Εισπράξεις', 'MANAGER'], ['#/bank', 'Τράπεζες', 'MANAGER'],
@@ -845,6 +845,91 @@ function minTable(rows) {
     ['Τελευταίος προμηθευτής', 'hide-phone']],
   rows.map((x) => el('tr', {}, el('td', { class: 'hide-phone' }, x.category), el('td', {}, x.code), el('td', { class: 'wrap' }, x.name),
     num(x.stock, qty), num(x.min_stock, qty), num(x.missing, qty), el('td', { class: 'hide-phone' }, x.supplier || ''))));
+}
+
+// the order proposal (πρόταση παραγγελίας): for each supplier its items, from what they sold in the last days:
+// the average a day × (the days until the goods come + the days they must last) + the minimum, less the stock
+// and what is already ordered; the quantities changed by hand, then into the draft DPA of the supplier
+async function suggestPage(params) {
+  const days = el('input', { type: 'number', name: 'days', min: 1, max: 366, class: 'w6', value: params.get('days') || '' });
+  const cover = el('input', { type: 'number', name: 'cover', min: 0, max: 366, class: 'w6', value: params.get('cover') || '' });
+  const all = el('input', { type: 'checkbox', name: 'all', checked: params.get('all') === 'Y' });
+  const head = el('p', { class: 'muted' });
+  const out = el('div');
+  const can = act('ORDER_SUGGEST', 'ORDER');
+  const go = async () => {
+    try {
+      const q = new URLSearchParams();
+      if (days.value) q.set('days', days.value);
+      if (cover.value) q.set('cover', cover.value);
+      if (all.checked) q.set('all', 'Y');
+      const r = await api('order-suggest?' + q);
+      days.placeholder = r.days;
+      cover.placeholder = r.cover;
+      head.textContent = `Οι πωλήσεις των τελευταίων ${r.days} ημερών· να φτάνουν για ${r.cover} ημέρες μετά την παράδοση `
+        + `(σε ${r.lead} ημέρες, αν ο προμηθευτής δεν έχει δικές του)· μαζί και το ελάχιστο απόθεμα, μείον απόθεμα και ό,τι έχει ήδη παραγγελθεί.`;
+      if (!r.suppliers.length) {
+        out.replaceChildren(el('p', { class: 'muted panel' }, 'Τίποτα για παραγγελία: όλα τα είδη φτάνουν.'));
+        return;
+      }
+      out.replaceChildren(...r.suppliers.map((s) => supplierBox(s, r)));
+    } catch (e) { fail(e); }
+  };
+  const supplierBox = (s, r) => {
+    const inputs = [];
+    const total = el('strong');
+    const sum = () => {
+      total.textContent = money(inputs.reduce((a, [x, i]) => a + (Number(i.value) || 0) * (x.cost || 0), 0));
+    };
+    const lead = el('input', { type: 'number', min: 0, max: 365, class: 'w6', 'aria-label': 'Ημέρες παράδοσης', value: s.lead_days ?? '', placeholder: r.lead });
+    const rows = s.rows.map((x) => {
+      const q = el('input', {
+        type: 'number', min: 0, step: x.unit === 'PCS' ? 1 : 0.001, class: 'w6', value: x.suggest, 'aria-label': 'Παραγγελία ' + x.code,
+        oninput: sum, disabled: !can,
+      });
+      inputs.push([x, q]);
+      return el('tr', { 'data-item': x.item_id, class: x.suggest > 0 ? null : 'muted' },
+        el('td', {}, x.code), el('td', { class: 'wrap' }, x.name),
+        num(x.sold, qty, 'num hide-phone'), num(x.per_day, qty, 'num hide-phone'), num(x.stock, qty), num(x.min_stock, qty, 'num hide-phone'),
+        num(x.on_order, qty), num(x.need, qty, 'num hide-phone'), el('td', { class: 'num' }, q));
+    });
+    sum();
+    return el('section', { class: 'panel', 'data-supplier': s.id },
+      el('h2', {}, s.name),
+      table([['Κωδικός'], ['Περιγραφή'], ['Πουλήθηκαν', 'num hide-phone'], ['Την ημέρα', 'num hide-phone'], ['Απόθεμα', 'num'],
+        ['Ελάχιστο', 'num hide-phone'], ['Παραγγελμένα', 'num'], ['Χρειάζονται', 'num hide-phone'], ['Παραγγελία', 'num']], rows),
+      el('div', { class: 'row' },
+        el('span', {}, 'Αξία στο κόστος: ', total),
+        can ? el('label', {}, 'Ημέρες παράδοσης', lead) : null,
+        can ? el('button', {
+          type: 'button',
+          onclick: async () => {
+            try {
+              await api('order-suggest/lead', { supplier_id: s.id, lead_days: lead.value === '' ? null : Number(lead.value) });
+              toast('Οι ημέρες παράδοσης άλλαξαν'); go();
+            } catch (e) { fail(e); }
+          },
+        }, 'Αλλαγή') : null,
+        can ? el('button', {
+          type: 'button', class: 'primary',
+          onclick: async () => {
+            const lines = inputs.map(([x, i]) => ({ item_id: x.item_id, qty: Number(i.value) || 0 })).filter((l) => l.qty > 0);
+            if (!lines.length) { toast('Καμία ποσότητα', true); return; }
+            try {
+              const d = await api('order-suggest', { supplier_id: s.id, lines });
+              toast(`${d.lines} είδη στην παραγγελία`);
+              location.hash = '#/doc/' + d.doc_id;
+            } catch (e) { fail(e); }
+          },
+        }, s.draft_id ? 'Πρόσθεσε στην πρόχειρη παραγγελία' : 'Φτιάξε παραγγελία') : null,
+        s.draft_id ? el('a', { href: '#/doc/' + s.draft_id }, 'η πρόχειρη παραγγελία ›') : null));
+  };
+  show(el('h1', {}, 'Πρόταση παραγγελίας'), head,
+    el('form', { class: 'panel row', onsubmit: (ev) => { ev.preventDefault(); go(); } },
+      el('label', {}, 'Ημέρες πωλήσεων', days), el('label', {}, 'Ημέρες κάλυψης', cover),
+      el('label', { class: 'check' }, all, ' και όσα δεν χρειάζονται'),
+      el('button', { class: 'primary', type: 'submit' }, 'Υπολογισμός')), out);
+  await go();
 }
 
 // -- the summary of a day (σύνοψη ημέρας), after the Z: the Z of the registers, the sales and their VAT,
@@ -4157,6 +4242,7 @@ function render() {
     case 'reports': return p[1] === 'year-end' ? need('YEAR_END', () => yearEndPage(params)) : need(REPORT[p[1]] || 'NONE', () => reportPage(p[1], params));
     case 'bank': return need('BANK', () => (p[2] === 'reconcile' ? bankReconcilePage(p[1], params) : p[1] ? bankAccountPage(p[1], params) : bankPage()));
     case 'counts': return need('COUNTS', () => countsPage());
+    case 'order-suggest': return need('ORDER_SUGGEST', () => suggestPage(params));
     case 'scratch': return need('SCRATCH', () => scratchPage());
     case 'dash': return need('DASH', () => dashPage());
     case 'day': return need('DAY', () => dayPage(params));

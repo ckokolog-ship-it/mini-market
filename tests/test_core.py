@@ -168,6 +168,8 @@ def cleanup(c):
               "(select id from mm_supplier where name like 'Test %'))")
     c.execute(f'delete from mm_item where id in ({TEST_ITEMS})')
     c.execute("delete from mm_customer where name like 'Test %'")
+    c.execute("update mm_item set order_supplier_id = null where order_supplier_id in "
+              "(select id from mm_supplier where name like 'Test %')")      # (MM_SUGGEST)
     c.execute("delete from mm_supplier where name like 'Test %'")
 
 

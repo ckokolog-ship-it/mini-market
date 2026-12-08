@@ -122,6 +122,7 @@ final class Rights {
                 case "dash" -> need(u, "DASH", null, "R");
                 case "monitor" -> need(u, "MONITOR", null, "R");
                 case "bank" -> need(u, "BANK", null, "R");
+                case "order-suggest" -> need(u, "ORDER_SUGGEST", null, "R");
                 case "reports" -> {
                     if (n == 2 && report(p[1]) != null) {          // (another: not found)
                         need(u, report(p[1]), null, "R");
@@ -174,6 +175,7 @@ final class Rights {
             case "bank" -> need(u, "BANK", n == 1 || "open".equals(a2) || "attach".equals(a2) ? "ACCOUNTS"
                     : "import".equals(a2) || "auto-match".equals(a2) ? "RECONCILE" : "MOVE", "W");
             case "bank-moves" -> need(u, "BANK", "MOVE", "W");
+            case "order-suggest" -> need(u, "ORDER_SUGGEST", "ORDER", "W");
             case "bank-stmt" -> {
                 need(u, "BANK", "RECONCILE", "W");
                 if ("payment".equals(a2)) {
