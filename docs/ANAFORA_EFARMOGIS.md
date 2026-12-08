@@ -37,6 +37,7 @@
 | **Κάρτες κινητής** `CARDS` |  | `MM_CARDS` | N | W | πεδίο `PIN` PIN (N/W)<br>ενέργεια `LOAD` Φόρτωση (N/W) |
 | **Ετικέτες** `LABELS` | `#/labels` |  | W | W |  |
 | **Απογραφή** `COUNTS` | `#/counts` |  | W | W | ενέργεια `CREATE` Νέα (N/W)<br>ενέργεια `POST` Καταχώριση (N/W)<br>ενέργεια `CANCEL` Ακύρωση (N/W) |
+| **Πρόταση παραγγελίας** `ORDER_SUGGEST` | `#/order-suggest` |  | N | W | ενέργεια `ORDER` Παραγγελία στον προμηθευτή (N/W) |
 | **Σκρατς** `SCRATCH` | `#/scratch` |  | N | W | ενέργεια `LOAD` Φόρτωση πακέτου (N/W)<br>ενέργεια `RETURN` Επιστροφή πακέτου (N/W)<br>ενέργεια `GAME` Εκδόσεις (N/W) |
 | **Λήξεις** `EXPIRY` | `#/expiry` |  | N | W | ενέργεια `WITHDRAW` Απόσυρση (N/W) |
 | **Αποθήκες** `WAREHOUSES` | `#/warehouses` |  | N | W | πεδίο `VALUE` Αξία (N/W)<br>ενέργεια `CREATE` Νέα (N/W)<br>ενέργεια `MIN` Ελάχιστο υποκαταστήματος (N/W)<br>ενέργεια `TRANSFER` Δελτίο από το κεντρικό (N/W) |
@@ -474,6 +475,17 @@ The page of the shop for its customers (/shop/, the WiFi of the shop): no login.
   POST /api/shop/orders/{token}/cancel       cancelled, while the shop has not confirmed it
 ```
 
+### Suggest.java
+
+The order proposal (db/MM_SUGGEST.sql, the page #/order-suggest, ORDER_SUGGEST): for each supplier, its items with what they sold, their stock, what is already ordered, and what to order.
+
+```
+  GET  /api/order-suggest?supplier=&amp;days=&amp;cover=&amp;all=Y   the suppliers and their items (all=Y: all that sold)
+  POST /api/order-suggest                 {supplier_id, lines: [{item_id, qty}]}: more into its draft DPA
+                                          (a new one when there is none)                     (ORDER_SUGGEST.ORDER)
+  POST /api/order-suggest/lead            {supplier_id, lead_days}: the days until its goods come (ORDER_SUGGEST.ORDER)
+```
+
 ### Tiles.java
 
 The buttons of the till (a cafe: coffees, juices, sweets without a barcode): groups of buttons, in each the items as tiles, and the short number of an item (PLU, typed at the till instead of a scan). Every rule is in mm_core (tile_group_save, tile_add, tile_move, set_plu ...); errors MM-132. The page: the recipe of each tile ("recipe", its cost by the last price of each material "recipe_cost"), the materials of each option ("components"). The till: each tile has the ids of its groups of options ("option_groups"), the groups with their active options in "options". The page: every group of options, its options, and the groups of each tile. Each POST returns the page again, as GET /api/tiles.
@@ -667,6 +679,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_sco.py` (18) | the self-checkouts (db/MM_SCO.sql) in a live database. |
 | `test_scratch.py` (1) | the scratch tickets in packs (MM_SCRATCH_GAME, mm_core.load_pack, scratch_prize; the REST of Scratch.java and the till): a game and its item; a pack loaded from the barcode of one of its tickets (game 4 digits, pack 7, ticket 3): its tickets as serials, the stock; at the till a scan sells that very ticket, a second scan says it is sold; a prize paid from the drawer; what is refused. |
 | `test_serials.py` (11) | the cards of mobile phones (items with serial numbers) in MM_CORE, and their PINs (MM_PIN, encrypted). Needs EXECUTE on DBMS_CRYPTO (db/GRANT_CRYPTO.sql). |
+| `test_suggest.py` (4) | the order proposal (db/MM_SUGGEST.sql, Suggest.java, the page #/order-suggest) in a live database and a mm-api of the tests. |
 | `test_tiles.py` (4) | the buttons of the till (a cafe: coffees, juices, sweets without a barcode): MM_TILE_GROUP, MM_TILE and MM_ITEM.PLU, the rules of mm_core (tile_group_save, tile_add, tile_move, tile_delete, set_plu, find_item by PLU; errors MM-132), the REST of Tiles.java (the page Κουμπιά ταμείου, the rights of TILES) and of the till (GET /api/pos/tiles, POST /api/pos/{register}/item): a receipt from the buttons, posted, the database still adding up (MM_CHECK); the pages in a browser (tests/tiles_check.js). |
 | `test_transfer.py` (2) | the transfer between two warehouses (Δελτίο ενδοδιακίνησης, DEN; mm_core.new_doc with p_to_warehouse_id, add_line at cost, post_doc, cancel_doc; FIFO): bought at two costs into the main one, sent to a branch: its lines at the cost of each layer (x at a, y at b), no VAT; posted, out of the one and into the other with the same layers and costs; sold there at those costs; a transfer cancelled: back in both; FIFO built again, the same; not a sale (no profit, no VAT); what is refused. |
 | `test_variants.py` (5) | clothes and shoes: a model and its variants (a colour and/or a size), each an item of its own; the model is not sold, counted, reserved or put in a basket; its price goes to its variants; a promotion on the model holds for its variants. |

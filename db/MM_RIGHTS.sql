@@ -399,6 +399,7 @@ begin
   scr('CARDS', 'STORE', 'Κάρτες κινητής', null, 'MM_CARDS', 40, 'F:PIN:PIN;A:LOAD:Φόρτωση');
   scr('LABELS', 'STORE', 'Ετικέτες', '#/labels', null, 50);
   scr('COUNTS', 'STORE', 'Απογραφή', '#/counts', null, 60, 'A:CREATE:Νέα;A:POST:Καταχώριση;A:CANCEL:Ακύρωση');
+  scr('ORDER_SUGGEST', 'STORE', 'Πρόταση παραγγελίας', '#/order-suggest', null, 65, 'A:ORDER:Παραγγελία στον προμηθευτή');
   scr('SCRATCH', 'STORE', 'Σκρατς', '#/scratch', null, 70, 'A:LOAD:Φόρτωση πακέτου;A:RETURN:Επιστροφή πακέτου;A:GAME:Εκδόσεις');
   scr('EXPIRY', 'STORE', 'Λήξεις', '#/expiry', null, 80, 'A:WITHDRAW:Απόσυρση');
   scr('WAREHOUSES', 'STORE', 'Αποθήκες', '#/warehouses', null, 90,
@@ -438,7 +439,7 @@ begin
 
   grants('CASHIER', 'POS:W;POS.WAREHOUSE:N;POS.SETTINGS:N;SCO_MONITOR:W;SCO_MONITOR.SIM:N;ORDERS:W;ORDERS.NOTE:N;RESERVATIONS:W;ITEMS:R;ITEMS.COST:N;ITEMS.FIFO:N;'
                     || 'LABELS:W;COUNTS:W;COUNTS.CREATE:N;COUNTS.POST:N;COUNTS.CANCEL:N');
-  grants('MANAGER', 'BANK:W;YEAR_END:R;SCO_MONITOR:W;REP_SCO:R;DASH:R;DELIVERIES:W;DRIVER:W;TILES:W;REP_CONSUMPTION:R;REP_SALES_BY:R;POS:W;ORDERS:W;RESERVATIONS:W;PROMOS:W;ITEMS:W;VARIANTS:W;KITS:W;CARDS:W;LABELS:W;COUNTS:W;'
+  grants('MANAGER', 'ORDER_SUGGEST:W;BANK:W;YEAR_END:R;SCO_MONITOR:W;REP_SCO:R;DASH:R;DELIVERIES:W;DRIVER:W;TILES:W;REP_CONSUMPTION:R;REP_SALES_BY:R;POS:W;ORDERS:W;RESERVATIONS:W;PROMOS:W;ITEMS:W;VARIANTS:W;KITS:W;CARDS:W;LABELS:W;COUNTS:W;'
                     || 'SCRATCH:W;EXPIRY:W;WAREHOUSES:W;DOCS:W;PAYMENTS:W;CUSTOMERS:W;SUPPLIERS:W;LEDGERS:W;'
                     || 'DAY:R;CHART:R;REP_SALES:R;REP_VAT:R;REP_MIN_STOCK:W;TRIAL_ITEMS:R;TRIAL_CUSTOMERS:R;'
                     || 'TRIAL_SUPPLIERS:R;PROFIT:R;STOCK_VALUE:W;REPORTS_PDF:R');
