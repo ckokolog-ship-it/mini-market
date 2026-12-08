@@ -306,6 +306,7 @@ svg.chart { display: block; max-width: 100%; }
 .dash-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 12px; align-items: start; }
 .dash-side { display: flex; flex-direction: column; gap: 12px; }
 .dash-side .panel { margin: 0; min-width: 0; overflow-x: auto; }
+.expired-note { color: var(--bad); font-size: .9em; }
 .dash-warn { margin: 0; padding-left: 18px; line-height: 1.8; }
 td.mon-up { color: var(--good); font-weight: 600; white-space: nowrap; }
 td.mon-down { color: var(--bad); font-weight: 600; white-space: nowrap; }

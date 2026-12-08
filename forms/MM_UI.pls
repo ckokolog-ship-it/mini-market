@@ -611,12 +611,23 @@ PACKAGE BODY ui IS
         n := mm_core.sell_serials(v, s, nvl(num('CTL.L_QTY'), 1));
       ELSE
         n := mm_core.add_line(v, s, nvl(num('CTL.L_QTY'), 1), num('CTL.L_PRICE'), nvl(num('CTL.L_DISC'), 0));
+        IF name_in('CTL.L_EXP') IS NOT NULL THEN       -- (goods received: their date of expiry)
+          mm_core.set_expiry(n, date_in('CTL.L_EXP'));
+        END IF;
       END IF;
       forms_ddl('COMMIT');
+      copy('', 'CTL.L_EXP');
       copy('', 'CTL.L_ITEM_ID');
       copy('', 'CTL.L_ITEM_TEXT');
       copy('', 'CTL.L_PRICE');
       copy('', 'CTL.L_DISC');
+      show_only(v);
+    -- the date of expiry of the line chosen (goods received; empty: none)
+    ELSIF p_item = 'CTL.SETEXP' THEN
+      v := num('DOC.ID');
+      mm_core.set_expiry(num('DL.ID'), date_in('CTL.L_EXP'));
+      forms_ddl('COMMIT');
+      copy('', 'CTL.L_EXP');
       show_only(v);
     ELSIF p_item = 'CTL.DELLINE' THEN
       v := num('DOC.ID');

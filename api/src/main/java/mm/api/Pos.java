@@ -577,7 +577,8 @@ final class Pos {
                     select l.id, l.line_no, i.code, i.name, i.unit, i.serial_tracked, l.qty, l.price, l.discount,
                            l.total, l.options,
                            (select listagg(s.serial, ', ') within group (order by s.serial) from mm_serial s
-                            where s.out_line_id = l.id) serials
+                            where s.out_line_id = l.id) serials,
+                           mm_core.expired_qty(l.item_id, (select warehouse_id from mm_doc where id = l.doc_id)) expired
                     from mm_doc_line l join mm_item i on i.id = l.item_id
                     where l.doc_id = ? order by l.line_no""", d));
             out.put("receipt", r);

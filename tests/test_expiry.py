@@ -136,3 +136,49 @@ def test_expiry_by_warehouse(api, milk, users):
     db.cur.execute('select warehouse, to_char(expires, \'YYYY-MM-DD\'), left_ from mm_expiry where item_id = :i', i=item)
     assert sorted(db.cur.fetchall()) == sorted([('K', iso(5), 6), (wcode, iso(5), 1)])
     assert db.one("select count(*) from mm_check where what in ('FIFO', 'FIFO_WH')")[0] == 0
+
+
+def test_expired_sale(api, milk, users):
+    """a sale of an item with expired goods left (FIFO would take them first): shown by its line (WARN, the
+    default); refused with EXPIRED_SALE BLOCK, its line and its posting (MM-196), until they are taken out"""
+    db, ids, item, code = milk
+    d = post(api, '/api/docs', {'doc_type': 'DPA', 'supplier_id': ids['supplier']})['id']
+    post(api, '/api/docs/%d/lines' % d, {'code': code, 'qty': 3, 'expires': iso(-2)})
+    post(api, '/api/docs/%d/lines' % d, {'code': code, 'qty': 5, 'expires': iso(40)})
+    post(api, '/api/docs/%d/post' % d)
+    main = db.fn('main_warehouse', int)
+    assert db.fn('expired_qty', float, item) == 3 and db.fn('expired_qty', float, item, main) == 3
+    # WARN: the line goes in, with what is expired; not on a purchase
+    s = post(api, '/api/docs', {'doc_type': 'DAP', 'customer_id': ids['customer']})['id']
+    r = post(api, '/api/docs/%d/lines' % s, {'code': code, 'qty': 1})
+    assert r['lines'][0]['expired'] == 3
+    p = post(api, '/api/docs', {'doc_type': 'DPA', 'supplier_id': ids['supplier']})['id']
+    assert post(api, '/api/docs/%d/lines' % p, {'code': code, 'qty': 1})['lines'][0]['expired'] is None
+    post(api, '/api/docs/%d/delete' % p)
+    # the till: by its line too
+    test_core.close_open_z(db, ids['reg'])
+    post(api, '/api/pos/tst/open', {'cash': 0}, token='CASHIER')
+    r = post(api, '/api/pos/tst/scan', {'code': code}, token='CASHIER')
+    assert [x['expired'] for x in r['receipt']['lines']] == [3]
+    # BLOCK: no line, no posting
+    db.cur.execute("insert into mm_setting (name, value) values ('EXPIRED_SALE', 'block')")
+    db.commit()
+    try:
+        e = post(api, '/api/docs/%d/lines' % s, {'code': code, 'qty': 1}, status=400)
+        assert e['error'] == 'MM-196' and 'ληγμένα' in e['message'], e
+        assert post(api, '/api/docs/%d/post' % s, status=400)['error'] == 'MM-196'
+        assert post(api, '/api/pos/tst/scan', {'code': code}, token='CASHIER', status=400)['error'] == 'MM-196'
+        # a purchase, a transfer: as before
+        p = db.fn('new_doc', int, 'DPA', p_supplier_id=ids['supplier'])
+        db.fn('add_line', int, p, item, 1)
+        db.conn.rollback()
+        # taken out: sold
+        f = [x for x in get(api, '/api/expiry')['rows'] if x['item_id'] == item and x['days_left'] < 0][0]
+        post(api, '/api/expiry/withdraw', {'fifo_id': f['fifo_id'], 'qty': 3})
+        assert db.fn('expired_qty', float, item) == 0
+        r = post(api, '/api/docs/%d/post' % s)
+        assert r['status'] == 'P' and r['lines'][0]['expired'] is None
+    finally:
+        db.cur.execute("delete from mm_setting where name = 'EXPIRED_SALE'")
+        db.commit()
+    test_core.close_open_z(db, ids['reg'])

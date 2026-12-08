@@ -48,6 +48,11 @@ create or replace package mm_core as
   -- the date a line of goods received expires (a draft that brings stock from a supplier: DPA, TAD);
   -- null: none. What is left of them: MM_EXPIRY
   procedure set_expiry(p_line_id number, p_expires date);
+  -- what is left of an item, expired (layers of FIFO with a date before today), in a warehouse (null: all).
+  -- A sale of an item with some (DAP, TDA, ALP, ...: out of the stock): MM_SETTING EXPIRED_SALE BLOCK
+  -- refuses its line and its posting (MM-196: to be taken out first, on the page Λήξεις); else (WARN, the
+  -- default) the pages show it by the line
+  function expired_qty(p_item_id number, p_warehouse_id number default null) return number;
   procedure delete_line(p_line_id number);
   procedure recalc(p_doc_id number);                     -- a draft sale: reprice first
   procedure reprice(p_doc_id number);                    -- the promotions and the discount of the document
@@ -727,6 +732,26 @@ create or replace package body mm_core as
       raise;
   end;
 
+  -- a sale out of the stock of an item with expired goods left: refused when the shop says so (EXPIRED_SALE)
+  procedure check_expired(d mm_doc%rowtype, t mm_doc_type%rowtype, p_item_id number) is
+    v varchar2(400);
+    n number;
+    c varchar2(40);
+  begin
+    if not (t.side = 'S' and t.stock_sign = -1) then
+      return;
+    end if;
+    select max(upper(trim(value))) into v from mm_setting where name = 'EXPIRED_SALE';
+    if nvl(v, 'WARN') <> 'BLOCK' then
+      return;
+    end if;
+    n := expired_qty(p_item_id, d.warehouse_id);
+    if n > 0 then
+      select code into c from mm_item where id = p_item_id;
+      fail(96, 'Το ' || c || ' έχει ' || n || ' ληγμένα στην αποθήκη: πρώτα η απόσυρσή τους (Λήξεις)');
+    end if;
+  end;
+
   function add_line(p_doc_id number, p_item_id number, p_qty number,
                     p_price number default null, p_discount number default 0) return number is
     d mm_doc%rowtype := draft(p_doc_id);
@@ -751,6 +776,7 @@ create or replace package body mm_core as
     end if;
     not_model(p_item_id);
     check_max(p_doc_id, p_item_id, p_qty);
+    check_expired(d, t, p_item_id);
     if t.side = 'T' then                        -- a transfer: at cost, by the layers; no VAT
       if i.kit = 'Y' then
         fail(94, 'Το σετ ' || i.code || ' δεν μεταφέρεται: μεταφέρονται τα είδη του');
@@ -772,6 +798,15 @@ create or replace package body mm_core as
     returning id into id_;
     recalc(p_doc_id);
     return id_;
+  end;
+
+  function expired_qty(p_item_id number, p_warehouse_id number default null) return number is
+    n number;
+  begin
+    select nvl(sum(left_), 0) into n from mm_fifo
+    where item_id = p_item_id and (p_warehouse_id is null or warehouse_id = p_warehouse_id)
+      and left_ > 0 and expires < trunc(sysdate);
+    return n;
   end;
 
   procedure set_expiry(p_line_id number, p_expires date) is
@@ -1086,6 +1121,7 @@ create or replace package body mm_core as
     end if;
     for x in (select distinct item_id from mm_doc_line where doc_id = p_doc_id) loop
       check_max(p_doc_id, x.item_id, 0);
+      check_expired(d, t, x.item_id);
     end loop;
     -- a line of cards: as many serials as its quantity (a kind that moves the stock)
     for l in (select l.id, l.qty, i.code from mm_doc_line l join mm_item i on i.id = l.item_id
