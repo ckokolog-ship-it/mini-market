@@ -53,11 +53,11 @@ def api():
         subprocess.run(['mvn', '-q', '-B', 'package'], cwd=os.path.join(ROOT, 'api'), check=True)
     user, rest = DSN.split('/', 1)
     pw, where = rest.rsplit('@', 1)
-    with socket.socket() as s:
-        s.bind(('127.0.0.1', 0))
-        port = s.getsockname()[1]
     global AADE
     AADE = fake_aade.Aade()                                # myDATA: a little AADE of the tests
+    with socket.socket() as s:                             # (after it: else it could take the same free port)
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
     conf = os.path.join(tempfile.mkdtemp(prefix='mmaade-'), 'mydata.properties')
     with open(conf, 'w') as f:
         f.write('url=%s\nuser=%s\nkey=%s\n' % (AADE.url, fake_aade.USER, fake_aade.KEY))
