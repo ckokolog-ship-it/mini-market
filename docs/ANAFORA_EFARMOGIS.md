@@ -55,6 +55,7 @@
 | **Προμηθευτές** `SUPPLIERS` | `#/partners/suppliers` | `MM_SUPPLIERS` | N | W | πεδίο `AFM` ΑΦΜ (N/W)<br>πεδίο `CONTACT` Τηλέφωνο, email, διεύθυνση (N/W)<br>πεδίο `BALANCE` Υπόλοιπο (N/W)<br>ενέργεια `CREATE` Νέος (N/W) |
 | **Καρτέλες** `LEDGERS` |  | `MM_LEDGER` | N | W |  |
 | **Λογιστικοποίηση** `GL` | `#/gl` |  | N | W | ενέργεια `SEND` Αποστολή στη λογιστική (N/W)<br>ενέργεια `RULES` Κανόνες λογαριασμών (N/W) |
+| **Ώρες στη μισθοδοσία** `PY` | `#/py` |  | N | W | ενέργεια `SEND` Αποστολή στη μισθοδοσία (N/W)<br>ενέργεια `MAP` Ταμίας και εργαζόμενος (N/W) |
 
 ### Αναφορές
 
@@ -129,6 +130,8 @@ The endpoints (JSON). Dates in and out as YYYY-MM-DD; a period: ?from=&to= (from
   /api/bank   /api/bank/{code}             the bank accounts, the ledger of one (BANK, Bank.java)
   /api/gl   /api/gl/{D|Z|P}/{id}   POST /api/gl/send   /api/gl/map   the documents into the general ledger of
                                            the bank: what is to be done, an entry, sent; the rules (GL, Gl.java)
+  /api/py   /api/py/employees   POST /api/py/map   POST /api/py/send   the shifts into the payroll of the bank:
+                                           who is who, the shifts to go, sent (PY, Py.java)
   /api/monitor                             the services watched, their state (MONITOR, Monitor.java)
   /api/backup                              the last backup (db/backup.ps1, db/backup.sh): state OK, OLD, FAILED,
                                            NEVER; os: windows or linux, of this server (MANAGER)
@@ -466,6 +469,18 @@ The till of the pages (as the form MM_POS): a register by its code, its Z, the d
                                              (less a deposit of its order) and the change
 ```
 
+### Py.java
+
+The shifts of the cashiers into the payroll of the bank: each shift ended an entry of hours in and out (PY_TIME) of the employee of its user, through the REST of bk-api (/api/payroll/employees/{id}/time), once (its source MM:SHIFT:15: the payroll gives back the hours it has, if asked again). What goes: db/MM_PY.sql. The account of the bank: that of the general ledger (gl.properties, Gl.java); its user a MANAGER of the bank.
+
+```
+  GET  /api/py                         configured or not; the shifts to go (those of users with no employee too);
+                                       who is who; the last sent
+  GET  /api/py/employees?employer=     the employees of the payroll (to choose one for a user)
+  POST /api/py/map {username, employee_id, name}   the employee of a user (none: taken away)
+  POST /api/py/send {shifts: [id]}     sent (none given: all that can go); each its result
+```
+
 ### Rights.java
 
 The rights of a user (MM_RIGHTS: its roles, the screens, their fields and actions) on the calls of the service: each call is a screen (read: R) or an action of it (W), checked before it runs (403 forbidden); the fields of a screen the user may not read: null in what it returns.
@@ -766,6 +781,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_places.py` (2) | where a user works (mm_auth.set_place, may_use; MM_USER.WAREHOUSE_ID, REGISTER_ID): its store and its register; the till of the pages only on the registers it may use (a cashier with a register: only that one; with a store: the registers of it; a manager: of its store; an administrator: all); the users in the pages (ADMIN): one made, changed (its place, role, active, password). |
 | `test_points.py` (2) | the points of the retail customers (MM_POINTS; mm_core.new_card, card_customer, set_doc_customer, use_points, post_doc, cancel_doc): a card (EAN-13 2990...), a receipt of a customer gives points by its total, points used as the discount of a receipt (its VAT right), a receipt cancelled gives them back; what is refused. The settings POINTS_PER_EURO, POINT_VALUE, POINTS_MIN. |
 | `test_promos.py` (9) | the promotions of MM_CORE.REPRICE on a draft sale, at each change: % off, buy N get M free (the cheapest pieces), a bundle for a price, one promotion a line (bundle, then N+M, then the best %), and the discount of the whole document spread by value (the VAT of each rate right). |
+| `test_py.py` (2) | the shifts of the cashiers into the payroll of the bank (db/MM_PY.sql, mm-api Py.java): who is who (a user, its employee there), the shifts ended to go, sent through the REST to a little bank (fake_ledger.py): once, again with the hours it has; what does not go (no employee, over 24 hours); who may. |
 | `test_recipes.py` (5) | the recipes of the cafe: a coffee is a kit never assembled (MM_KIT_COMPONENT), each sale takes its materials by FIFO; the materials of an option (MM_OPTION_COMPONENT, mm_core.option_component): more of one (a shot of coffee) or less of one of the recipe (oat milk instead of the fresh), never below 0; a cancel gives them back exactly; the cost of the line its materials; the REST of the page (the recipe of a tile, its cost; the materials of an option). |
 | `test_reports.py` (6) | the reports (reports/mkreports.py): the ledgers, sales, VAT, minimum stock; their XML (ASCII, every field with its source, every formula with its function, the summaries of a page only in the margin), and with MM_DSN their query and their words in the database, and the carry-over from page to page. |
 | `test_reservations.py` (9) | the reservations of MM_CORE (e.g. New Year cakes): the quantities reserved, the deposit in the cash register on its day, the delivery with a receipt that takes only the rest, the cancel with the deposit back. |

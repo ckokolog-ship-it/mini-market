@@ -124,6 +124,7 @@ final class Rights {
                 case "notify" -> need(u, "MONITOR", null, "R");
                 case "bank" -> need(u, "BANK", null, "R");
                 case "gl" -> need(u, "GL", null, "R");
+                case "py" -> need(u, "PY", null, "R");
                 case "order-suggest" -> need(u, "ORDER_SUGGEST", null, "R");
                 case "labels" -> need(u, "LABELS", null, "R");
                 case "parts" -> need(u, "PARTS", null, "R");
@@ -230,6 +231,7 @@ final class Rights {
             case "reports" -> need(u, "STOCK_VALUE", "COST_METHOD", "W");
             case "expiry" -> need(u, "EXPIRY", "WITHDRAW", "W");
             case "gl" -> need(u, "GL", n == 2 && "map".equals(p[1]) ? "RULES" : "SEND", "W");
+            case "py" -> need(u, "PY", n == 2 && "map".equals(p[1]) ? "MAP" : "SEND", "W");
             case "customers" -> need(u, "CUSTOMERS", "card".equals(a2) ? "CARD" : null, "W");
             case "counts" -> need(u, "COUNTS", n == 1 ? "CREATE" : "post".equals(a2) ? "POST"
                     : "cancel".equals(a2) ? "CANCEL" : null, "W");

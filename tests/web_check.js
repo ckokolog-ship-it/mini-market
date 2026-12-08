@@ -386,6 +386,12 @@ async function waitText(page, sel, text) {
     ok((await page.textContent('#gl-entry')).includes('MM:'), 'the ledger: an entry as it would go, its source');
   }
   if (SHOTS) await page.screenshot({ path: SHOTS + '/gl.png', fullPage: true });
+  // the shifts into the payroll of the bank: who is who, its employees from the little bank of the tests
+  await page.goto(BASE + '/web/#/py');
+  await waitText(page, 'main h1', 'Ώρες στη μισθοδοσία');
+  await waitText(page, '#py-users', 'Υπάλληλος Ένα (lab)');
+  ok((await page.$$('#py-users select')).length > 0, 'the payroll: each user, an employee of the payroll to choose');
+  if (SHOTS) await page.screenshot({ path: SHOTS + '/py.png', fullPage: true });
   // the costs: the gross profit by FIFO (the method of the shop), then by the last purchase, the other
   // beside it; the value of the stock; the layers of an item (FIFO) in its page
   await page.goto(BASE + '/web/#/reports/profit?from=2000-01-01');

@@ -6,6 +6,7 @@
 #
 #   sudo ./k3s/ship.sh                       the nodes 192.168.178.211 .212 .213
 #   sudo ./k3s/ship.sh --mydata              and the account of myDATA (the mydata.properties of the service here)
+#   sudo ./k3s/ship.sh --gl                  and the account of the bank: its ledger and payroll (gl.properties)
 #   sudo ./k3s/ship.sh --no-build 192.168.178.211 192.168.178.212
 #
 # The tag: the commit (git rev-parse --short HEAD): every version its own, a rollout to it and back.
@@ -13,14 +14,17 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 MYDATA_FILE=${MM_MYDATA_FILE:-/u01/app/oracle/mm-api/mydata.properties}
+GL_FILE=${MM_GL_FILE:-/u01/app/oracle/mm-api/gl.properties}
 BUILD=1
 MYDATA=
+GL=
 NODES=()
 for a in "$@"; do
   case $a in
     --no-build) BUILD= ;;
     --mydata) MYDATA=1 ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    --gl) GL=1 ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) NODES+=("$a") ;;
   esac
 done
@@ -58,5 +62,10 @@ if [ -n "$MYDATA" ]; then
   [ -f "$MYDATA_FILE" ] || die "no $MYDATA_FILE (MM_MYDATA_FILE=<the file of the account>)"
   echo "== the account of myDATA to $N1:mm-k3s/mydata.properties (deploy.sh makes it a Secret and deletes it)"
   ssh_n "$N1" 'umask 077 && cat > mm-k3s/mydata.properties' < "$MYDATA_FILE"
+fi
+if [ -n "$GL" ]; then
+  [ -f "$GL_FILE" ] || die "no $GL_FILE (MM_GL_FILE=<the file of the account of the bank>)"
+  echo "== the account of the bank to $N1:mm-k3s/gl.properties (deploy.sh makes it a Secret and deletes it)"
+  ssh_n "$N1" 'umask 077 && cat > mm-k3s/gl.properties' < "$GL_FILE"
 fi
 echo "== now on $N1:  sudo ~/mm-k3s/deploy.sh $TAG"

@@ -16,6 +16,11 @@ drop table if exists mm_part_fit purge;
 drop table if exists mm_car purge;
 drop table if exists mm_part_code purge;
 drop table if exists mm_part_group purge;
+-- the shifts into the payroll (MM_PY.sql)
+drop view if exists mm_py_todo;
+drop package if exists mm_py;
+drop table if exists mm_py_sent purge;
+drop table if exists mm_py_emp purge;
 -- the documents into the general ledger (MM_GL.sql)
 drop view if exists mm_gl_line;
 drop view if exists mm_gl_todo;
