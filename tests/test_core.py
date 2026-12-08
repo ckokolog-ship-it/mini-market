@@ -118,6 +118,12 @@ def cleanup(c):
     c.execute("delete from mm_cash_move where payment_id in (select id from mm_payment where customer_id in "
               "(select id from mm_customer where name like 'Test %') or supplier_id in "
               "(select id from mm_supplier where name like 'Test %'))")
+    # what went to the general ledger (MM_GL): of their documents, their Z, their payments
+    c.execute(f"delete from mm_gl_sent where (kind = 'D' and ref_id in ({TEST_DOCS})) or (kind = 'Z' and ref_id in "
+              "(select id from mm_z where register_id in (select id from mm_register where code = 'TST'))) "
+              "or (kind = 'P' and ref_id in (select id from mm_payment where customer_id in (select id from "
+              "mm_customer where name like 'Test %') or supplier_id in (select id from mm_supplier where name "
+              "like 'Test %') or register_id in (select id from mm_register where code = 'TST')))")
     c.execute("delete from mm_payment where customer_id in (select id from mm_customer where name like 'Test %') "
               "or register_id in (select id from mm_register where code = 'TST') "
               "or supplier_id in (select id from mm_supplier where name like 'Test %')")

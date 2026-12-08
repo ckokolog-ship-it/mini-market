@@ -7,7 +7,7 @@
 > **Κωδικοί:** κανένας δεν γράφεται εδώ ούτε σε άλλο αρχείο του repo. Όπου χρειάζεται, η εντολή τον ζητά στην οθόνη.
 > Μετά το wallet (βήμα 4) όλα συνδέονται ως `/@MM_DB`, χωρίς κωδικό.
 >
-> **Ποτέ στο git:** `.env`, `secrets/`, backups (`*.dmp`), wallets, `mydata.properties`, κωδικοί, tokens.
+> **Ποτέ στο git:** `.env`, `secrets/`, backups (`*.dmp`), wallets, `mydata.properties`, `gl.properties`, κωδικοί, tokens.
 
 ## Με μια ματιά
 

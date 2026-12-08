@@ -374,6 +374,18 @@ async function waitText(page, sel, text) {
   await page.click('#lot-recall button[type=submit]');
   await waitText(page, '#lot-found', 'Δεν βρέθηκε η παρτίδα TSTNOLOT');
   ok(page.url().includes('#/expiry?lot=TSTNOLOT'), 'a lot: looked for, the address keeps it');
+  // the general ledger of the bank (the little one of the tests): what is to go, an entry, the rules (not sent here)
+  await page.goto(BASE + '/web/#/gl');
+  await waitText(page, 'main h1', 'Λογιστικοποίηση');
+  await waitText(page, 'main', 'Λογιστική: http://127.0.0.1');
+  await page.waitForSelector('#gl-rules input[aria-label="NET S"]');
+  ok((await page.inputValue('#gl-rules input[aria-label="NET S"]')) === '70.00.00', 'the ledger: configured, its rules (the net of the sales 70.00.00)');
+  if (await page.isVisible('#gl-todo button:has-text("Άρθρο")')) {
+    await page.click('#gl-todo button:has-text("Άρθρο") >> nth=0');
+    await waitText(page, '#gl-entry', 'Χρέωση');
+    ok((await page.textContent('#gl-entry')).includes('MM:'), 'the ledger: an entry as it would go, its source');
+  }
+  if (SHOTS) await page.screenshot({ path: SHOTS + '/gl.png', fullPage: true });
   // the costs: the gross profit by FIFO (the method of the shop), then by the last purchase, the other
   // beside it; the value of the stock; the layers of an item (FIFO) in its page
   await page.goto(BASE + '/web/#/reports/profit?from=2000-01-01');

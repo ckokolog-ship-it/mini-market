@@ -62,6 +62,13 @@ if [ -f "$HERE/mydata.properties" ]; then
   echo "== the Secret mm-mydata (the file deleted)"
   $K -n $N rollout restart deploy/mm-api >/dev/null 2>&1 || true
 fi
+if [ -f "$HERE/gl.properties" ]; then
+  $K -n $N create secret generic mm-gl --from-file=gl.properties="$HERE/gl.properties" \
+    --dry-run=client -o yaml | $K apply -f - >/dev/null
+  shred -u "$HERE/gl.properties" 2>/dev/null || rm -f "$HERE/gl.properties"
+  echo "== the Secret mm-gl (the file deleted)"
+  $K -n $N rollout restart deploy/mm-api >/dev/null 2>&1 || true
+fi
 
 # the routes of the deliveries (OSRM, VROOM: their own namespace; the first time OSRM prepares the map of Attica:
 # some minutes, by itself, not waited here)

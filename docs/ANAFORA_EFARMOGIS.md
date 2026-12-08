@@ -54,6 +54,7 @@
 | **Πελάτες** `CUSTOMERS` | `#/partners/customers` | `MM_CUSTOMERS` | N | W | πεδίο `AFM` ΑΦΜ (N/W)<br>πεδίο `CONTACT` Τηλέφωνο, email, διεύθυνση (N/W)<br>πεδίο `BALANCE` Υπόλοιπο (N/W)<br>πεδίο `POINTS` Πόντοι (N/W)<br>ενέργεια `CREATE` Νέος (N/W)<br>ενέργεια `CARD` Κάρτα πόντων (N/W) |
 | **Προμηθευτές** `SUPPLIERS` | `#/partners/suppliers` | `MM_SUPPLIERS` | N | W | πεδίο `AFM` ΑΦΜ (N/W)<br>πεδίο `CONTACT` Τηλέφωνο, email, διεύθυνση (N/W)<br>πεδίο `BALANCE` Υπόλοιπο (N/W)<br>ενέργεια `CREATE` Νέος (N/W) |
 | **Καρτέλες** `LEDGERS` |  | `MM_LEDGER` | N | W |  |
+| **Λογιστικοποίηση** `GL` | `#/gl` |  | N | W | ενέργεια `SEND` Αποστολή στη λογιστική (N/W)<br>ενέργεια `RULES` Κανόνες λογαριασμών (N/W) |
 
 ### Αναφορές
 
@@ -126,6 +127,8 @@ The endpoints (JSON). Dates in and out as YYYY-MM-DD; a period: ?from=&to= (from
   /api/day?date=                             the summary of a day: its Z, sales, VAT, items, scratch, orders,
                                              myDATA, minimum stock, backup (MANAGER, Day.java)
   /api/bank   /api/bank/{code}             the bank accounts, the ledger of one (BANK, Bank.java)
+  /api/gl   /api/gl/{D|Z|P}/{id}   POST /api/gl/send   /api/gl/map   the documents into the general ledger of
+                                           the bank: what is to be done, an entry, sent; the rules (GL, Gl.java)
   /api/monitor                             the services watched, their state (MONITOR, Monitor.java)
   /api/backup                              the last backup (db/backup.ps1, db/backup.sh): state OK, OLD, FAILED,
                                            NEVER; os: windows or linux, of this server (MANAGER)
@@ -311,6 +314,17 @@ An address to its point on the map (the deliveries: the pin of an order), throug
 
 ```
   GET /api/geocode?q=                         up to 5: {name, lat, lon}, in Greece        (ORDERS or DELIVERIES)
+```
+
+### Gl.java
+
+The documents into the general ledger (γενική λογιστική) of the bank: each invoice and credit note, each Z of retail receipts, each receipt and payment an entry there, through its REST (/api/ledger/entries of bk-api), once (its source MM:TPY:15 ...: the ledger gives back the entry it has, if asked again). What goes and its lines: the views of db/MM_GL.sql, from the rules MM_GL_MAP (the accounts, the journals, the VAT codes of the ledger). The account of the ledger (never in git): the file MM_GL_CONFIG (default gl.properties in the folder of the service): url (of bk-api, e.g. http://localhost:8081), user and password (a MANAGER of the bank), company (the id of the company in the ledger). Without it nothing is sent.
+
+```
+  GET  /api/gl                        configured or not; what is to be done (SEND, REVERSE); the last sent
+  GET  /api/gl/{D|Z|P}/{id}           the entry as it would go: head and lines, balanced or not, rules missing
+  POST /api/gl/send {items: [{kind, ref_id}]}  sent (none given: all that is to be done); each its result
+  GET  /api/gl/map   POST /api/gl/map {rule, code, value, descr}   the rules (value empty: taken away)
 ```
 
 ### Http.java
@@ -738,6 +752,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_expiry.py` (5) | the expiry of the goods (MM_DOC_LINE.EXPIRES, mm_core.set_expiry, the view MM_EXPIRY; the REST of Expiry.java and the lines of Docs.java): an item received three times with dates, what is left of each by FIFO as it is sold, taken out, received again without a date; expired and expiring in N days; one taken out of the stock; what is refused. |
 | `test_fifo.py` (2) | FIFO (MM_FIFO, MM_FIFO_OUT, mm_core.stock_move and fifo_rebuild, the views MM_FIFO_VALUE and MM_MOVE_COST): an item of its own bought twice at two costs, sold (the oldest first), the sale cancelled (its layers back), sold beyond its stock (a shortage at the cost of the item), bought again (the shortage filled first), the receipt cancelled; a return of a customer; built again from the moves, the same; MM_CHECK FIFO. |
 | `test_forms.py` (35) | the forms of forms/mkforms.py, without the Forms: |
+| `test_gl.py` (4) | the documents into the general ledger of the bank (db/MM_GL.sql, mm-api Gl.java): the rules (MM_GL_MAP), the entry of each kind (an invoice on credit, a purchase paid by cash, the receipts of a Z, a receipt of money), balanced with the VAT the ledger adds; sent through the REST to a little ledger (fake_ledger.py): once, again with the one it has, the reversal of what was cancelled after; who may. |
 | `test_k3s.py` (7) | mm-api in k3s (k3s/): the scripts parse; the manifest has the image of the nodes, its password from a Secret (never in the repo), no wallet, the port 8300 outside, no token of Kubernetes; myDATA sent by one mm-api at a time (the turn of MyData). Runs everywhere. |
 | `test_kits.py` (5) | baskets and sets (kits) in MM_CORE: what one has, made before (assemble_kit) or sold before they are made (post_doc: the ready ones first, the rest from the components), the cancel back exactly. |
 | `test_ledger.py` (5) | the ledgers (MM_LEDGER): an item, a customer, a supplier for a period: the carry-over, the moves with the running balance, the totals, the balance at the end. |

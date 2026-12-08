@@ -52,6 +52,8 @@ import java.util.Optional;
  *   /api/day?date=                             the summary of a day: its Z, sales, VAT, items, scratch, orders,
  *                                              myDATA, minimum stock, backup (MANAGER, Day.java)
  *   /api/bank   /api/bank/{code}             the bank accounts, the ledger of one (BANK, Bank.java)
+ *   /api/gl   /api/gl/{D|Z|P}/{id}   POST /api/gl/send   /api/gl/map   the documents into the general ledger of
+ *                                            the bank: what is to be done, an entry, sent; the rules (GL, Gl.java)
  *   /api/monitor                             the services watched, their state (MONITOR, Monitor.java)
  *   /api/backup                              the last backup (db/backup.ps1, db/backup.sh): state OK, OLD, FAILED,
  *                                            NEVER; os: windows or linux, of this server (MANAGER)
@@ -447,6 +449,9 @@ final class Api {
         if ("expiry".equals(p[0])) {
             return Expiry.post(c, p, in);
         }
+        if ("gl".equals(p[0])) {
+            return Gl.post(c, u, p, in);
+        }
         if ("customers".equals(p[0]) && n == 3 && "card".equals(p[2])) {   // a card for the points
             long id = Http.id(p[1]);
             Db.exec(c, "declare v varchar2(20); begin v := mm_core.new_card(?); end;", id);
@@ -797,6 +802,9 @@ final class Api {
             }
             case "bank" -> {
                 return Bank.get(c, p, q);
+            }
+            case "gl" -> {
+                return Gl.get(c, p);
             }
             case "backup" -> {
                 if (n == 1) {

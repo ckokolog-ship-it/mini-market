@@ -61,6 +61,8 @@ spec:
               value: "http://vroom.routing.svc.cluster.local:8400"
             - name: MM_MYDATA_CONFIG
               value: /etc/mm/mydata.properties
+            - name: MM_GL_CONFIG            # the general ledger of the bank (gl.properties: Gl.java)
+              value: /etc/mm-gl/gl.properties
           ports:
             - containerPort: 8090
           resources:
@@ -72,6 +74,9 @@ spec:
           volumeMounts:
             - name: mydata
               mountPath: /etc/mm
+              readOnly: true
+            - name: gl
+              mountPath: /etc/mm-gl
               readOnly: true
           readinessProbe:
             httpGet:
@@ -90,6 +95,12 @@ spec:
         - name: mydata
           secret:
             secretName: mm-mydata
+            optional: true
+            defaultMode: 0440
+        # the account of the general ledger of the bank (gl.properties): optional -- without it nothing is sent
+        - name: gl
+          secret:
+            secretName: mm-gl
             optional: true
             defaultMode: 0440
 ---
