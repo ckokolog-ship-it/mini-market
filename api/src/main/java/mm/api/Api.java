@@ -269,6 +269,9 @@ final class Api {
         if ("labels".equals(p[0])) {
             return Labels.post(c, p, in);
         }
+        if ("parts".equals(p[0])) {
+            return Parts.post(c, p, in);
+        }
         if ("shifts".equals(p[0])) {
             return Shift.post(c, u, p, in);
         }
@@ -775,6 +778,9 @@ final class Api {
             }
             case "labels" -> {
                 return Labels.get(c, q);
+            }
+            case "parts" -> {
+                return Parts.get(c, p, q);
             }
             case "shifts" -> {
                 return Shift.get(c, u);

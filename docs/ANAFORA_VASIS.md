@@ -4,10 +4,10 @@
 
 ## Περιεχόμενα
 
-- [Πίνακες](#πίνακες) (70)
+- [Πίνακες](#πίνακες) (72)
 - [Όψεις](#όψεις) (33)
-- [Πακέτα](#πακέτα) (17)
-- [Triggers](#triggers) (27)
+- [Πακέτα](#πακέτα) (18)
+- [Triggers](#triggers) (28)
 - [Είδη παραστατικών](#είδη-παραστατικών)
 - [Λάθη MM-xxx](#λάθη-mm-xxx)
 
@@ -53,6 +53,8 @@
 | [`MM_OPTION_COMPONENT`](#mm_option_component) | Τα υλικά μιας επιλογής: περισσότερο ενός υλικού, ή λιγότερο ενός της συνταγής (με μείον). |
 | [`MM_OPTION_GROUP`](#mm_option_group) | Οι ομάδες επιλογών του ταμείου (ζάχαρη, γάλα, έξτρα): μία ή όσες θέλεις, υποχρεωτική, σειρά. |
 | [`MM_PARTNER_MONTH`](#mm_partner_month) | Τα σύνολα κάθε μήνα ανά πελάτη και προμηθευτή (χρέωση και πίστωση). Τα κρατούν triggers. |
+| [`MM_PART_CODE`](#mm_part_code) |  |
+| [`MM_PART_GROUP`](#mm_part_group) | the parts of cars (ανταλλακτικά, MM_PARTS.sql): a group of codes that are the same part (ισοδύναμα): the code of the maker of the car (OE) and those of the other makers (AM, aftermarket), each its brand and code; one may be an item of the shop (ITEM_ID: what is on the shelf), the others only known. NORM: the code without spaces, dashes, dots (1K0-698-151 = 1K0 698 151 = 1k0698151); a code of a brand once, in one group. REPLACED_BY: the code that replaced it (supersession: another number for the same part, maybe in another group). |
 | [`MM_PAYMENT`](#mm_payment) | Οι εισπράξεις από πελάτες και οι πληρωμές σε προμηθευτές· με ταμείο, και κίνηση στο Ζ του. |
 | [`MM_PIN_LOG`](#mm_pin_log) | Κάθε φορά που φάνηκε το PIN μιας κάρτας κινητής: ποιος, πότε, ποια κάρτα. |
 | [`MM_PIN_USER`](#mm_pin_user) | Οι χρήστες που επιτρέπεται να βλέπουν τα PIN. |
@@ -877,6 +879,39 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 - έλεγχος: `month = trunc(month, 'MM')`
 - έλεγχος: `kind in ('C', 'S')`
 
+### MM_PART_CODE
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `group_id` | NUMBER | όχι |  | FK → [`MM_PART_GROUP`](#mm_part_group) (on delete cascade) |  |
+| `brand` | VARCHAR2(40) | όχι |  |  |  |
+| `code` | VARCHAR2(40) | όχι |  |  |  |
+| `norm` | VARCHAR2(40) | όχι |  |  | (by the trigger below) |
+| `kind` | VARCHAR2(2) | όχι | 'AM' |  |  |
+| `item_id` | NUMBER | ναι |  | FK → [`MM_ITEM`](#mm_item) (on delete set null) |  |
+| `replaced_by` | NUMBER | ναι |  | FK → [`MM_PART_CODE`](#mm_part_code) (on delete set null) |  |
+| `note` | VARCHAR2(200) | ναι |  |  |  |
+
+- μοναδικό: `item_id`
+- έλεγχος: `kind in ('OE', 'AM')`
+- έλεγχος: `replaced_by <> id`
+
+### MM_PART_GROUP
+
+> the parts of cars (ανταλλακτικά, MM_PARTS.sql): a group of codes that are the same part (ισοδύναμα): the code of the maker of the car (OE) and those of the other makers (AM, aftermarket), each its brand and code; one may be an item of the shop (ITEM_ID: what is on the shelf), the others only known. NORM: the code without spaces, dashes, dots (1K0-698-151 = 1K0 698 151 = 1k0698151); a code of a brand once, in one group. REPLACED_BY: the code that replaced it (supersession: another number for the same part, maybe in another group).
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `name` | VARCHAR2(100) | όχι |  |  |  |
+| `note` | VARCHAR2(400) | ναι |  |  |  |
+| `created_at` | DATE | όχι | sysdate |  |  |
+
 ### MM_PAYMENT
 
 Οι εισπράξεις από πελάτες και οι πληρωμές σε προμηθευτές· με ταμείο, και κίνηση στο Ζ του.
@@ -1676,8 +1711,8 @@ same transaction still sees the stock before the change (the change is applied a
   function afm_ok(p_afm varchar2) return varchar2;
   function ean_ok(p_code varchar2) return varchar2;
 
-  -- an item by barcode or by code, else by its short number (PLU, the buttons of the till); null if there is
-  -- none (or it is inactive and p_active = 'Y')
+  -- an item by barcode or by code, else by its short number (PLU, the buttons of the till), else by a code
+  -- of a part of a car that is it (MM_PART_CODE); null if there is none (or it is inactive and p_active = 'Y')
   function find_item(p_code varchar2, p_active varchar2 default 'Y') return number;
 
   -- net, VAT and total of a line: the price with VAT (p_incl = 'Y') or without
@@ -2033,6 +2068,8 @@ not wait for each other; only the first move of an item in a month makes its row
 
 ### MM_NOTIFY
 
+### MM_PARTS
+
 ### MM_PIN
 
 Η κρυπτογράφηση των PIN (AES-256).
@@ -2200,6 +2237,7 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 | `MM_ITEM_AUDIT` | `MM_ITEM` | after each row insert or update | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
 | `MM_MONITOR_EVENT_NOTIFY` | `MM_MONITOR_EVENT` | after each row insert |  |
 | `MM_OBJECT_AUDIT` | `MM_OBJECT` | after each row update | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
+| `MM_PART_CODE_NORM` | `MM_PART_CODE` | before each row insert or update |  |
 | `MM_PAYMENT_AUDIT` | `MM_PAYMENT` | after each row insert or update | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
 | `MM_PAYMENT_BANK_AI` | `MM_PAYMENT` | after each row insert |  |
 | `MM_PAYMENT_BANK_AU` | `MM_PAYMENT` | after each row update |  |
@@ -2242,12 +2280,12 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 
 | Κωδικός | Μηνύματα |
 |---|---|
-| MM-101 | Ο κωδικός και το όνομα χρειάζονται<br>Ενεργός: Y ή N<br>Άγνωστο είδος παραστατικού<br>Το κανάλι θέλει κωδικό και όνομα<br>Δεν υπάρχει το είδος<br>Δεν υπάρχει ταμείο |
-| MM-102 | Το IBAN δεν είναι σωστό<br>Το παραστατικό<br>Η διεύθυνση: http:// ή https://<br>Είδος NTFY ή WEBHOOK, διεύθυνση http(s)://…<br>Στο ταμείο είναι ήδη ανοιχτή η βάρδια του<br>Η ποσότητα: 0 ή περισσότερο |
-| MM-103 | Ο λογαριασμός έχει ήδη αρχικό υπόλοιπο: ακύρωσέ το πρώτα<br>Δεν υπάρχει παραστατικό<br>Δεν υπάρχει:<br>Τι θα στέλνει: DOWN, UP, BACKUP (με κόμματα)<br>Το ταμείο δεν έχει ανοιχτή βάρδια<br>Δεν παραγγέλνεται το είδος |
+| MM-101 | Ο κωδικός και το όνομα χρειάζονται<br>Ενεργός: Y ή N<br>Άγνωστο είδος παραστατικού<br>Το κανάλι θέλει κωδικό και όνομα<br>Η ομάδα θέλει όνομα (π.χ. «Τακάκια εμπρός»)<br>Η ομάδα θέλει όνομα |
+| MM-102 | Το IBAN δεν είναι σωστό<br>Το παραστατικό<br>Η διεύθυνση: http:// ή https://<br>Είδος NTFY ή WEBHOOK, διεύθυνση http(s)://…<br>Ο κωδικός θέλει μάρκα, κωδικό (γράμματα ή ψηφία) και είδος OE ή AM<br>Στο ταμείο είναι ήδη ανοιχτή η βάρδια του |
+| MM-103 | Ο λογαριασμός έχει ήδη αρχικό υπόλοιπο: ακύρωσέ το πρώτα<br>Δεν υπάρχει παραστατικό<br>Δεν υπάρχει:<br>Τι θα στέλνει: DOWN, UP, BACKUP (με κόμματα)<br>Ο κωδικός<br>Το ταμείο δεν έχει ανοιχτή βάρδια |
 | MM-104 | Το ποσό δεν μπορεί να είναι μηδέν<br>Είδος: έξοδα, τόκοι ή άλλη· ποσό όχι μηδέν<br>Το ποσό πρέπει να είναι θετικό<br>Το<br>Είδος HEALTH ή HTTP, ενεργός Y ή N<br>Δεν υπάρχει κανάλι |
-| MM-105 | Το ταμείο δεν έχει ανοιχτό Ζ<br>Οι αγορές δεν περνούν από ταμείο<br>Δεν υπάρχει προμηθευτής |
-| MM-106 | Μεταφορά: δύο διαφορετικοί λογαριασμοί<br>Δεν υπάρχει είδος |
+| MM-105 | Το ταμείο δεν έχει ανοιχτό Ζ<br>Οι αγορές δεν περνούν από ταμείο<br>Ένας κωδικός δεν αντικαθιστά τον εαυτό του<br>Ο νέος κωδικός αντικαταστάθηκε ήδη από αυτόν<br>Δεν υπάρχει προμηθευτής |
+| MM-106 | Μεταφορά: δύο διαφορετικοί λογαριασμοί<br>Δεν υπάρχει είδος<br>Δεν υπάρχει η ομάδα<br>Δεν υπάρχει το είδος<br>Δεν υπάρχει ο κωδικός |
 | MM-107 | Δεν υπάρχει κίνηση<br>Η κίνηση έχει ήδη ακυρωθεί<br>Το είδος |
 | MM-108 | Είναι είσπραξη/πληρωμή: ακυρώνεται από τις «Εισπράξεις και πληρωμές»<br>Δεν υπάρχει γραμμή |
 | MM-109 | Τα μετρητά της είναι σε Ζ που έκλεισε: κάνε αντίστροφη κίνηση<br>Το παραστατικό δεν έχει γραμμές |
