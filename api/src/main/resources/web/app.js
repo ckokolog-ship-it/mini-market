@@ -1735,6 +1735,57 @@ function ago(secs) {          // 75 -> 1′ 15″, 7300 -> 2 ώρ. 1′, 90000 -
   if (s < 86400) return Math.floor(s / 3600) + ' ώρ. ' + Math.floor((s % 3600) / 60) + '′';
   return Math.floor(s / 86400) + ' ημ. ' + Math.floor((s % 86400) / 3600) + ' ώρ.';
 }
+// the notifications out of the pages (ειδοποιήσεις): the channels (ntfy: a phone; a web hook) and what was sent
+const NOTIFY_EVENT = { DOWN: 'Έπεσε', UP: 'Επανήλθε', BACKUP: 'Backup', TEST: 'Δοκιμή' };
+const NOTIFY_STATUS = { P: 'σε αναμονή', S: 'στάλθηκε', F: 'απέτυχε' };
+function notifyBox() {
+  const edit = act('MONITOR', 'EDIT');
+  const box = el('section', { class: 'panel', id: 'notify' });
+  const f = {
+    code: el('input', { name: 'ncode', maxlength: 30, class: 'w11', placeholder: 'π.χ. PHONE', required: true }),
+    name: el('input', { name: 'nname', maxlength: 100, placeholder: 'π.χ. Το κινητό μου', required: true }),
+    kind: el('select', { name: 'nkind' }, el('option', { value: 'NTFY' }, 'ntfy (κινητό)'), el('option', { value: 'WEBHOOK' }, 'Web hook (JSON)')),
+    url: el('input', { name: 'nurl', maxlength: 400, inputmode: 'url', placeholder: 'https://ntfy.sh/<ένα δικό σου θέμα>', required: true }),
+  };
+  const ev = ['DOWN', 'UP', 'BACKUP'].map((k) => [k, el('input', { type: 'checkbox', name: 'ev_' + k, checked: true })]);
+  const draw = (r) => {
+    box.replaceChildren(el('h2', {}, 'Ειδοποιήσεις εκτός σελίδας'),
+      el('p', { class: 'muted' }, 'Όταν πέσει ή επανέλθει μια υπηρεσία, ή όταν αποτύχει ή παλιώσει το backup, στέλνεται ειδοποίηση στο κινητό (εφαρμογή ntfy, με ένα δικό σου θέμα που δεν το μαντεύει άλλος) ή σε ένα web hook.'),
+      r.channels.length ? table([['Κανάλι'], ['Είδος'], ['Διεύθυνση', 'hide-phone'], ['Τι στέλνει'], edit ? [''] : null].filter(Boolean),
+        r.channels.map((c) => el('tr', { 'data-channel': c.code, class: c.active === 'Y' ? null : 'muted' },
+          el('td', {}, c.name, el('div', { class: 'muted' }, c.code)), el('td', {}, c.kind === 'NTFY' ? 'ntfy' : 'web hook'),
+          el('td', { class: 'hide-phone wrap' }, c.url), el('td', {}, c.events.split(',').map((e) => NOTIFY_EVENT[e]).join(', ')),
+          edit ? el('td', { class: 'row' },
+            el('button', { type: 'button', onclick: async () => { try { draw(await api(`notify/${encodeURIComponent(c.code)}/test`, {})); toast('Η δοκιμή στάλθηκε'); } catch (e) { fail(e); } } }, 'Δοκιμή'),
+            el('button', { type: 'button', onclick: () => { ['code', 'name', 'kind', 'url'].forEach((k) => { f[k].value = c[k]; }); ev.forEach(([k, i]) => { i.checked = c.events.split(',').includes(k); }); } }, 'Αλλαγή'),
+            el('button', { type: 'button', onclick: async () => { if (!confirm(`Να αφαιρεθεί «${c.name}»;`)) return; try { draw(await api(`notify/${encodeURIComponent(c.code)}/delete`, {})); } catch (e) { fail(e); } } }, 'Αφαίρεση'))
+            : null)))
+        : el('p', { class: 'muted' }, 'Κανένα κανάλι ακόμα.'),
+      edit ? el('form', {
+        class: 'row mon-form',
+        onsubmit: async (e) => {
+          e.preventDefault();
+          const events = ev.filter(([, i]) => i.checked).map(([k]) => k);
+          if (!events.length) { toast('Διάλεξε τι θα στέλνει', true); return; }
+          try {
+            draw(await api('notify', { code: f.code.value.trim(), name: f.name.value.trim(), kind: f.kind.value, url: f.url.value.trim(), events }));
+            Object.values(f).forEach((i) => { if (i.tagName === 'INPUT') i.value = ''; });
+            ev.forEach(([, i]) => { i.checked = true; });
+          } catch (x) { fail(x); }
+        },
+      }, el('label', {}, 'Κωδικός', f.code), el('label', {}, 'Όνομα', f.name), el('label', {}, 'Είδος', f.kind), el('label', { class: 'grow' }, 'Διεύθυνση', f.url),
+      ...ev.map(([k, i]) => el('label', { class: 'check' }, i, NOTIFY_EVENT[k])),
+      el('button', { class: 'primary', type: 'submit' }, 'Αποθήκευση')) : null,
+      r.outbox.length ? el('details', {}, el('summary', {}, `Οι τελευταίες ειδοποιήσεις (${r.outbox.length})`),
+        table([['Πότε'], ['Κανάλι'], ['Τι'], ['Κατάσταση'], ['Σφάλμα', 'hide-phone']], r.outbox.map((o) => el('tr', { class: o.status === 'F' ? 'expired' : null },
+          el('td', {}, day(String(o.at).slice(0, 10)) + ' ' + String(o.at).slice(11, 16)), el('td', {}, o.channel),
+          el('td', { class: 'wrap' }, o.title), el('td', {}, NOTIFY_STATUS[o.status] + (o.tries > 1 ? ` (${o.tries} φορές)` : '')),
+          el('td', { class: 'hide-phone wrap' }, o.error || ''))))) : null);
+  };
+  api('notify').then(draw).catch(fail);
+  return box;
+}
+
 async function monitorPage() {
   const edit = act('MONITOR', 'EDIT');
   const when = el('p', { class: 'muted' });
@@ -1820,7 +1871,8 @@ async function monitorPage() {
     el('label', {}, 'Είδος', f.kind), el('label', {}, 'Σειρά', f.sort_no), el('label', { class: 'check' }, f.active, 'Ενεργή'),
     el('button', { class: 'primary', type: 'submit' }, 'Αποθήκευση'))) : null,
     el('section', { class: 'panel' }, el('h2', {}, 'Backup της βάσης'), backup),
-    el('section', { class: 'panel' }, el('h2', {}, 'Οι τελευταίες αλλαγές'), events));
+    el('section', { class: 'panel' }, el('h2', {}, 'Οι τελευταίες αλλαγές'), events),
+    notifyBox());
   const timer = setInterval(() => load(), 30000);
   await load();
 }

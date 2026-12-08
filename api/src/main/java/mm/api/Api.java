@@ -260,6 +260,9 @@ final class Api {
         if ("monitor".equals(p[0])) {
             return Monitor.post(c, p, in);
         }
+        if ("notify".equals(p[0])) {
+            return Notify.post(c, p, in);
+        }
         if ("order-suggest".equals(p[0])) {
             return Suggest.post(c, p, in);
         }
@@ -760,6 +763,9 @@ final class Api {
             }
             case "monitor" -> {
                 return Monitor.get(c, p);
+            }
+            case "notify" -> {
+                return Notify.get(c);
             }
             case "order-suggest" -> {
                 return Suggest.get(c, q);

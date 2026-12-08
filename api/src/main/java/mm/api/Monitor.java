@@ -68,6 +68,13 @@ final class Monitor {
                 if (every > 0 && "Y".equals(Db.rows(c, "select mm_watch.due(?) d from dual", every).get(0).get("d"))) {
                     check(c);
                 }
+                // the notifications out of the pages: the backup, then what is to be sent (Notify.java)
+                try {
+                    Notify.tick(c);
+                } catch (SQLException e) {
+                    c.rollback();
+                    System.err.println("== notify: " + e.getMessage());
+                }
             } finally {
                 turn.rollback();
             }

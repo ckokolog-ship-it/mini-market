@@ -25,6 +25,10 @@ begin
 end;
 /
 drop table if exists mm_bank_account purge;
+-- the notifications (MM_NOTIFY.sql)
+drop package if exists mm_notify;
+drop table if exists mm_notify_outbox purge;
+drop table if exists mm_notify_channel purge;
 -- the services watched (MM_MONITOR.sql)
 drop package if exists mm_watch;
 drop table if exists mm_monitor_event purge;
