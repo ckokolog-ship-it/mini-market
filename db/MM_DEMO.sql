@@ -324,6 +324,25 @@ begin
 end;
 /
 
+-- the bank accounts (lab: made-up IBANs, right by mod 97): the first the default one; the balance of
+-- when they are kept here, the payments by bank of before them into the first
+declare
+  n number;
+  a number;
+  d date;
+begin
+  select count(*) into n from mm_bank_account;
+  if n = 0 then
+    a := mm_bank.save_account('BANK1', 'Λογαριασμός όψεως (lab)', 'Τράπεζα Α (lab)', 'GR55 0990 0000 0000 0000 0001 234', 'Y', 10);
+    n := mm_bank.save_account('BANK2', 'Λογαριασμός καρτών (lab)', 'Τράπεζα Β (lab)', 'GR56 0990 0000 0000 0000 0005 678', 'Y', 20);
+    select least(trunc(sysdate, 'YYYY'), nvl(min(pay_date), trunc(sysdate))) into d from mm_payment where method = 'BANK';
+    n := mm_bank.opening(a, 5000, d);
+    n := mm_bank.attach_payments(a);
+    commit;
+  end if;
+end;
+/
+
 -- the cards of mobile phones: items with serials, 5 cards each (made-up serials and PINs), when
 -- MM_PIN works (DBMS_CRYPTO: GRANT_CRYPTO.sql)
 insert into mm_category (name)

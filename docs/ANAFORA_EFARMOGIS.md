@@ -47,6 +47,7 @@
 |---|---|---|---|---|---|
 | **Τιμολόγια και δελτία** `DOCS` | `#/docs` | `MM_INVOICES` | N | W | πεδίο `COST` Κόστος (N/W)<br>ενέργεια `CREATE` Νέο (N/W)<br>ενέργεια `POST` Καταχώριση (N/W)<br>ενέργεια `CANCEL` Ακύρωση (N/W)<br>ενέργεια `MYDATA` myDATA (N/W) |
 | **Εισπράξεις και πληρωμές** `PAYMENTS` | `#/payments` | `MM_PAYMENTS` | N | W | ενέργεια `CREATE` Νέα (N/W)<br>ενέργεια `CANCEL` Ακύρωση (N/W) |
+| **Τράπεζες** `BANK` | `#/bank` |  | N | W | ενέργεια `MOVE` Κινήσεις (καταθέσεις, μεταφορές, έξοδα) (N/W)<br>ενέργεια `ACCOUNTS` Λογαριασμοί (N/W) |
 | **Πελάτες** `CUSTOMERS` | `#/partners/customers` | `MM_CUSTOMERS` | N | W | πεδίο `AFM` ΑΦΜ (N/W)<br>πεδίο `CONTACT` Τηλέφωνο, email, διεύθυνση (N/W)<br>πεδίο `BALANCE` Υπόλοιπο (N/W)<br>πεδίο `POINTS` Πόντοι (N/W)<br>ενέργεια `CREATE` Νέος (N/W)<br>ενέργεια `CARD` Κάρτα πόντων (N/W) |
 | **Προμηθευτές** `SUPPLIERS` | `#/partners/suppliers` | `MM_SUPPLIERS` | N | W | πεδίο `AFM` ΑΦΜ (N/W)<br>πεδίο `CONTACT` Τηλέφωνο, email, διεύθυνση (N/W)<br>πεδίο `BALANCE` Υπόλοιπο (N/W)<br>ενέργεια `CREATE` Νέος (N/W) |
 | **Καρτέλες** `LEDGERS` |  | `MM_LEDGER` | N | W |  |
@@ -69,6 +70,7 @@
 | **Μικτό κέρδος** `PROFIT` | `#/reports/profit` |  | N | R |  |
 | **Αναλώσεις** `REP_CONSUMPTION` | `#/reports/consumption` |  | N | R |  |
 | **Αξία αποθήκης** `STOCK_VALUE` | `#/reports/stock-value` |  | N | W | ενέργεια `COST_METHOD` Τρόπος κοστολόγησης (N/W) |
+| **Αλλαγή χρόνου** `YEAR_END` | `#/reports/year-end` |  | N | R |  |
 | **Αναφορές PDF** `REPORTS_PDF` |  | `MM_REPORTS` | N | R |  |
 
 ### Διαχείριση
@@ -119,6 +121,7 @@ The endpoints (JSON). Dates in and out as YYYY-MM-DD; a period: ?from=&to= (from
                                              (MANAGER, Chart.java)
   /api/day?date=                             the summary of a day: its Z, sales, VAT, items, scratch, orders,
                                              myDATA, minimum stock, backup (MANAGER, Day.java)
+  /api/bank   /api/bank/{code}             the bank accounts, the ledger of one (BANK, Bank.java)
   /api/monitor                             the services watched, their state (MONITOR, Monitor.java)
   /api/backup                              the last backup (db/backup.ps1, db/backup.sh): state OK, OLD, FAILED,
                                            NEVER; os: windows or linux, of this server (MANAGER)
@@ -137,6 +140,23 @@ The endpoints (JSON). Dates in and out as YYYY-MM-DD; a period: ?from=&to= (from
   /api/geocode?q=                            an address to its point on the map: see Geo
   /api/shop/...                              the page of the customers, no login: see Shop
   /api/docs/..., /api/doc-types, /api/payments/...   the office: invoices, notes, receipts (MANAGER): see Docs
+```
+
+### Bank.java
+
+The bank accounts (db/MM_BANK.sql, the pages #/bank, BANK): their balances, the ledger of one with its carry-over (no closing or opening of a year: the balance before a day is the moves before it), the moves by hand; and the change of the year (GET /api/reports/year-end, YEAR_END).
+
+```
+  GET  /api/bank                              the accounts, their balance today, the default one
+  GET  /api/bank/{code}?from=&amp;to=             its ledger: open (from the carry-over), the moves with the
+                                              balance after each, in, out, close (to the carry-over)
+  POST /api/bank                              {code, name, bank, iban, active, sort_no}     (BANK.ACCOUNTS)
+  POST /api/bank/{code}/open                  {amount, date}: its balance when kept here    (BANK.ACCOUNTS)
+  POST /api/bank/{code}/attach                {from}: the payments by bank of no account     (BANK.ACCOUNTS)
+  POST /api/bank/{code}/moves                 {kind FEE|INTEREST|OTHER, amount, date, note}  (BANK.MOVE)
+  POST /api/bank/{code}/deposit|withdraw      {amount, register, date, note}: cash to or from (BANK.MOVE)
+  POST /api/bank/{code}/transfer              {to, amount, date, note}                       (BANK.MOVE)
+  POST /api/bank-moves/{id}/cancel                                                           (BANK.MOVE)
 ```
 
 ### Chart.java
@@ -602,6 +622,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_api.py` (17) | the REST service (api/, mm-api.jar) on a live database: it starts the jar on a free port of this computer, with MM_DSN, and asks it as a client would: a login first (its users: a manager and a cashier, tst...), then each call with its token; the roles; a count of the stock as the phones of step 9 will do it. |
 | `test_audit.py` (3) | the history of what was done (MM_AUDIT_LOG, its triggers; MM_AUDIT_ALL with the logins): who (the user of the pages: mm-api tells the database; else the user of the database), from where, what, of what; undone with what failed; a value of a secret setting not written; the page «Ιστορικό ενεργειών» (AUDIT: an administrator; filters, pages); purge; in a browser (audit_check.js). |
 | `test_auth.py` (6) | the users of the shop (MM_AUTH, step 7a): the password only as PBKDF2 (the same as Python's hashlib), the rules, login and its token, the lock after 5 wrong passwords, the end of a session (logout, a new password, a new role, inactive, expired), an administrator always left. |
+| `test_bank.py` (7) | the bank accounts (db/MM_BANK.sql, Bank.java, the pages #/bank) in a live database and a mm-api of the tests. |
 | `test_codes.py` (3) | the barcodes and the QR codes of the labels (api/src/main/resources/web/codes.js), drawn as pictures and read back by a decoder (zxing-cpp): EAN-13 (and its check digit), Code 128 B, QR of every version 1 to 10 (latin, Greek: UTF-8). No database. |
 | `test_consumption.py` (1) | the consumption note (Δελτίο ανάλωσης, DAN; mm_core.set_reason; MM_CONSUMPTION): goods out of a warehouse at the costs of the layers they take (FIFO), for a reason; no sale, no VAT; cancelled: back; the report of the consumptions; what is refused. |
 | `test_core.py` (21) | the package MM_CORE (db/MM_CORE.sql) in a live database. |
@@ -638,4 +659,4 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_warehouse.py` (4) | the warehouses (MM_WAREHOUSE; the warehouse of each move, layer of FIFO, document, register; mm_core.new_doc, stock_move, main_warehouse; the view MM_WAREHOUSE_STOCK; MM_CHECK FIFO_WH): the main one; a second one; a receipt into each, a sale from each (its register): the stock and the layers of each apart; FIFO built again, the same; what is refused. |
 | `test_web.py` (2) | the pages of the mini market (api/src/main/resources/web) in a real browser: the jar of test_api.py, its manager and cashier; tests/web_check.js with Playwright (Chromium). |
 
-_Φτιάχτηκε στις 07/12/2026._
+_Φτιάχτηκε στις 08/12/2026._

@@ -95,7 +95,7 @@ final class Docs {
         return Http.id(String.valueOf(v).replaceAll("\\.0$", ""));
     }
 
-    private static LocalDate dateOf(Map<String, Object> in, String name) {
+    static LocalDate dateOf(Map<String, Object> in, String name) {
         String s = Http.text(in, name, false);
         try {
             return s == null ? LocalDate.now() : LocalDate.parse(s);
@@ -203,7 +203,7 @@ final class Docs {
         }
     }
 
-    private static void call(Connection c, String sql, Object... binds) throws SQLException {
+    static void call(Connection c, String sql, Object... binds) throws SQLException {
         try (CallableStatement cs = c.prepareCall(sql)) {
             for (int k = 0; k < binds.length; k++) {
                 if (binds[k] == null) {
@@ -218,7 +218,7 @@ final class Docs {
         }
     }
 
-    private static long fn(Connection c, String sql, Object... binds) throws SQLException {
+    static long fn(Connection c, String sql, Object... binds) throws SQLException {
         try (CallableStatement cs = c.prepareCall(sql)) {
             cs.registerOutParameter(1, Types.NUMERIC);
             for (int k = 0; k < binds.length; k++) {
@@ -392,8 +392,9 @@ final class Docs {
     // -- receipts and payments ----------------------------------------------------------------------
     private static final String PAYMENT = """
             select p.id, p.kind, p.pay_date, p.customer_id, p.supplier_id, nvl(cu.name, s.name) partner, p.amount,
-                   p.method, p.status, p.notes, r.code register, p.created_at
+                   p.method, p.status, p.notes, r.code register, p.created_at, b.code bank_account
             from mm_payment p
+            left join mm_bank_account b on b.id = p.bank_account_id
             left join mm_customer cu on cu.id = p.customer_id
             left join mm_supplier s on s.id = p.supplier_id
             left join mm_register r on r.id = p.register_id
@@ -446,6 +447,10 @@ final class Docs {
         long id = fn(c, "begin ? := mm_core." + ("R".equals(kind) ? "receive" : "pay") + "(?, ?, ?, ?, ?, ?); end;",
                 idOf(in.get("partner_id"), "partner_id"), Http.decimal(in, "amount", null), method,
                 dateOf(in, "pay_date"), reg, Http.text(in, "notes", false));
+        String bank = Http.text(in, "bank_account", false);     // by bank: into this account (else the default one)
+        if (bank != null && "BANK".equals(method)) {
+            call(c, "begin mm_bank.set_account(?, ?); end;", id, Bank.account(c, bank));
+        }
         return payment(c, id);
     }
 }

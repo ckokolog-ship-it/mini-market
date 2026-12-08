@@ -17,14 +17,14 @@ const MENU = [
   ['Αποθήκη', [['#/items', 'Είδη', 'CASHIER'], ['#/labels', 'Ετικέτες', 'CASHIER'], ['#/counts', 'Απογραφή', 'CASHIER'], ['#/scratch', 'Σκρατς', 'MANAGER'], ['#/expiry', 'Λήξεις', 'MANAGER'],
     ['#/warehouses', 'Αποθήκες', 'MANAGER']]],
   ['Διαχείριση', [['#/users', 'Χρήστες', 'ADMIN'], ['#/roles', 'Ρόλοι και δικαιώματα', 'ADMIN'], ['#/audit', 'Ιστορικό ενεργειών', 'ADMIN'], ['#/monitor', 'Παρακολούθηση υπηρεσιών', 'ADMIN']]],
-  ['Γραφείο', [['#/docs', 'Τιμολόγια', 'MANAGER'], ['#/payments', 'Εισπράξεις', 'MANAGER'],
+  ['Γραφείο', [['#/docs', 'Τιμολόγια', 'MANAGER'], ['#/payments', 'Εισπράξεις', 'MANAGER'], ['#/bank', 'Τράπεζες', 'MANAGER'],
     ['#/partners/customers', 'Πελάτες', 'MANAGER'], ['#/partners/suppliers', 'Προμηθευτές', 'MANAGER']]],
   ['Αναφορές', [['#/dash', 'Πίνακας: σήμερα, τώρα', 'MANAGER'], ['#/day', 'Σύνοψη ημέρας', 'MANAGER'], ['#/chart', 'Γράφημα πωλήσεων', 'MANAGER'], ['#/reports/sales', 'Πωλήσεις', 'MANAGER'], ['#/reports/vat', 'ΦΠΑ', 'MANAGER'],
     ['#/reports/min-stock', 'Ελάχιστο απόθεμα', 'MANAGER'], ['#/reports/sales-by', 'Πωλήσεις ανά κατάστημα', 'MANAGER'],
     ['#/reports/sco', 'Αυτόματα ταμεία', 'MANAGER'],
     ['#/reports/consumption', 'Αναλώσεις', 'MANAGER'], ['#/reports/trial-items', 'Ισοζύγιο ειδών', 'MANAGER'],
     ['#/reports/trial-customers', 'Ισοζύγιο πελατών', 'MANAGER'], ['#/reports/trial-suppliers', 'Ισοζύγιο προμηθευτών', 'MANAGER'],
-    ['#/reports/profit', 'Μικτό κέρδος', 'MANAGER'], ['#/reports/stock-value', 'Αξία αποθήκης', 'MANAGER']]],
+    ['#/reports/profit', 'Μικτό κέρδος', 'MANAGER'], ['#/reports/stock-value', 'Αξία αποθήκης', 'MANAGER'], ['#/reports/year-end', 'Αλλαγή χρόνου', 'MANAGER']]],
 ];
 
 let session = null;
@@ -1512,7 +1512,7 @@ const AUDIT = {
   DOC_POST: 'Καταχώριση παραστατικού', DOC_CANCEL: 'Ακύρωση παραστατικού', DOC_DELETE: 'Σβήσιμο πρόχειρου',
   Z_OPEN: 'Άνοιγμα Ζ', Z_CLOSE: 'Κλείσιμο Ζ', CASH_IN: 'Μετρητά μέσα', CASH_OUT: 'Μετρητά έξω',
   STOCK_ADJ: 'Διόρθωση αποθέματος', COUNT_POST: 'Καταχώριση απογραφής', COUNT_CANCEL: 'Ακύρωση απογραφής',
-  PAYMENT_IN: 'Είσπραξη', PAYMENT_OUT: 'Πληρωμή', PAYMENT_CANCEL: 'Ακύρωση είσπραξης/πληρωμής',
+  PAYMENT_IN: 'Είσπραξη', PAYMENT_OUT: 'Πληρωμή', PAYMENT_CANCEL: 'Ακύρωση είσπραξης/πληρωμής', BANK_MOVE: 'Κίνηση τράπεζας', BANK_CANCEL: 'Ακύρωση κίνησης τράπεζας',
   ITEM_NEW: 'Νέο είδος', ITEM_CHANGE: 'Αλλαγή είδους', CUSTOMER_NEW: 'Νέος πελάτης', CUSTOMER_CHANGE: 'Αλλαγή πελάτη',
   SUPPLIER_NEW: 'Νέος προμηθευτής', SUPPLIER_CHANGE: 'Αλλαγή προμηθευτή', USER_NEW: 'Νέος χρήστης', USER_CHANGE: 'Αλλαγή χρήστη',
   USER_ROLE_ADD: 'Ρόλος σε χρήστη', USER_ROLE_DROP: 'Ρόλος από χρήστη', ROLE_NEW: 'Νέος ρόλος', ROLE_CHANGE: 'Αλλαγή ρόλου',
@@ -3612,6 +3612,17 @@ async function paymentsPage() {
   const date = el('input', { name: 'pay_date', type: 'date', value: isoToday() });
   const notes = el('input', { name: 'notes', autocomplete: 'off' });
   const reg = el('select', { name: 'register' }, el('option', { value: '' }, '—'));
+  // by bank: its account (else the default one)
+  const bank = el('select', { name: 'bank_account' });
+  const bankLabel = el('label', {}, 'Λογαριασμός', bank);
+  const bankSync = () => { bankLabel.hidden = method.value !== 'BANK' || !bank.options.length; };
+  method.addEventListener('change', bankSync);
+  if (may('BANK')) {
+    api('bank').then((r) => {
+      bank.replaceChildren(...r.rows.filter((a) => a.active === 'Y').map((a) => el('option', { value: a.code, selected: a.code === r.default }, `${a.code} ${a.name}`)));
+      bankSync();
+    }).catch(fail);
+  }
   api('pos').then((r) => r.rows.forEach((x) => reg.append(el('option', { value: x.code }, `${x.code} ${x.name}`)))).catch(fail);
   const balance = el('span', { class: 'muted' });
   const fill = async () => {
@@ -3619,6 +3630,7 @@ async function paymentsPage() {
       const rows = await partnersOf(kind.value === 'R' ? 'customers' : 'suppliers');
       partner.replaceChildren(...options(rows, 'id', (x) => x.name, '', kind.value === 'R' ? '— πελάτης —' : '— προμηθευτής —'));
       method.value = kind.value === 'R' ? 'CASH' : 'BANK';
+      bankSync();
       balance.textContent = '';
     } catch (e) { fail(e); }
   };
@@ -3638,7 +3650,7 @@ async function paymentsPage() {
       out.replaceChildren(pager(r.total, r.offset, r.limit, go), table([['Ημερομηνία'], ['Είδος'], ['Πελάτης / προμηθευτής'], ['Τρόπος', 'hide-phone'], ['Ποσό', 'num'], ['']],
         r.rows.map((x) => el('tr', { class: x.status === 'C' ? 'cancelled' : null }, el('td', {}, day(x.pay_date)),
           el('td', {}, x.kind === 'R' ? 'Είσπραξη' : 'Πληρωμή'), el('td', { class: 'wrap' }, x.partner + (x.notes ? ' · ' + x.notes : '')),
-          el('td', { class: 'hide-phone' }, { CASH: 'μετρητά', CARD: 'κάρτα', BANK: 'έμβασμα' }[x.method] + (x.register ? ' (' + x.register + ')' : '')),
+          el('td', { class: 'hide-phone' }, { CASH: 'μετρητά', CARD: 'κάρτα', BANK: 'έμβασμα' }[x.method] + (x.register ? ' (' + x.register + ')' : '') + (x.bank_account ? ' (' + x.bank_account + ')' : '')),
           num(x.amount), el('td', { class: 'num' }, x.status === 'C' ? 'ακυρώθηκε' : !act('PAYMENTS', 'CANCEL') ? '' : el('button', {
             type: 'button', class: 'danger',
             onclick: async () => {
@@ -3656,6 +3668,7 @@ async function paymentsPage() {
         const p = await api('payments', {
           kind: kind.value, partner_id: Number(partner.value), amount: Number(amount.value), method: method.value,
           pay_date: date.value || null, notes: notes.value.trim() || null, register: reg.value || null,
+          bank_account: method.value === 'BANK' && bank.value ? bank.value : null,
         });
         toast(`${p.kind === 'R' ? 'Είσπραξη' : 'Πληρωμή'} ${money(p.amount)}: καταχωρήθηκε`);
         amount.value = '';
@@ -3665,12 +3678,195 @@ async function paymentsPage() {
       } catch (e) { fail(e); }
     },
   }, el('label', {}, 'Κίνηση', kind), el('label', { class: 'grow' }, 'Πελάτης / προμηθευτής', partner, balance),
-  el('label', {}, 'Ποσό', amount), el('label', {}, 'Τρόπος', method), el('label', {}, 'Ημερομηνία', date),
+  el('label', {}, 'Ποσό', amount), el('label', {}, 'Τρόπος', method), bankLabel, el('label', {}, 'Ημερομηνία', date),
   el('label', {}, 'Ταμείο (μετρητά/κάρτα)', reg), el('label', { class: 'grow' }, 'Σημείωση', notes),
   el('button', { class: 'primary', type: 'submit' }, 'Καταχώριση'));
   show(el('h1', {}, 'Εισπράξεις και πληρωμές'), form, out);
   await fill();
   go(0);
+}
+
+// -- the bank accounts (MM_BANK): their balances; one: its ledger with the carry-over (no closing or opening of a
+// year: «Από μεταφορά» is the moves before the period), the moves by hand; the change of the year beside them
+const BANK_KIND = { OPEN: 'Αρχικό υπόλοιπο', PAYMENT: 'Είσπραξη/πληρωμή', DEPOSIT: 'Κατάθεση μετρητών', WITHDRAW: 'Ανάληψη μετρητών',
+  TRANSFER: 'Μεταφορά', FEE: 'Έξοδα τράπεζας', INTEREST: 'Τόκοι', OTHER: 'Άλλη' };
+async function bankPage() {
+  const accounts = act('BANK', 'ACCOUNTS');
+  const out = el('div');
+  const figs = el('div', { class: 'figs' });
+  const f = {
+    code: el('input', { name: 'code', maxlength: 20, class: 'w8', placeholder: 'π.χ. BANK1', required: true }),
+    name: el('input', { name: 'name', maxlength: 100, placeholder: 'π.χ. Λογαριασμός όψεως', required: true }),
+    bank: el('input', { name: 'bank', maxlength: 100, placeholder: 'η τράπεζα' }),
+    iban: el('input', { name: 'iban', maxlength: 42, class: 'w20', placeholder: 'GR.. .... .... ....', autocomplete: 'off' }),
+    sort_no: el('input', { name: 'sort_no', type: 'number', min: 0, max: 9999, class: 'w6', value: 100 }),
+    active: el('input', { name: 'active', type: 'checkbox', checked: true }),
+  };
+  const fill = (a) => {
+    ['code', 'name', 'bank', 'iban', 'sort_no'].forEach((k) => { f[k].value = a ? (a[k] ?? '') : (k === 'sort_no' ? 100 : ''); });
+    f.active.checked = !a || a.active === 'Y';
+    f.code.focus();
+  };
+  const iban = (s) => (s ? s.replace(/(.{4})/g, '$1 ').trim() : '');
+  const load = async (r) => {
+    try {
+      r = r || await api('bank');
+      const act_ = r.rows.filter((a) => a.active === 'Y');
+      figs.replaceChildren(
+        el('div', { class: 'fig' }, el('div', { class: 'fig-label' }, 'Σύνολο στις τράπεζες σήμερα'),
+          el('div', { class: 'fig-value' }, money(act_.reduce((x, a) => x + a.balance, 0)) + ' €')),
+        el('div', { class: 'fig' }, el('div', { class: 'fig-label' }, 'Λογαριασμοί'), el('div', { class: 'fig-value' }, String(act_.length)),
+          r.default ? el('div', { class: 'fig-note' }, 'τα εμβάσματα χωρίς λογαριασμό πάνε στον ' + r.default) : null),
+        r.unattached.n ? el('div', { class: 'fig fig-bad' }, el('div', { class: 'fig-label' }, 'Εμβάσματα χωρίς λογαριασμό'),
+          el('div', { class: 'fig-value' }, String(r.unattached.n)), el('div', { class: 'fig-note' }, money(r.unattached.amount) + ' € (πριν από τους λογαριασμούς)')) : null);
+      out.replaceChildren(r.rows.length ? table([['Λογαριασμός'], ['Τράπεζα', 'hide-phone'], ['IBAN', 'hide-phone'], ['Υπόλοιπο', 'num'], ['Τελευταία κίνηση', 'hide-phone'], accounts ? [''] : null].filter(Boolean),
+        r.rows.map((a) => el('tr', { class: a.active === 'Y' ? null : 'cancelled', 'data-code': a.code },
+          el('td', {}, el('a', { href: '#/bank/' + encodeURIComponent(a.code) }, a.name), el('div', { class: 'muted' }, a.code + (a.active === 'Y' ? '' : ' · ανενεργός'))),
+          el('td', { class: 'hide-phone' }, a.bank || ''), el('td', { class: 'hide-phone mono' }, iban(a.iban)),
+          num(a.balance), el('td', { class: 'hide-phone' }, day(a.last_move)),
+          accounts ? el('td', {}, el('button', { type: 'button', onclick: () => fill(a) }, 'Αλλαγή')) : null)))
+        : el('p', { class: 'muted' }, 'Κανένας λογαριασμός ακόμα.'));
+    } catch (e) { fail(e); }
+  };
+  show(el('h1', {}, 'Τράπεζες'), el('p', { class: 'muted' }, 'Χωρίς κλείσιμο και άνοιγμα χρήσης: το υπόλοιπο της 1/1 είναι οι κινήσεις πριν από αυτήν («Από μεταφορά»). ',
+    may('YEAR_END') ? el('a', { href: '#/reports/year-end' }, 'Αλλαγή χρόνου') : null), figs, out,
+  accounts ? el('section', { class: 'panel' }, el('h2', {}, 'Νέος λογαριασμός ή αλλαγή (ίδιος κωδικός: αλλαγή)'), el('form', {
+    class: 'row',
+    onsubmit: async (ev) => {
+      ev.preventDefault();
+      try {
+        await load(await api('bank', { code: f.code.value.trim(), name: f.name.value.trim(), bank: f.bank.value.trim() || null,
+          iban: f.iban.value.trim() || null, sort_no: Number(f.sort_no.value || 100), active: f.active.checked ? 'Y' : 'N' }));
+        toast('Ο λογαριασμός αποθηκεύτηκε');
+        fill(null);
+      } catch (e) { fail(e); }
+    },
+  }, el('label', {}, 'Κωδικός', f.code), el('label', {}, 'Όνομα', f.name), el('label', {}, 'Τράπεζα', f.bank), el('label', {}, 'IBAN', f.iban),
+  el('label', {}, 'Σειρά', f.sort_no), el('label', { class: 'check' }, f.active, 'Ενεργός'),
+  el('button', { class: 'primary', type: 'submit' }, 'Αποθήκευση'))) : null);
+  await load();
+}
+
+async function bankAccountPage(code, params) {
+  const from = el('input', { type: 'date', name: 'from', value: params.get('from') || isoYearStart() });
+  const to = el('input', { type: 'date', name: 'to', value: params.get('to') || isoToday() });
+  const title = el('h1', {}, 'Λογαριασμός ' + code);
+  const head = el('p', { class: 'muted' });
+  const out = el('div');
+  const moves = act('BANK', 'MOVE');
+  let regs = [];
+  let others = [];
+  const go = async () => {
+    try {
+      const r = await api(`bank/${encodeURIComponent(code)}?from=${from.value}&to=${to.value}`);
+      title.textContent = r.name;
+      head.textContent = [r.code, r.bank, r.iban ? r.iban.replace(/(.{4})/g, '$1 ').trim() : null].filter(Boolean).join(' · ');
+      const line = (label, v, cls) => el('tr', { class: cls }, el('td', {}), el('td', {}, el('strong', {}, label)), el('td', { class: 'hide-phone' }),
+        el('td', { class: 'num' }), el('td', { class: 'num' }), num(v), el('td', {}));
+      out.replaceChildren(table([['Ημερομηνία'], ['Κίνηση'], ['Από', 'hide-phone'], ['Μπήκαν', 'num'], ['Βγήκαν', 'num'], ['Υπόλοιπο', 'num'], ['']], [
+        line('Από μεταφορά', r.open, 'carry'),
+        ...r.rows.map((m) => el('tr', { class: m.status === 'C' ? 'cancelled' : null, 'data-id': m.id },
+          el('td', {}, day(m.move_date)),
+          el('td', { class: 'wrap' }, m.partner || BANK_KIND[m.kind] || m.kind, m.note || m.payment_notes ? el('div', { class: 'muted' }, m.note || m.payment_notes) : null),
+          el('td', { class: 'hide-phone' }, m.register ? 'ταμείο ' + m.register : m.created_by || ''),
+          num(m.amount > 0 ? m.amount : null), num(m.amount < 0 ? -m.amount : null), m.status === 'C' ? el('td', { class: 'num' }, 'ακυρώθηκε') : num(m.balance),
+          el('td', {}, m.status === 'P' && moves && !m.payment_id ? el('button', {
+            type: 'button', class: 'danger',
+            onclick: async () => {
+              if (!confirm('Ακύρωση της κίνησης;')) return;
+              try { await api(`bank-moves/${m.id}/cancel`, {}); go(); } catch (e) { fail(e); }
+            },
+          }, 'Ακύρωση') : m.payment_id ? el('a', { href: '#/payments' }, 'εισπράξεις') : null))),
+        line('Σύνολα', null, 'carry'),
+        line('Σε μεταφορά', r.close, 'carry'),
+      ]));
+      // the totals in the line of «Σύνολα»
+      const tot = out.querySelectorAll('tr.carry')[1].children;
+      tot[3].textContent = money(r.in);
+      tot[4].textContent = money(r.out);
+      tot[5].textContent = '';
+    } catch (e) { fail(e); }
+  };
+  const amount = el('input', { name: 'amount', type: 'number', step: '0.01', min: '0.01', required: true, class: 'w8' });
+  const kind = el('select', { name: 'kind' }, [['DEPOSIT', 'Κατάθεση μετρητών'], ['WITHDRAW', 'Ανάληψη μετρητών'], ['TRANSFER', 'Μεταφορά σε άλλο λογαριασμό'],
+    ['FEE', 'Έξοδα τράπεζας'], ['INTEREST', 'Τόκοι'], ['OTHER_IN', 'Άλλη: μπήκαν'], ['OTHER_OUT', 'Άλλη: βγήκαν'], ['OPEN', 'Αρχικό υπόλοιπο']]
+    .filter(([k]) => k !== 'OPEN' || act('BANK', 'ACCOUNTS')).map(([k, t]) => el('option', { value: k }, t)));
+  const date = el('input', { name: 'date', type: 'date', value: isoToday() });
+  const reg = el('select', { name: 'register' }, el('option', { value: '' }, '— όχι από ταμείο —'));
+  const toAcc = el('select', { name: 'to' });
+  const note = el('input', { name: 'note', maxlength: 200, autocomplete: 'off' });
+  const regLabel = el('label', {}, 'Ταμείο (ανοιχτό Ζ)', reg);
+  const toLabel = el('label', {}, 'Προς', toAcc);
+  const sync = () => {
+    regLabel.hidden = !['DEPOSIT', 'WITHDRAW'].includes(kind.value);
+    toLabel.hidden = kind.value !== 'TRANSFER';
+  };
+  kind.addEventListener('change', sync);
+  const form = moves ? el('section', { class: 'panel' }, el('h2', {}, 'Νέα κίνηση'), el('form', {
+    class: 'row',
+    onsubmit: async (ev) => {
+      ev.preventDefault();
+      const k = kind.value;
+      const a = Number(amount.value);
+      const body = { amount: k === 'OTHER_OUT' ? -a : a, date: date.value || null, note: note.value.trim() || null };
+      const path = { DEPOSIT: 'deposit', WITHDRAW: 'withdraw', TRANSFER: 'transfer', OPEN: 'open' }[k] || 'moves';
+      if (path === 'moves') body.kind = k.startsWith('OTHER') ? 'OTHER' : k;
+      if (path === 'deposit' || path === 'withdraw') body.register = reg.value || null;
+      if (path === 'transfer') body.to = toAcc.value;
+      try {
+        await api(`bank/${encodeURIComponent(code)}/${path}`, body);
+        toast('Η κίνηση καταχωρήθηκε');
+        amount.value = '';
+        note.value = '';
+        go();
+      } catch (e) { fail(e); }
+    },
+  }, el('label', {}, 'Κίνηση', kind), el('label', {}, 'Ποσό', amount), el('label', {}, 'Ημερομηνία', date), regLabel, toLabel,
+  el('label', { class: 'grow' }, 'Σημείωση', note), el('button', { class: 'primary', type: 'submit' }, 'Καταχώριση'))) : null;
+  show(title, head, el('form', { class: 'panel row', onsubmit: (ev) => { ev.preventDefault(); go(); } },
+    el('label', {}, 'Από', from), el('label', {}, 'Έως', to), el('button', { class: 'primary', type: 'submit' }, 'Εμφάνιση'),
+    el('a', { href: '#/bank' }, '← Τράπεζες')), out, form);
+  sync();
+  if (moves) {
+    try {
+      regs = (await api('pos')).rows;
+      regs.forEach((x) => reg.append(el('option', { value: x.code }, `${x.code} ${x.name}`)));
+      others = (await api('bank')).rows.filter((a) => a.code !== code.toUpperCase() && a.active === 'Y');
+      toAcc.replaceChildren(...others.map((a) => el('option', { value: a.code }, `${a.code} ${a.name}`)));
+      if (!others.length) kind.querySelector('option[value=TRANSFER]').remove();
+    } catch (e) { fail(e); }
+  }
+  await go();
+}
+
+// the change of a year: each balance at the end of 31/12 and from the carry-over of 1/1, side by side (equal:
+// nothing to close or open), with what came in and went out in the year
+async function yearEndPage(params) {
+  const now = new Date();
+  const year = el('input', { name: 'year', type: 'number', min: 2000, max: 2999, class: 'w6',
+    value: params.get('year') || (now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear()) });
+  const out = el('div');
+  const ok = (a, b) => (Math.abs(a - b) < 0.005 ? el('td', { class: 'ok' }, '✓') : el('td', { class: 'neg' }, '✕ ' + money(b - a)));
+  const go = async () => {
+    try {
+      const r = await api('reports/year-end?year=' + year.value);
+      const y = r.year;
+      const head = (what, inn, outt) => [[what], ['1/1/' + y, 'num'], [inn, 'num'], [outt, 'num'], ['31/12/' + y, 'num'], ['1/1/' + (y + 1), 'num'], ['']];
+      out.replaceChildren(
+        el('section', { class: 'panel' }, el('h2', {}, 'Τράπεζες'), r.bank.length ? table(head('Λογαριασμός', 'Μπήκαν', 'Βγήκαν'),
+          r.bank.map((a) => el('tr', {}, el('td', {}, el('a', { href: `#/bank/${encodeURIComponent(a.code)}?from=${y}-01-01&to=${y}-12-31` }, a.name)),
+            num(a.open_year), num(a.in_year), num(a.out_year), num(a.close_year), num(a.open_next), ok(a.close_year, a.open_next))))
+          : el('p', { class: 'muted' }, 'Κανένας λογαριασμός.')),
+        el('section', { class: 'panel' }, el('h2', {}, 'Πελάτες και προμηθευτές'), table(head('', 'Χρέωση', 'Πίστωση'),
+          r.partners.map((x) => el('tr', {}, el('td', {}, x.kind === 'C' ? `Πελάτες (${x.partners}): μας χρωστούν` : `Προμηθευτές (${x.partners}): τους χρωστάμε`),
+            num(x.open_year), num(x.debit_year), num(x.credit_year), num(x.close_year), num(x.open_next), ok(x.close_year, x.open_next))))),
+        el('p', { class: 'muted' }, 'Τίποτα δεν κλείνει και τίποτα δεν ανοίγει: το υπόλοιπο της 1/1 είναι οι κινήσεις πριν από αυτήν, όπως στις καρτέλες. '
+          + 'Μια κίνηση με ημερομηνία του παλιού χρόνου, γραμμένη αργότερα, αλλάζει και τα δύο μαζί.'));
+    } catch (e) { fail(e); }
+  };
+  show(el('h1', {}, 'Αλλαγή χρόνου'), el('form', { class: 'panel row', onsubmit: (ev) => { ev.preventDefault(); go(); } },
+    el('label', {}, 'Χρόνος', year), el('button', { class: 'primary', type: 'submit' }, 'Εμφάνιση')), out);
+  await go();
 }
 
 // -- the pages, by the address (#/...) -------------------------------------------------------------
@@ -3838,7 +4034,8 @@ function render() {
     case 'partners': return need(partner(p[1]), () => partnersPage(p[1], params));
     case 'partner': return need(partner(p[1]), () => partnerPage(p[1], p[2]));
     case 'ledger': return need('LEDGERS', () => ledgerPage(p[1], p[2], params));
-    case 'reports': return need(REPORT[p[1]] || 'NONE', () => reportPage(p[1], params));
+    case 'reports': return p[1] === 'year-end' ? need('YEAR_END', () => yearEndPage(params)) : need(REPORT[p[1]] || 'NONE', () => reportPage(p[1], params));
+    case 'bank': return need('BANK', () => (p[1] ? bankAccountPage(p[1], params) : bankPage()));
     case 'counts': return need('COUNTS', () => countsPage());
     case 'scratch': return need('SCRATCH', () => scratchPage());
     case 'dash': return need('DASH', () => dashPage());

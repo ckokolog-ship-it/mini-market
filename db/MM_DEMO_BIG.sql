@@ -374,6 +374,14 @@ begin
           v := mm_core.pay(s.id, round(v * dbms_random.value(0.6, 1), 2), 'BANK', d, p_notes => 'Έναντι');
         end if;
       end loop;
+      -- the cash of the week to the bank (MM_BANK: the default account)
+      if mm_bank.default_account is not null then
+        v := mm_bank.deposit(mm_bank.default_account, round(dbms_random.value(300, 900), -1), null, d, 'Κατάθεση εβδομάδας');
+      end if;
+    end if;
+    -- the 1st of a month: the charges of the bank
+    if extract(day from d) = 1 and mm_bank.default_account is not null then
+      v := mm_bank.add_move(mm_bank.default_account, 'FEE', round(dbms_random.value(4, 12), 2), d, 'Έξοδα τήρησης λογαριασμού');
     end if;
 
     -- the hours of the day: the purchases at 8, the receipts from 8 to 21 in their order, the

@@ -121,6 +121,7 @@ final class Rights {
                 case "day", "backup" -> need(u, "DAY", null, "R");
                 case "dash" -> need(u, "DASH", null, "R");
                 case "monitor" -> need(u, "MONITOR", null, "R");
+                case "bank" -> need(u, "BANK", null, "R");
                 case "reports" -> {
                     if (n == 2 && report(p[1]) != null) {          // (another: not found)
                         need(u, report(p[1]), null, "R");
@@ -170,6 +171,8 @@ final class Rights {
                     || "track-url".equals(p[1]))
                     ? "VEHICLES" : null, "W");
             case "driver" -> need(u, "DRIVER", null, "W");
+            case "bank" -> need(u, "BANK", n == 1 || "open".equals(a2) || "attach".equals(a2) ? "ACCOUNTS" : "MOVE", "W");
+            case "bank-moves" -> need(u, "BANK", "MOVE", "W");
             case "monitor" -> need(u, "MONITOR", n == 2 && "check".equals(p[1]) ? null : "EDIT", n == 2 && "check".equals(p[1]) ? "R" : "W");
             case "docs" -> {
                 if (n == 1) {
@@ -229,6 +232,7 @@ final class Rights {
             case "trial-suppliers" -> "TRIAL_SUPPLIERS";
             case "profit" -> "PROFIT";
             case "stock-value" -> "STOCK_VALUE";
+            case "year-end" -> "YEAR_END";
             default -> null;
         };
     }
