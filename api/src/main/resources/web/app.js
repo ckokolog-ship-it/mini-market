@@ -3766,7 +3766,7 @@ async function bankAccountPage(code, params) {
       out.replaceChildren(table([['Ημερομηνία'], ['Κίνηση'], ['Από', 'hide-phone'], ['Μπήκαν', 'num'], ['Βγήκαν', 'num'], ['Υπόλοιπο', 'num'], ['']], [
         line('Από μεταφορά', r.open, 'carry'),
         ...r.rows.map((m) => el('tr', { class: m.status === 'C' ? 'cancelled' : null, 'data-id': m.id },
-          el('td', {}, day(m.move_date)),
+          el('td', {}, day(m.move_date), m.matched ? el('span', { class: 'ok', title: 'Στο αντίγραφο της τράπεζας' }, ' ✓') : null),
           el('td', { class: 'wrap' }, m.partner || BANK_KIND[m.kind] || m.kind, m.note || m.payment_notes ? el('div', { class: 'muted' }, m.note || m.payment_notes) : null),
           el('td', { class: 'hide-phone' }, m.register ? 'ταμείο ' + m.register : m.created_by || ''),
           num(m.amount > 0 ? m.amount : null), num(m.amount < 0 ? -m.amount : null), m.status === 'C' ? el('td', { class: 'num' }, 'ακυρώθηκε') : num(m.balance),
@@ -3825,6 +3825,7 @@ async function bankAccountPage(code, params) {
   el('label', { class: 'grow' }, 'Σημείωση', note), el('button', { class: 'primary', type: 'submit' }, 'Καταχώριση'))) : null;
   show(title, head, el('form', { class: 'panel row', onsubmit: (ev) => { ev.preventDefault(); go(); } },
     el('label', {}, 'Από', from), el('label', {}, 'Έως', to), el('button', { class: 'primary', type: 'submit' }, 'Εμφάνιση'),
+    el('a', { href: `#/bank/${encodeURIComponent(code)}/reconcile` }, 'Συμφωνία με την τράπεζα'),
     el('a', { href: '#/bank' }, '← Τράπεζες')), out, form);
   sync();
   if (moves) {
@@ -3836,6 +3837,125 @@ async function bankAccountPage(code, params) {
       if (!others.length) kind.querySelector('option[value=TRANSFER]').remove();
     } catch (e) { fail(e); }
   }
+  await go();
+}
+
+// the reconciliation with the bank: a statement of it (a CSV of its site), its lines matched to the moves
+// here (by themselves: the same amount, the closest day), the rest by hand: matched, a new move (charges,
+// interest), a receipt or payment, ignored; and the moves here not in it
+const STMT_STATUS = { N: 'χωρίς ταίριασμα', M: 'ταιριασμένη', I: 'αγνοήθηκε' };
+async function readText(file) {           // UTF-8, else the Greek of Windows (1253) of many banks
+  const buf = await file.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { return new TextDecoder('windows-1253').decode(buf); }
+}
+async function bankReconcilePage(code, params) {
+  const back = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+  const from = el('input', { type: 'date', name: 'from', value: params.get('from') || back });
+  const to = el('input', { type: 'date', name: 'to', value: params.get('to') || isoToday() });
+  const title = el('h1', {}, 'Συμφωνία ' + code);
+  const head = el('p', { class: 'muted' });
+  const result = el('div');
+  const out = el('div');
+  const can = act('BANK', 'RECONCILE');
+  const pays = act('PAYMENTS', 'CREATE');
+  const enc = encodeURIComponent(code);
+  const post = async (path, body, msg) => {
+    try { await api(path, body || {}); if (msg) toast(msg); await go(); } catch (e) { fail(e); }
+  };
+  const moveText = (m) => m.partner || BANK_KIND[m.kind || m.move_kind] || m.kind || m.move_kind;
+  // a line not matched: its actions (a move of the same amount; a new move; a receipt/payment; ignore)
+  const actions = (l, moves) => {
+    if (!can) return el('td', {});
+    const same = moves.filter((m) => Math.abs(m.amount - l.amount) < 0.005);
+    const box = el('div', { class: 'row' });
+    if (same.length) {
+      const pick = el('select', { 'aria-label': 'Κίνηση' }, same.map((m) => el('option', { value: m.id }, `${day(m.move_date)} ${moveText(m)}`)));
+      box.append(pick, el('button', { type: 'button', class: 'primary', onclick: () => post(`bank-stmt/${l.id}/match`, { move: Number(pick.value) }, 'Ταίριαξε') }, 'Ταίριασμα'));
+    }
+    const kinds = l.amount < 0 ? [['FEE', 'Έξοδα τράπεζας'], ['OTHER', 'Άλλη κίνηση']] : [['INTEREST', 'Τόκοι'], ['OTHER', 'Άλλη κίνηση']];
+    kinds.forEach(([k, t]) => box.append(el('button', { type: 'button', onclick: () => post(`bank-stmt/${l.id}/move`, { kind: k }, 'Η κίνηση καταχωρήθηκε') }, t)));
+    if (pays) {
+      const kind = l.amount > 0 ? 'customers' : 'suppliers';
+      box.append(el('button', {
+        type: 'button',
+        onclick: async (ev) => {
+          const b = ev.target;
+          try {
+            const list = await partnersOf(kind);
+            const sel = el('select', { 'aria-label': l.amount > 0 ? 'Πελάτης' : 'Προμηθευτής' }, ...options(list, 'id', (x) => x.name, null, l.amount > 0 ? '— πελάτης —' : '— προμηθευτής —'));
+            const ok = el('button', { type: 'button', class: 'primary', onclick: () => sel.value && post(`bank-stmt/${l.id}/payment`, { partner_id: Number(sel.value) }, l.amount > 0 ? 'Η είσπραξη καταχωρήθηκε' : 'Η πληρωμή καταχωρήθηκε') }, 'OK');
+            b.replaceWith(sel, ok);
+            sel.focus();
+          } catch (e) { fail(e); }
+        },
+      }, l.amount > 0 ? 'Είσπραξη από πελάτη' : 'Πληρωμή σε προμηθευτή'));
+    }
+    box.append(el('button', { type: 'button', onclick: () => post(`bank-stmt/${l.id}/ignore`, {}, 'Αγνοήθηκε') }, 'Αγνόηση'));
+    return el('td', { class: 'wrap' }, box);
+  };
+  const text = (l) => [l.descr, l.ref].filter(Boolean).join(' · ');
+  const go = async () => {
+    try {
+      const r = await api(`bank/${enc}/reconcile?from=${from.value}&to=${to.value}`);
+      title.textContent = 'Συμφωνία: ' + r.name;
+      head.textContent = [r.code, r.bank, r.iban ? r.iban.replace(/(.{4})/g, '$1 ').trim() : null].filter(Boolean).join(' · ');
+      const open = r.lines.filter((l) => l.status === 'N');
+      const done = r.lines.filter((l) => l.status !== 'N');
+      const sum = (rows) => rows.reduce((a, x) => a + Number(x.amount), 0);
+      out.replaceChildren(
+        el('section', { class: 'panel', id: 'stmt-open' }, el('h2', {}, `Γραμμές της τράπεζας χωρίς ταίριασμα (${open.length})`),
+          open.length ? table([['Ημερομηνία'], ['Περιγραφή'], ['Ποσό', 'num'], ['']], open.map((l) => el('tr', { 'data-id': l.id },
+            el('td', {}, day(l.line_date)), el('td', { class: 'wrap' }, text(l)), num(l.amount), actions(l, r.moves))))
+            : el('p', { class: 'muted' }, r.lines.length ? 'Όλες οι γραμμές της περιόδου ταίριαξαν ✓' : 'Καμία γραμμή αντιγράφου στην περίοδο: εισαγωγή αρχείου πιο πάνω.')),
+        el('section', { class: 'panel', id: 'stmt-moves' }, el('h2', {}, `Κινήσεις εδώ που δεν είναι στην τράπεζα (${r.moves.length})`),
+          r.moves.length ? table([['Ημερομηνία'], ['Κίνηση'], ['Ποσό', 'num']], [
+            ...r.moves.map((m) => el('tr', { 'data-id': m.id }, el('td', {}, day(m.move_date)),
+              el('td', { class: 'wrap' }, moveText(m), m.note && m.note !== moveText(m) ? el('div', { class: 'muted' }, m.note) : null), num(m.amount))),
+            el('tr', { class: 'carry' }, el('td', {}), el('td', {}, el('strong', {}, 'Σύνολο')), num(sum(r.moves)))])
+            : el('p', { class: 'muted' }, 'Καμία: ό,τι καταχωρήθηκε εδώ είναι και στην τράπεζα.')),
+        el('section', { class: 'panel', id: 'stmt-done' }, el('h2', {}, `Ταιριασμένες και αγνοημένες (${done.length})`),
+          done.length ? table([['Ημερομηνία'], ['Περιγραφή'], ['Ποσό', 'num'], ['Εδώ'], ['']], done.map((l) => el('tr', { 'data-id': l.id, class: l.status === 'I' ? 'cancelled' : null },
+            el('td', {}, day(l.line_date)), el('td', { class: 'wrap' }, text(l)), num(l.amount),
+            el('td', { class: 'wrap' }, l.status === 'M' ? [day(l.move_date) + ' ', moveText(l), el('div', { class: 'muted' }, l.matched_by === 'auto' ? 'αυτόματα' : l.matched_by || '')] : STMT_STATUS.I),
+            el('td', {}, can ? el('button', { type: 'button', onclick: () => post(`bank-stmt/${l.id}/${l.status === 'M' ? 'unmatch' : 'restore'}`) },
+              l.status === 'M' ? 'Ξεταίριασμα' : 'Επαναφορά') : null))))
+            : el('p', { class: 'muted' }, 'Καμία.')),
+        r.imports.length ? el('section', { class: 'panel' }, el('h2', {}, 'Τελευταίες εισαγωγές'),
+          table([['Πότε'], ['Αρχείο'], ['Γραμμές', 'num'], ['Από'], ['Έως'], ['Από ποιον', 'hide-phone']], r.imports.map((i) => el('tr', {},
+            el('td', {}, day(i.imported_at)), el('td', { class: 'wrap' }, i.file_name || ''), num(i.lines, String),
+            el('td', {}, day(i.first_date)), el('td', {}, day(i.last_date)), el('td', { class: 'hide-phone' }, i.imported_by || ''))))) : null);
+    } catch (e) { fail(e); }
+  };
+  const file = el('input', { type: 'file', name: 'csv', accept: '.csv,.txt,text/csv,text/plain', required: true });
+  const days = el('input', { type: 'number', name: 'days', min: 0, max: 31, value: 3, class: 'w6' });
+  const upload = can ? el('section', { class: 'panel' }, el('h2', {}, 'Αντίγραφο κίνησης (CSV από την τράπεζα)'),
+    el('form', {
+      class: 'row',
+      onsubmit: async (ev) => {
+        ev.preventDefault();
+        const f = file.files[0];
+        if (!f) return;
+        try {
+          const r = await api(`bank/${enc}/import`, { csv: await readText(f), file_name: f.name });
+          result.replaceChildren(el('p', {}, `Νέες γραμμές: ${r.added}` + (r.already ? `, ήδη από άλλη εισαγωγή: ${r.already}` : '')
+            + `, ταίριαξαν αυτόματα: ${r.matched} (${day(r.from)} – ${day(r.to)}).`),
+          ...(r.bad_count ? [el('p', { class: 'neg' }, `Λάθος γραμμές: ${r.bad_count}: ` + r.bad.map((b) => `γρ. ${b.line}: ${b.error}`).join('; '))] : []));
+          file.value = '';
+          if (r.from < from.value) from.value = r.from;
+          if (r.to > to.value) to.value = r.to;
+          await go();
+        } catch (e) { fail(e); }
+      },
+    }, el('label', { class: 'grow' }, 'Αρχείο', file), el('button', { class: 'primary', type: 'submit' }, 'Εισαγωγή')),
+    el('p', { class: 'muted' }, 'Στήλες: Ημερομηνία, Ποσό (ή Χρέωση και Πίστωση), Περιγραφή, Αναφορά· με ; ή , ή tab. Γραμμή που υπάρχει ήδη από παλιότερη εισαγωγή δεν μπαίνει δεύτερη φορά.'),
+    result) : null;
+  show(title, head, upload, el('form', { class: 'panel row', onsubmit: (ev) => { ev.preventDefault(); go(); } },
+    el('label', {}, 'Από', from), el('label', {}, 'Έως', to), el('button', { class: 'primary', type: 'submit' }, 'Εμφάνιση'),
+    can ? el('label', {}, 'Ημέρες απόκλισης', days) : null,
+    can ? el('button', { type: 'button', onclick: async () => {
+      try { const r = await api(`bank/${enc}/auto-match`, { days: Number(days.value) }); toast(`Ταίριαξαν: ${r.matched}`); await go(); } catch (e) { fail(e); }
+    } }, 'Αυτόματο ταίριασμα') : null,
+    el('a', { href: `#/bank/${enc}` }, '← Λογαριασμός')), out);
   await go();
 }
 
@@ -4035,7 +4155,7 @@ function render() {
     case 'partner': return need(partner(p[1]), () => partnerPage(p[1], p[2]));
     case 'ledger': return need('LEDGERS', () => ledgerPage(p[1], p[2], params));
     case 'reports': return p[1] === 'year-end' ? need('YEAR_END', () => yearEndPage(params)) : need(REPORT[p[1]] || 'NONE', () => reportPage(p[1], params));
-    case 'bank': return need('BANK', () => (p[1] ? bankAccountPage(p[1], params) : bankPage()));
+    case 'bank': return need('BANK', () => (p[2] === 'reconcile' ? bankReconcilePage(p[1], params) : p[1] ? bankAccountPage(p[1], params) : bankPage()));
     case 'counts': return need('COUNTS', () => countsPage());
     case 'scratch': return need('SCRATCH', () => scratchPage());
     case 'dash': return need('DASH', () => dashPage());
