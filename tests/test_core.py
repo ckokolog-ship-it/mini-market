@@ -98,6 +98,7 @@ TEST_DOCS = (f"select doc_id from mm_doc_line where item_id in ({TEST_ITEMS}) un
 def cleanup(c):
     # (tstf...: the users of test_forms.py, which removes them itself)
     c.execute("delete from mm_auth_log where username like 'tst%' and username not like 'tstf%'")
+    c.execute("delete from mm_py_emp where username like 'tst%' and username not like 'tstf%'")   # (MM_PY)
     c.execute("delete from mm_user where username like 'tst%' and username not like 'tstf%'")   # (their sessions too)
     # the bank (MM_BANK): the moves of the payments of the tests, of their cash (register TST), of their accounts
     moves = ("from mm_bank_move where payment_id in (select id from mm_payment where customer_id in "
@@ -157,6 +158,8 @@ def cleanup(c):
     c.execute(f"delete from mm_points where doc_id in ({TEST_DOCS}) "
               "or customer_id in (select id from mm_customer where name like 'Test %')")
     c.execute(f'delete from mm_doc where id in ({TEST_DOCS})')
+    c.execute("delete from mm_py_sent where shift_id in (select id from mm_shift where register_id in "
+              "(select id from mm_register where code = 'TST'))")      # (MM_PY: the shifts sent to the payroll)
     c.execute("delete from mm_shift where register_id in (select id from mm_register where code = 'TST')")   # (MM_SHIFT)
     c.execute("delete from mm_z where register_id in (select id from mm_register where code = 'TST')")
     # the register TST as a self-checkout (test_sco.py)

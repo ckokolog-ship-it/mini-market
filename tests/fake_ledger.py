@@ -16,12 +16,23 @@ TOKEN = 'f' * 64
 class Ledger:
     def __init__(self):
         self.entries = {}       # id: the entry as the REST gives it back
+        self.employees = [{'id': 501, 'employer_id': 3, 'name': 'Υπάλληλος Ένα (lab)', 'afm': '999999990', 'salary': 900},
+                          {'id': 502, 'employer_id': 3, 'name': 'Υπάλληλος Δύο (lab)', 'afm': '999999990', 'salary': 950}]
+        self.times = {}         # id: the hours in and out (/api/payroll/employees/{id}/time)
         self.got = []           # (path, body)
         self.mode = 'ok'        # ok, down (500 to all but the login)
         self.next = 100
         led = self
 
         class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                led.got.append((self.path, None))
+                if self.headers.get('Authorization') != 'Bearer ' + TOKEN:
+                    return self.answer(401, {'error': 'login', 'message': 'no token'})
+                if self.path.split('?')[0] == '/api/payroll/employees':
+                    return self.answer(200, led.employees)
+                return self.answer(404, {'error': 'not_found', 'message': self.path})
+
             def do_POST(self):
                 n = int(self.headers.get('Content-Length') or 0)
                 body = json.loads(self.rfile.read(n) or b'{}', parse_float=decimal.Decimal)
@@ -36,6 +47,9 @@ class Ledger:
                     return self.answer(500, {'error': 'db_error', 'message': 'GL-499: down'})
                 if self.path == '/api/ledger/entries':
                     return self.answer(*led.new(body))
+                m = re.fullmatch(r'/api/payroll/employees/(\d+)/time', self.path)
+                if m:
+                    return self.answer(*led.time(int(m.group(1)), body))
                 m = re.fullmatch(r'/api/ledger/entries/(\d+)/(post|reverse)', self.path)
                 if m and int(m.group(1)) in led.entries:
                     e = led.entries[int(m.group(1))]
@@ -98,6 +112,34 @@ class Ledger:
             return 200, self.put(b['company_id'], b.get('journal'), b.get('entry_date'), b.get('descr'),
                                  src if not same else '%s#%d' % (src, len(same) + 1), lines,
                                  'P' if b.get('post') else 'D')
+
+    def time(self, emp, b):
+        """the hours of an employee: once for each source; in before out, at most 24 hours; not over others"""
+        import datetime
+        with self.lock:
+            if emp not in [e['id'] for e in self.employees]:
+                return 400, {'error': 'PY-332', 'message': 'PY-332: Δεν υπάρχει εργαζόμενος %d' % emp}
+            src = b.get('source')
+            for t in self.times.values():
+                if src and t['source'] == src:
+                    return 200, dict(t, existing=True)
+            try:
+                t_in = datetime.datetime.fromisoformat(b['time_in'])
+                t_out = datetime.datetime.fromisoformat(b['time_out'])
+            except (KeyError, TypeError, ValueError):
+                return 400, {'error': 'bad_datetime', 'message': 'time_in, time_out'}
+            if t_out <= t_in:
+                return 400, {'error': 'PY-330', 'message': 'PY-330: Η έξοδος μετά την είσοδο'}
+            if t_out - t_in > datetime.timedelta(days=1):
+                return 400, {'error': 'PY-331', 'message': 'PY-331: Πάνω από 24 ώρες μεταξύ εισόδου και εξόδου'}
+            for t in self.times.values():
+                if t['employee_id'] == emp and t['in'] < t_out and t['out'] > t_in:
+                    return 400, {'error': 'PY-333', 'message': 'PY-333: Ο εργαζόμενος είναι ήδη μέσα εκείνες τις ώρες'}
+            self.next += 1
+            t = {'id': self.next, 'employee_id': emp, 'time_in': b['time_in'], 'time_out': b['time_out'], 'source': src,
+                 'in': t_in, 'out': t_out}
+            self.times[t['id']] = t
+            return 200, t
 
     def stop(self):
         self.server.shutdown()

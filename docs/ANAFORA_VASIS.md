@@ -4,9 +4,9 @@
 
 ## Περιεχόμενα
 
-- [Πίνακες](#πίνακες) (76)
-- [Όψεις](#όψεις) (38)
-- [Πακέτα](#πακέτα) (19)
+- [Πίνακες](#πίνακες) (78)
+- [Όψεις](#όψεις) (39)
+- [Πακέτα](#πακέτα) (20)
 - [Triggers](#triggers) (28)
 - [Είδη παραστατικών](#είδη-παραστατικών)
 - [Λάθη MM-xxx](#λάθη-mm-xxx)
@@ -65,6 +65,8 @@
 | [`MM_POINTS`](#mm_points) | Οι πόντοι των πελατών: όσοι κερδίζονται με κάθε απόδειξη και όσοι χρησιμοποιούνται ως έκπτωση. |
 | [`MM_PROMO`](#mm_promo) | Οι προσφορές: έκπτωση %, N+M δώρο, πακέτο σε τιμή, έκπτωση στο σύνολο, με διάστημα και ενεργό. |
 | [`MM_PROMO_ITEM`](#mm_promo_item) | Σε ποια είδη ή κατηγορίες ισχύει κάθε προσφορά. |
+| [`MM_PY_EMP`](#mm_py_emp) |  |
+| [`MM_PY_SENT`](#mm_py_sent) |  |
 | [`MM_REGISTER`](#mm_register) | Τα ταμεία: κωδικός, όνομα, αποθήκη από την οποία πουλούν. |
 | [`MM_RESERVATION`](#mm_reservation) | Οι κρατήσεις και οι online παραγγελίες: όνομα, τηλέφωνο, ημέρα παραλαβής, προκαταβολή, κατάσταση. |
 | [`MM_RESERVATION_LINE`](#mm_reservation_line) | Οι γραμμές μιας κράτησης: είδος, ποσότητα, τιμή, πόσα μαζεύτηκαν. |
@@ -1098,6 +1100,29 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 - έλεγχος: `(item_id is null) <> (category_id is null)`
 - έλεγχος: `qty > 0`
 
+### MM_PY_EMP
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `username` | VARCHAR2(30) | όχι |  | PK |  |
+| `employee_id` | NUMBER | όχι |  |  |  |
+| `name` | VARCHAR2(100) | ναι |  |  |  |
+| `set_at` | DATE | όχι | sysdate |  |  |
+| `set_by` | VARCHAR2(64) | ναι |  |  |  |
+
+- μοναδικό: `employee_id`
+
+### MM_PY_SENT
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `shift_id` | NUMBER | όχι |  | PK |  |
+| `source` | VARCHAR2(60) | όχι |  |  |  |
+| `employee_id` | NUMBER | όχι |  |  |  |
+| `time_id` | NUMBER | όχι |  |  |  |
+| `sent_at` | DATE | όχι | sysdate |  |  |
+| `sent_by` | VARCHAR2(64) | ναι |  |  |  |
+
 ### MM_REGISTER
 
 Τα ταμεία: κωδικός, όνομα, αποθήκη από την οποία πουλούν.
@@ -1657,6 +1682,7 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `MM_MIN_STOCK` | Τα είδη κάτω από το ελάχιστο απόθεμα, με τον τελευταίο προμηθευτή. | `category`, `code`, `name`, `unit`, `stock`, `min_stock`, `missing`, `supplier`, `item_id`, `serial_tracked`, `supplier_id` |
 | `MM_MOVE_COST` | Το κόστος κάθε κίνησης αποθήκης: FIFO και τελευταίας αγοράς. | `move_id`, `item_id`, `kind`, `doc_id`, `doc_line_id`, `move_at`, `qty`, `note`, `cost`, `cost_last` |
 | `MM_PARTNER_EVENT` | Οι κινήσεις των πελατών και των προμηθευτών (παραστατικά, εισπράξεις, πληρωμές), για τις καρτέλες. | `kind`, `partner_id`, `ldate`, `debit`, `credit` |
+| `MM_PY_TODO` |  | `shift_id`, `source`, `username`, `full_name`, `employee_id`, `employee_name`, `register_code`, `time_in`, `time_out`, `hours` |
 | `MM_RESERVATION_NEED` | Πόσα χρειάζονται ακόμα οι ανοιχτές κρατήσεις. | `pickup_date`, `item_id`, `code`, `name`, `qty`, `reservations` |
 | `MM_ROLE_RIGHT` | Το δικαίωμα κάθε ρόλου σε κάθε οθόνη, πεδίο και ενέργεια, όπως βγαίνει από τους κανόνες. | `role_id`, `object_id`, `object_code`, `item_id`, `item_code`, `kind`, `lv` |
 | `MM_SALES_DAY` | Οι πωλήσεις κάθε ημέρας: αποδείξεις, τιμολόγια, πιστωτικά. | `day`, `alp_docs`, `alp_total`, `tpy_total`, `ppy_total`, `total` |
@@ -2180,6 +2206,8 @@ wall is the login (step 7a), where the users of the shop are not MM.
   function enc(p_pin varchar2) return raw;
   function dec(p_enc raw) return varchar2;
 ```
+
+### MM_PY
 
 ### MM_REPORT
 

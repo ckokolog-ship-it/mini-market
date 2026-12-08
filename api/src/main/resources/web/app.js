@@ -1516,6 +1516,81 @@ async function glPage() {
   await rules();
 }
 
+// -- the shifts of the cashiers into the payroll of the bank: who is who (a user, its employee), the shifts ended to go,
+// sent
+async function pyPage() {
+  const head = el('div', { class: 'panel' });
+  const out = el('div', { id: 'py-todo' });
+  const done = el('div', { id: 'py-result' });
+  const usersOut = el('div', { id: 'py-users' });
+  const sentOut = el('div', { id: 'py-sent' });
+  const hm = (iso) => (iso ? day(iso) : '');
+  let emps = null;                         // the employees of the payroll (once, when asked)
+  const send = async (shifts) => {
+    let r;
+    try { r = await api('py/send', shifts ? { shifts } : {}); } catch (e) { fail(e); return; }
+    done.replaceChildren(el('section', { class: 'panel' }, el('h2', {}, `Στάλθηκαν ${r.sent}` + (r.failed ? `, απέτυχαν ${r.failed}` : '')),
+      r.items.length ? table([['Βάρδια'], ['Ταμίας'], ['Ώρα μισθοδοσίας', 'num'], ['Αποτέλεσμα']],
+        r.items.map((x) => el('tr', { class: x.ok ? null : 'expired' }, el('td', {}, x.source || String(x.shift_id)), el('td', {}, x.username || ''),
+          num(x.time_id, (v) => (v ? String(v) : '')), el('td', { class: x.ok ? null : 'neg wrap' }, x.ok ? (x.existing ? 'υπήρχε ήδη' : 'εντάξει') : x.error))))
+        : el('p', { class: 'muted' }, 'Τίποτα να σταλεί.')));
+    toast(`Μισθοδοσία: ${r.sent} εντάξει` + (r.failed ? `, ${r.failed} με λάθος` : ''), r.failed > 0);
+    await load();
+  };
+  const pick = (x, r) => {
+    if (!act('PY', 'MAP')) return x.employee_id ? `${x.employee_id} ${x.employee_name || ''}` : '—';
+    const sel = el('select', { 'aria-label': 'Εργαζόμενος ' + x.username },
+      el('option', { value: '' }, '— κανένας —'),
+      ...(emps || (x.employee_id ? [{ id: x.employee_id, name: x.employee_name || '' }] : []))
+        .map((e) => el('option', { value: e.id, selected: e.id === x.employee_id }, `${e.id} ${e.name}`)));
+    sel.addEventListener('change', async () => {
+      const e = (emps || []).find((v) => String(v.id) === sel.value);
+      try {
+        await api('py/map', { username: x.username, employee_id: sel.value ? Number(sel.value) : null, name: e ? e.name : x.employee_name });
+        toast(`${x.username}: ${sel.value ? 'εργαζόμενος ' + sel.value : 'χωρίς εργαζόμενο'}`);
+        await load();
+      } catch (err) { fail(err); }
+    });
+    return sel;
+  };
+  const draw = (r) => {
+    const ready = r.todo.filter((x) => x.employee_id);
+    head.replaceChildren(
+      el('p', {}, r.configured ? `Τράπεζα: ${r.url}` : el('span', { class: 'neg' }, 'Η τράπεζα δεν έχει ρυθμιστεί: το αρχείο gl.properties του server (url, user, password, company).')),
+      el('p', { class: 'muted' }, r.from ? `Στέλνονται οι βάρδιες από ${day(r.from)} και μετά (ρύθμιση PY_FROM).` : 'Στέλνονται όλες οι κλειστές βάρδιες (χωρίς ρύθμιση PY_FROM).'),
+      act('PY', 'SEND') && r.configured && ready.length ? el('button', { class: 'primary', type: 'button', onclick: () => send(null) }, `Αποστολή όλων (${ready.length})`) : null);
+    out.replaceChildren(r.todo.length ? table([['Ταμίας'], ['Ταμείο', 'hide-phone'], ['Είσοδος'], ['Έξοδος'], ['Ώρες', 'num'], ['Εργαζόμενος'], ['']],
+      r.todo.map((x) => el('tr', { class: x.employee_id ? null : 'expired' },
+        el('td', {}, x.full_name ? `${x.full_name} (${x.username})` : x.username), el('td', { class: 'hide-phone' }, x.register_code),
+        el('td', {}, hm(x.time_in)), el('td', {}, hm(x.time_out)), num(x.hours),
+        el('td', { class: x.employee_id ? null : 'neg' }, x.employee_id ? `${x.employee_id} ${x.employee_name || ''}` : 'χωρίς εργαζόμενο'),
+        el('td', { class: 'num' }, act('PY', 'SEND') && r.configured && x.employee_id
+          ? el('button', { type: 'button', onclick: () => send([x.shift_id]) }, 'Αποστολή') : null))))
+      : el('p', { class: 'muted' }, 'Όλες οι κλειστές βάρδιες έχουν σταλεί.'));
+    usersOut.replaceChildren(table([['Χρήστης'], ['Όνομα'], ['Ρόλος', 'hide-phone'], ['Εργαζόμενος στη μισθοδοσία']],
+      r.users.map((x) => el('tr', {}, el('td', {}, x.username), el('td', {}, x.full_name || ''), el('td', { class: 'hide-phone' }, x.role),
+        el('td', {}, pick(x, r))))));
+    sentOut.replaceChildren(r.sent.length ? table([['Βάρδια'], ['Ταμίας'], ['Είσοδος'], ['Έξοδος'], ['Ώρα μισθοδοσίας', 'num'], ['Στάλθηκε', 'hide-phone']],
+      r.sent.map((x) => el('tr', {}, el('td', {}, x.source), el('td', {}, x.username || ''), el('td', {}, hm(x.time_in)), el('td', {}, hm(x.time_out)),
+        num(x.time_id, String), el('td', { class: 'hide-phone' }, `${hm(x.sent_at)} ${x.sent_by || ''}`))))
+      : el('p', { class: 'muted' }, 'Τίποτα ακόμη.'));
+  };
+  const load = async () => {
+    let r;
+    try { r = await api('py'); } catch (e) { fail(e); return; }
+    if (!emps && r.configured && act('PY', 'MAP')) {
+      try { emps = await api('py/employees'); } catch (e) { emps = null; toast('Οι εργαζόμενοι της μισθοδοσίας: ' + e.message, true); }
+    }
+    draw(r);
+  };
+  show(el('h1', {}, 'Ώρες στη μισθοδοσία'), el('p', { class: 'muted' },
+    'Κάθε κλειστή βάρδια ταμία γίνεται ώρες εισόδου και εξόδου του εργαζομένου του στη μισθοδοσία της τράπεζας, μία φορά. Η μισθοδοσία του μήνα παίρνει από εκεί τις ώρες, τις νυχτερινές και της Κυριακής.'),
+  head, out, done,
+  el('section', { class: 'panel' }, el('h2', {}, 'Ταμίας και εργαζόμενος'), usersOut),
+  el('section', { class: 'panel' }, el('h2', {}, 'Στάλθηκαν'), sentOut));
+  await load();
+}
+
 // -- the warehouses: the central store and the branches; what each has (items, value by FIFO,
 // registers); a new one; renamed, (not) active (the main one stays)
 async function warehousesPage() {
@@ -4864,6 +4939,7 @@ function render() {
     case 'chart': return need('CHART', () => chartPage(params));
     case 'expiry': return need('EXPIRY', () => expiryPage(params));
     case 'gl': return need('GL', () => glPage());
+    case 'py': return need('PY', () => pyPage());
     case 'warehouses': return need('WAREHOUSES', () => warehousesPage());
     case 'warehouse': return need('WAREHOUSES', () => warehousePage(p[1]));
     case 'users': return need('USERS', () => usersPage());

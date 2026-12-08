@@ -250,21 +250,29 @@ final class Gl {
         return res;
     }
 
-    private static String login(Config cf) {
+    static String login(Config cf) {
         Map<String, Object> r = call(cf, null, "/api/auth/login", Map.of("username", cf.user(), "password", cf.password()));
         Object t = r.get("token");
         if (!(t instanceof String s)) {
-            throw new Http.Fail(502, "gl_login", "Η λογιστική δεν έδωσε token");
+            throw new Http.Fail(502, "gl_login", "Η τράπεζα δεν έδωσε token");
         }
         return s;
     }
 
-    /** a POST to the ledger: its JSON back, or an Http.Fail with what it said */
+    /** a POST to the ledger: its JSON object back, or an Http.Fail with what it said */
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> call(Config cf, String token, String path, Object body) {
+    static Map<String, Object> call(Config cf, String token, String path, Object body) {
+        Object o = ask(cf, token, path, body);
+        return o instanceof Map<?, ?> x ? (Map<String, Object>) x : Map.of();
+    }
+
+    /** a POST (a body) or a GET (none) to bk-api: its JSON back, or an Http.Fail with what it said */
+    @SuppressWarnings("unchecked")
+    static Object ask(Config cf, String token, String path, Object body) {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(cf.url() + path)).timeout(Duration.ofSeconds(30))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(Http.GSON.toJson(body), StandardCharsets.UTF_8));
+                .header("Content-Type", "application/json");
+        b = body == null ? b.GET()
+                : b.POST(HttpRequest.BodyPublishers.ofString(Http.GSON.toJson(body), StandardCharsets.UTF_8));
         if (token != null) {
             b.header("Authorization", "Bearer " + token);
         }
@@ -272,7 +280,7 @@ final class Gl {
         try {
             res = HTTP.send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (IOException e) {
-            throw new Http.Fail(502, "gl_unreachable", "Η λογιστική δεν απαντά (" + cf.url() + "): " + e.getMessage());
+            throw new Http.Fail(502, "gl_unreachable", "Η τράπεζα δεν απαντά (" + cf.url() + "): " + e.getMessage());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new Http.Fail(502, "gl_unreachable", "interrupted");
@@ -286,9 +294,9 @@ final class Gl {
         Map<String, Object> m = o instanceof Map<?, ?> x ? (Map<String, Object>) x : Map.of();
         if (res.statusCode() / 100 != 2) {
             Object msg = m.get("message") != null ? m.get("message") : m.get("error");
-            throw new Http.Fail(502, "gl_refused", "Η λογιστική: " + res.statusCode()
+            throw new Http.Fail(502, "gl_refused", "Η τράπεζα: " + res.statusCode()
                     + (msg == null ? "" : " " + msg));
         }
-        return m;
+        return o;
     }
 }

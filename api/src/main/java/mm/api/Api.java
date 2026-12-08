@@ -54,6 +54,8 @@ import java.util.Optional;
  *   /api/bank   /api/bank/{code}             the bank accounts, the ledger of one (BANK, Bank.java)
  *   /api/gl   /api/gl/{D|Z|P}/{id}   POST /api/gl/send   /api/gl/map   the documents into the general ledger of
  *                                            the bank: what is to be done, an entry, sent; the rules (GL, Gl.java)
+ *   /api/py   /api/py/employees   POST /api/py/map   POST /api/py/send   the shifts into the payroll of the bank:
+ *                                            who is who, the shifts to go, sent (PY, Py.java)
  *   /api/monitor                             the services watched, their state (MONITOR, Monitor.java)
  *   /api/backup                              the last backup (db/backup.ps1, db/backup.sh): state OK, OLD, FAILED,
  *                                            NEVER; os: windows or linux, of this server (MANAGER)
@@ -452,6 +454,9 @@ final class Api {
         if ("gl".equals(p[0])) {
             return Gl.post(c, u, p, in);
         }
+        if ("py".equals(p[0])) {
+            return Py.post(c, u, p, in);
+        }
         if ("customers".equals(p[0]) && n == 3 && "card".equals(p[2])) {   // a card for the points
             long id = Http.id(p[1]);
             Db.exec(c, "declare v varchar2(20); begin v := mm_core.new_card(?); end;", id);
@@ -805,6 +810,9 @@ final class Api {
             }
             case "gl" -> {
                 return Gl.get(c, p);
+            }
+            case "py" -> {
+                return Py.get(c, p, q);
             }
             case "backup" -> {
                 if (n == 1) {
