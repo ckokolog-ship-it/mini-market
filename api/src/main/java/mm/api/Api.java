@@ -134,7 +134,9 @@ final class Api {
             }
             String[] p = raw.substring("/api/".length()).split("/");
             Map<String, String> q = Http.query(ex);
-            Map<String, Object> in = "POST".equals(method) ? Http.body(ex) : Map.of();
+            // a statement of the bank: a CSV of a year, more than 64 KB
+            boolean big = p.length == 3 && "bank".equals(p[0]) && "import".equals(p[2]);
+            Map<String, Object> in = "POST".equals(method) ? Http.body(ex, big ? 2048 * 1024 : 64 * 1024) : Map.of();
             Object body;
             try (Connection c = db.connection()) {
                 try {
@@ -258,7 +260,7 @@ final class Api {
         if ("monitor".equals(p[0])) {
             return Monitor.post(c, p, in);
         }
-        if ("bank".equals(p[0]) || "bank-moves".equals(p[0])) {
+        if ("bank".equals(p[0]) || "bank-moves".equals(p[0]) || "bank-stmt".equals(p[0])) {
             return Bank.post(c, p, in);
         }
         if ("sco".equals(p[0])) {

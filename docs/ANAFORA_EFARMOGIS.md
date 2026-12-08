@@ -47,7 +47,7 @@
 |---|---|---|---|---|---|
 | **Τιμολόγια και δελτία** `DOCS` | `#/docs` | `MM_INVOICES` | N | W | πεδίο `COST` Κόστος (N/W)<br>ενέργεια `CREATE` Νέο (N/W)<br>ενέργεια `POST` Καταχώριση (N/W)<br>ενέργεια `CANCEL` Ακύρωση (N/W)<br>ενέργεια `MYDATA` myDATA (N/W) |
 | **Εισπράξεις και πληρωμές** `PAYMENTS` | `#/payments` | `MM_PAYMENTS` | N | W | ενέργεια `CREATE` Νέα (N/W)<br>ενέργεια `CANCEL` Ακύρωση (N/W) |
-| **Τράπεζες** `BANK` | `#/bank` |  | N | W | ενέργεια `MOVE` Κινήσεις (καταθέσεις, μεταφορές, έξοδα) (N/W)<br>ενέργεια `ACCOUNTS` Λογαριασμοί (N/W) |
+| **Τράπεζες** `BANK` | `#/bank` |  | N | W | ενέργεια `MOVE` Κινήσεις (καταθέσεις, μεταφορές, έξοδα) (N/W)<br>ενέργεια `ACCOUNTS` Λογαριασμοί (N/W)<br>ενέργεια `RECONCILE` Συμφωνία με την τράπεζα (N/W) |
 | **Πελάτες** `CUSTOMERS` | `#/partners/customers` | `MM_CUSTOMERS` | N | W | πεδίο `AFM` ΑΦΜ (N/W)<br>πεδίο `CONTACT` Τηλέφωνο, email, διεύθυνση (N/W)<br>πεδίο `BALANCE` Υπόλοιπο (N/W)<br>πεδίο `POINTS` Πόντοι (N/W)<br>ενέργεια `CREATE` Νέος (N/W)<br>ενέργεια `CARD` Κάρτα πόντων (N/W) |
 | **Προμηθευτές** `SUPPLIERS` | `#/partners/suppliers` | `MM_SUPPLIERS` | N | W | πεδίο `AFM` ΑΦΜ (N/W)<br>πεδίο `CONTACT` Τηλέφωνο, email, διεύθυνση (N/W)<br>πεδίο `BALANCE` Υπόλοιπο (N/W)<br>ενέργεια `CREATE` Νέος (N/W) |
 | **Καρτέλες** `LEDGERS` |  | `MM_LEDGER` | N | W |  |
@@ -157,7 +157,21 @@ The bank accounts (db/MM_BANK.sql, the pages #/bank, BANK): their balances, the 
   POST /api/bank/{code}/deposit|withdraw      {amount, register, date, note}: cash to or from (BANK.MOVE)
   POST /api/bank/{code}/transfer              {to, amount, date, note}                       (BANK.MOVE)
   POST /api/bank-moves/{id}/cancel                                                           (BANK.MOVE)
+
+  the reconciliation with a statement of the bank (BANK.RECONCILE):
+  GET  /api/bank/{code}/reconcile?from=&amp;to=   its lines (new, matched with their move, ignored), the moves
+                                              here not in it, the last statements
+  POST /api/bank/{code}/import                {csv, file_name}: its lines (BankCsv), then auto-match (≤ 2 MB)
+  POST /api/bank/{code}/auto-match            {days}
+  POST /api/bank-stmt/{id}/match              {move}: by hand, the same amount
+  POST /api/bank-stmt/{id}/unmatch|ignore|restore
+  POST /api/bank-stmt/{id}/move               {kind FEE|INTEREST|OTHER}: a new move of it
+  POST /api/bank-stmt/{id}/payment            {partner_id}: a receipt (+) or payment (−) of it (PAYMENTS.CREATE too)
 ```
+
+### BankCsv.java
+
+A statement of a bank as a CSV (from its site): its lines (a day, an amount + in, − out, a text, a reference). The columns by their titles, in Greek or English (with or without accents): a date (Ημερομηνία, Date; not the value date when there is another), an amount (Ποσό, Amount; with a column Χ/Π, D/C of its sign, if any) or two (Χρέωση and Πίστωση, Debit and Credit), a text (Περιγραφή, Αιτιολογία, Description), a reference (Αναφορά, Reference). The lines before the titles (the name of the account, its IBAN) are passed over. The separator ; , or tab; the dates dd/MM/yyyy (- or . too) or yyyy-MM-dd; the amounts 1.234,56 or 1,234.56, −12,00 or 12,00- or (12,00).
 
 ### Chart.java
 
@@ -622,7 +636,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_api.py` (17) | the REST service (api/, mm-api.jar) on a live database: it starts the jar on a free port of this computer, with MM_DSN, and asks it as a client would: a login first (its users: a manager and a cashier, tst...), then each call with its token; the roles; a count of the stock as the phones of step 9 will do it. |
 | `test_audit.py` (3) | the history of what was done (MM_AUDIT_LOG, its triggers; MM_AUDIT_ALL with the logins): who (the user of the pages: mm-api tells the database; else the user of the database), from where, what, of what; undone with what failed; a value of a secret setting not written; the page «Ιστορικό ενεργειών» (AUDIT: an administrator; filters, pages); purge; in a browser (audit_check.js). |
 | `test_auth.py` (6) | the users of the shop (MM_AUTH, step 7a): the password only as PBKDF2 (the same as Python's hashlib), the rules, login and its token, the lock after 5 wrong passwords, the end of a session (logout, a new password, a new role, inactive, expired), an administrator always left. |
-| `test_bank.py` (7) | the bank accounts (db/MM_BANK.sql, Bank.java, the pages #/bank) in a live database and a mm-api of the tests. |
+| `test_bank.py` (9) | the bank accounts (db/MM_BANK.sql, Bank.java, the pages #/bank) in a live database and a mm-api of the tests. |
 | `test_codes.py` (3) | the barcodes and the QR codes of the labels (api/src/main/resources/web/codes.js), drawn as pictures and read back by a decoder (zxing-cpp): EAN-13 (and its check digit), Code 128 B, QR of every version 1 to 10 (latin, Greek: UTF-8). No database. |
 | `test_consumption.py` (1) | the consumption note (Δελτίο ανάλωσης, DAN; mm_core.set_reason; MM_CONSUMPTION): goods out of a warehouse at the costs of the layers they take (FIFO), for a reason; no sale, no VAT; cancelled: back; the report of the consumptions; what is refused. |
 | `test_core.py` (21) | the package MM_CORE (db/MM_CORE.sql) in a live database. |

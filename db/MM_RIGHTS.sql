@@ -407,7 +407,7 @@ begin
   scr('DOCS', 'OFFICE', 'Τιμολόγια και δελτία', '#/docs', 'MM_INVOICES', 10,
       'F:COST:Κόστος;A:CREATE:Νέο;A:POST:Καταχώριση;A:CANCEL:Ακύρωση;A:MYDATA:myDATA');
   scr('PAYMENTS', 'OFFICE', 'Εισπράξεις και πληρωμές', '#/payments', 'MM_PAYMENTS', 20, 'A:CREATE:Νέα;A:CANCEL:Ακύρωση');
-  scr('BANK', 'OFFICE', 'Τράπεζες', '#/bank', null, 25, 'A:MOVE:Κινήσεις (καταθέσεις, μεταφορές, έξοδα);A:ACCOUNTS:Λογαριασμοί');
+  scr('BANK', 'OFFICE', 'Τράπεζες', '#/bank', null, 25, 'A:MOVE:Κινήσεις (καταθέσεις, μεταφορές, έξοδα);A:ACCOUNTS:Λογαριασμοί;A:RECONCILE:Συμφωνία με την τράπεζα');
   scr('CUSTOMERS', 'OFFICE', 'Πελάτες', '#/partners/customers', 'MM_CUSTOMERS', 30,
       'F:AFM:ΑΦΜ;F:CONTACT:Τηλέφωνο, email, διεύθυνση;F:BALANCE:Υπόλοιπο;F:POINTS:Πόντοι;A:CREATE:Νέος;A:CARD:Κάρτα πόντων');
   scr('SUPPLIERS', 'OFFICE', 'Προμηθευτές', '#/partners/suppliers', 'MM_SUPPLIERS', 40,

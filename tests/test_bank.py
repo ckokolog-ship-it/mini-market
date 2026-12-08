@@ -222,6 +222,111 @@ def test_api_bank(bank, api, users):
     get(api, '/api/reports/year-end', token='CASHIER', status=403)
 
 
+def test_reconcile_in_the_database(bank):
+    """a statement: its lines once; matched by themselves (the same amount, the closest day) or by hand"""
+    db, ids, a, b = bank
+    d = TODAY - datetime.timedelta(days=20)
+    day = lambda n: d + datetime.timedelta(days=n)   # noqa: E731
+    m1 = fn(db, 'add_move', int, b, 'OTHER', 120, day(0), 'Είσοδος (test)')
+    m2 = fn(db, 'add_move', int, b, 'OTHER', 120, day(5), 'Είσοδος 2 (test)')
+    m3 = fn(db, 'add_move', int, b, 'OTHER', -33.10, day(1), 'Έξοδο (test)')
+    imp = fn(db, 'new_import', int, b, 'test.csv')
+    l1 = fn(db, 'stmt_line', int, imp, day(1), 120, 'ΕΜΒΑΣΜΑ', 'R1')
+    l2 = fn(db, 'stmt_line', int, imp, day(6), 120, 'ΕΜΒΑΣΜΑ', 'R2')
+    l3 = fn(db, 'stmt_line', int, imp, day(2), -2.5, 'ΠΡΟΜΗΘΕΙΑ', None)
+    l3b = fn(db, 'stmt_line', int, imp, day(2), -2.5, 'ΠΡΟΜΗΘΕΙΑ', None)     # twice in a day: both
+    l4 = fn(db, 'stmt_line', int, imp, day(9), 77, 'ΑΓΝΩΣΤΟ', None)
+    assert min(l1, l2, l3, l3b, l4) > 0
+    # the same statement again: nothing new (and its 2 charges of a day: still 2)
+    imp2 = fn(db, 'new_import', int, b, 'test.csv')
+    assert [fn(db, 'stmt_line', int, imp2, *x) for x in
+            [(day(1), 120, 'ΕΜΒΑΣΜΑ', 'R1', 1), (day(2), -2.5, 'ΠΡΟΜΗΘΕΙΑ', None, 1), (day(2), -2.5, 'ΠΡΟΜΗΘΕΙΑ', None, 2)]] == [0, 0, 0]
+    assert fn(db, 'stmt_line', int, imp2, day(2), -2.5, 'ΠΡΟΜΗΘΕΙΑ', None, 3) > 0    # a 3rd: new
+    db.cur.execute('delete from mm_bank_stmt where import_id = :i', i=imp2)
+    # by themselves: 120 to the closest move of each (l1 → m1, l2 → m2); −2,50 and 77: none
+    assert fn(db, 'auto_match', int, b, 3) == 2
+    got = dict(db.cur.execute('select id, move_id from mm_bank_stmt where import_id = :i', i=imp).fetchall())
+    assert (got[l1], got[l2], got[l3], got[l4]) == (m1, m2, None, None)
+    # by hand: an amount not the same, a move already matched
+    fails(db, 513, 'match_line', l4, m3, rtype=None)
+    l5 = fn(db, 'stmt_line', int, imp, day(3), 120, 'ΕΜΒΑΣΜΑ', 'R5')
+    fails(db, 514, 'match_line', l5, m1, rtype=None)
+    # the charges: a move of them; interest of a charge: no
+    fails(db, 504, 'line_move', l3, 'INTEREST')
+    f = fn(db, 'line_move', int, l3, 'FEE')
+    assert db.one('select kind, amount, move_date from mm_bank_move where id = :f', f=f) == ('FEE', -2.5, datetime.datetime.combine(day(2), datetime.time()))
+    fails(db, 514, 'line_move', l3, 'FEE')
+    # a receipt from a customer of it: by bank, into this account, matched
+    v = fn(db, 'line_payment', int, l4, ids['customer'])
+    assert db.one('select p.method, p.amount, p.kind, p.bank_account_id from mm_bank_move m join mm_payment p on p.id = m.payment_id '
+                  'where m.id = :v', v=v) == ('BANK', 77, 'R', b)
+    # ignored, then back; the move cancelled: its line free again
+    db.cur.callproc('mm_bank.ignore_line', [l3b])
+    assert db.one('select status from mm_bank_stmt where id = :l', l=l3b) == ('I',)
+    fails(db, 514, 'ignore_line', l1, rtype=None)
+    db.cur.callproc('mm_bank.ignore_line', [l3b, 'N'])
+    db.cur.callproc('mm_bank.cancel_move', [m2])
+    assert db.one('select status, move_id from mm_bank_stmt where id = :l', l=l2) == ('N', None)
+    db.cur.callproc('mm_bank.unmatch', [l1])
+    assert db.one('select status, move_id from mm_bank_stmt where id = :l', l=l1) == ('N', None)
+    for x in (l1, l5):      # (not for the matching of test_api_reconcile)
+        db.cur.callproc('mm_bank.ignore_line', [x])
+    db.commit()
+
+
+CSV = """Λογαριασμός;GR10 0990 0000 0000 0000 0009 901
+Από;{d0};Έως;{d9}
+
+Ημ/νία;Ημ/νία αξίας;Περιγραφή;Αρ. συναλλαγής;Χρέωση;Πίστωση;Υπόλοιπο
+{d0};{d0};"ΚΑΤΑΘΕΣΗ ΜΕΤΡΗΤΩΝ; ΚΑΤ/ΜΑ";A1;;1.250,00;1.250,00
+{d1};{d1};ΠΡΟΜΗΘΕΙΑ ΕΜΒΑΣΜΑΤΟΣ;A2;3,50;;1.246,50
+{d1};{d1};ΛΑΘΟΣ;A3;abc;;
+;;ΣΥΝΟΛΑ;;3,50;1.250,00;
+"""
+
+
+def test_api_reconcile(bank, api, users):
+    db, ids, a, b = bank
+    B = f'TST{ids["tag"]}B'
+    d0 = TODAY - datetime.timedelta(days=3)
+    d1 = TODAY - datetime.timedelta(days=2)
+    fmt = lambda x: x.strftime('%d/%m/%Y')    # noqa: E731
+    fn(db, 'add_move', int, b, 'OTHER', 1250, d0 - datetime.timedelta(days=1), 'Κατάθεση (test api)')
+    db.commit()
+    csv = CSV.format(d0=fmt(d0), d1=fmt(d1), d9=fmt(TODAY))
+    post(api, f'/api/bank/{B}/import', {'csv': csv}, token='CASHIER', status=403)
+    r = post(api, f'/api/bank/{B}/import', {'csv': csv, 'file_name': 'statement.csv'})
+    assert (r['added'], r['already'], r['matched'], r['bad_count']) == (2, 0, 1, 1), r
+    assert r['bad'][0]['line'] == 7 and 'ποσό' in r['bad'][0]['error'] and r['from'] == str(d0)
+    again = post(api, f'/api/bank/{B}/import', {'csv': csv})
+    assert (again['added'], again['already']) == (0, 2)
+    assert post(api, f'/api/bank/{B}/import', {'csv': 'a;b\n1;2\n'}, status=400)['error'] == 'bad_csv'
+    # English, with commas, one amount with its sign
+    en = f'Date,Description,Amount,Reference\n{d1.isoformat()},"Interest, Q4",0.42,I1\n'
+    assert post(api, f'/api/bank/{B}/import', {'csv': en})['added'] == 1
+    rc = get(api, f'/api/bank/{B}/reconcile?from={d0 - datetime.timedelta(days=5)}&to={TODAY}')
+    lines = {x['ref']: x for x in rc['lines']}
+    assert lines['A1']['status'] == 'M' and lines['A1']['matched_by'] == 'auto' and lines['A1']['descr'] == 'ΚΑΤΑΘΕΣΗ ΜΕΤΡΗΤΩΝ; ΚΑΤ/ΜΑ'
+    assert lines['A2']['amount'] == -3.5 and lines['I1']['amount'] == 0.42 and rc['open_lines'] >= 2
+    assert rc['imports'][0]['file_name'] is None and rc['imports'][-1]['lines'] >= 0
+    # the line of the charges: a move of them; the interest: by hand, a move then matched
+    assert post(api, f'/api/bank-stmt/{lines["A2"]["id"]}/move', {'kind': 'FEE'})['move'] > 0
+    assert post(api, f'/api/bank-stmt/{lines["I1"]["id"]}/move', {'kind': 'FEE'}, status=400)['error'] == 'MM-504'
+    m = fn(db, 'add_move', int, b, 'INTEREST', 0.42, d1, 'Τόκοι (test)')
+    db.commit()
+    post(api, f'/api/bank-stmt/{lines["I1"]["id"]}/match', {'move': m})
+    rc = get(api, f'/api/bank/{B}/reconcile?from={d0 - datetime.timedelta(days=5)}&to={TODAY}')
+    assert {x['ref']: x['status'] for x in rc['lines']} == {'A1': 'M', 'A2': 'M', 'I1': 'M'}
+    assert all(x['kind'] != 'OPEN' for x in rc['moves'])
+    led = get(api, f'/api/bank/{B}?from={d0 - datetime.timedelta(days=5)}&to={TODAY}')
+    assert [x.get('matched') for x in led['rows'] if x['id'] == m] == ['Y']
+    post(api, f'/api/bank-stmt/{lines["I1"]["id"]}/unmatch')
+    post(api, f'/api/bank-stmt/{lines["I1"]["id"]}/ignore')
+    post(api, f'/api/bank-stmt/{lines["I1"]["id"]}/restore')
+    assert post(api, f'/api/bank/{B}/auto-match', {'days': 0})['matched'] == 1
+    get(api, f'/api/bank/{B}/reconcile', token='CASHIER', status=403)
+
+
 def test_web_bank(bank, api, users):
     """the pages in a browser (bank_check.js): the accounts, the ledger of one with its carry-over, a move, the year"""
     import os
@@ -229,10 +334,20 @@ def test_web_bank(bank, api, users):
     import subprocess
     if not shutil.which('node') or subprocess.run(['node', '-e', "require('playwright')"], capture_output=True).returncode:
         pytest.skip('no Playwright for node')
+    import tempfile
     db, ids, a, b = bank
+    # a statement as many banks give it: in the Greek of Windows; a deposit (a move here) and a charge
+    d = TODAY - datetime.timedelta(days=1)
+    fn(db, 'add_move', int, b, 'OTHER', 345.67, d, 'Κατάθεση (test web)')
+    db.commit()
+    f = tempfile.NamedTemporaryFile('wb', suffix='.csv', delete=False)
+    f.write(('Ημερομηνία;Αιτιολογία;Ποσό\r\n'
+             f'{d:%d/%m/%Y};ΚΑΤΑΘΕΣΗ (web);345,67\r\n{d:%d/%m/%Y};ΠΡΟΜΗΘΕΙΑ ΕΜΒΑΣΜΑΤΟΣ (web);-1,80\r\n').encode('cp1253'))
+    f.close()
     e = dict(os.environ, BASE=api, MGR=users['MANAGER'], PW=test_api.PW, ACC=f'TST{ids["tag"]}C', YEAR=str(Y),
-             SHOTS=os.environ.get('MM_WEB_SHOTS', ''))
+             SHOTS=os.environ.get('MM_WEB_SHOTS', ''), ACCB=f'TST{ids["tag"]}B', CSVFILE=f.name)
     r = subprocess.run(['node', os.path.join(os.path.dirname(__file__), 'bank_check.js')], env=e,
                        capture_output=True, text=True, timeout=120)
+    os.unlink(f.name)
     print(r.stdout, r.stderr)
     assert r.returncode == 0 and '== bank OK' in r.stdout, r.stdout + r.stderr

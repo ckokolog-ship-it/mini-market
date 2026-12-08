@@ -100,13 +100,18 @@ def cleanup(c):
     c.execute("delete from mm_auth_log where username like 'tst%' and username not like 'tstf%'")
     c.execute("delete from mm_user where username like 'tst%' and username not like 'tstf%'")   # (their sessions too)
     # the bank (MM_BANK): the moves of the payments of the tests, of their cash (register TST), of their accounts
-    c.execute("delete from mm_bank_move where payment_id in (select id from mm_payment where customer_id in "
-              "(select id from mm_customer where name like 'Test %') or supplier_id in "
-              "(select id from mm_supplier where name like 'Test %') "
-              "or register_id in (select id from mm_register where code = 'TST')) "
-              "or cash_move_id in (select id from mm_cash_move where register_id in "
-              "(select id from mm_register where code = 'TST')) "
-              "or account_id in (select id from mm_bank_account where code like 'TST%')")
+    moves = ("from mm_bank_move where payment_id in (select id from mm_payment where customer_id in "
+             "(select id from mm_customer where name like 'Test %') or supplier_id in "
+             "(select id from mm_supplier where name like 'Test %') "
+             "or register_id in (select id from mm_register where code = 'TST')) "
+             "or cash_move_id in (select id from mm_cash_move where register_id in "
+             "(select id from mm_register where code = 'TST')) "
+             "or account_id in (select id from mm_bank_account where code like 'TST%')")
+    # (the statements of their accounts; a line of another one matched to a move of the tests: free again)
+    c.execute("delete from mm_bank_stmt where account_id in (select id from mm_bank_account where code like 'TST%')")
+    c.execute("delete from mm_bank_import where account_id in (select id from mm_bank_account where code like 'TST%')")
+    c.execute("update mm_bank_stmt set move_id = null, status = 'N', matched_by = null where move_id in (select id " + moves + ")")
+    c.execute("delete " + moves)
     c.execute("update mm_payment set bank_account_id = null where bank_account_id in "
               "(select id from mm_bank_account where code like 'TST%')")
     c.execute("delete from mm_bank_account where code like 'TST%'")

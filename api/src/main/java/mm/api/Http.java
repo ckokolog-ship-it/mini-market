@@ -84,11 +84,16 @@ final class Http {
     }
 
     /** the JSON object of a POST (at most 64 KB) */
-    @SuppressWarnings("unchecked")
     static Map<String, Object> body(HttpExchange ex) throws IOException {
-        byte[] b = ex.getRequestBody().readNBytes(64 * 1024 + 1);
-        if (b.length > 64 * 1024) {
-            throw new Fail(413, "too_large", "at most 64 KB");
+        return body(ex, 64 * 1024);
+    }
+
+    /** the JSON object of a POST, at most max bytes */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> body(HttpExchange ex, int max) throws IOException {
+        byte[] b = ex.getRequestBody().readNBytes(max + 1);
+        if (b.length > max) {
+            throw new Fail(413, "too_large", "at most " + max / 1024 + " KB");
         }
         if (b.length == 0) {
             return new HashMap<>();

@@ -171,8 +171,15 @@ final class Rights {
                     || "track-url".equals(p[1]))
                     ? "VEHICLES" : null, "W");
             case "driver" -> need(u, "DRIVER", null, "W");
-            case "bank" -> need(u, "BANK", n == 1 || "open".equals(a2) || "attach".equals(a2) ? "ACCOUNTS" : "MOVE", "W");
+            case "bank" -> need(u, "BANK", n == 1 || "open".equals(a2) || "attach".equals(a2) ? "ACCOUNTS"
+                    : "import".equals(a2) || "auto-match".equals(a2) ? "RECONCILE" : "MOVE", "W");
             case "bank-moves" -> need(u, "BANK", "MOVE", "W");
+            case "bank-stmt" -> {
+                need(u, "BANK", "RECONCILE", "W");
+                if ("payment".equals(a2)) {
+                    need(u, "PAYMENTS", "CREATE", "W");
+                }
+            }
             case "monitor" -> need(u, "MONITOR", n == 2 && "check".equals(p[1]) ? null : "EDIT", n == 2 && "check".equals(p[1]) ? "R" : "W");
             case "docs" -> {
                 if (n == 1) {

@@ -4,10 +4,10 @@
 
 ## Περιεχόμενα
 
-- [Πίνακες](#πίνακες) (64)
+- [Πίνακες](#πίνακες) (66)
 - [Όψεις](#όψεις) (31)
 - [Πακέτα](#πακέτα) (13)
-- [Triggers](#triggers) (24)
+- [Triggers](#triggers) (25)
 - [Είδη παραστατικών](#είδη-παραστατικών)
 - [Λάθη MM-xxx](#λάθη-mm-xxx)
 
@@ -18,7 +18,9 @@
 | [`MM_AUDIT_LOG`](#mm_audit_log) | Το ιστορικό ενεργειών: πότε, ποιος, από πού (σελίδες, φόρμες, SQL), τι, σε τι, λεπτομέρειες «από → σε». Το γράφουν triggers. |
 | [`MM_AUTH_LOG`](#mm_auth_log) | Οι συνδέσεις και οι αλλαγές των χρηστών: σύνδεση, λάθος κωδικός, κλείδωμα, αποσύνδεση, νέος χρήστης, κωδικός, ρόλος. Ποτέ ο ίδιος ο κωδικός. |
 | [`MM_BANK_ACCOUNT`](#mm_bank_account) |  |
+| [`MM_BANK_IMPORT`](#mm_bank_import) |  |
 | [`MM_BANK_MOVE`](#mm_bank_move) |  |
+| [`MM_BANK_STMT`](#mm_bank_stmt) |  |
 | [`MM_CASH_MOVE`](#mm_cash_move) | Οι κινήσεις χρημάτων ενός ταμείου μέσα σε ένα Ζ: αρχικό ταμείο, πωλήσεις, επιστροφές, προκαταβολές, μετρητά μέσα και έξω. |
 | [`MM_CATEGORY`](#mm_category) | Οι κατηγορίες των ειδών. |
 | [`MM_CATEGORY_OPTION`](#mm_category_option) | Οι ομάδες επιλογών κάθε κατηγορίας: τις έχουν όλα τα είδη της. |
@@ -133,6 +135,16 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 - μοναδικό: `iban`
 - έλεγχος: `active in ('Y', 'N')`
 
+### MM_BANK_IMPORT
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `account_id` | NUMBER | όχι |  | FK → [`MM_BANK_ACCOUNT`](#mm_bank_account) |  |
+| `file_name` | VARCHAR2(200) | ναι |  |  |  |
+| `imported_at` | DATE | όχι | sysdate |  |  |
+| `imported_by` | VARCHAR2(100) | ναι |  |  |  |
+
 ### MM_BANK_MOVE
 
 | Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
@@ -153,6 +165,27 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 - έλεγχος: `amount <> 0`
 - έλεγχος: `kind in ('OPEN', 'PAYMENT', 'DEPOSIT', 'WITHDRAW', 'TRANSFER', 'FEE', 'INTEREST', 'OTHER')`
 - έλεγχος: `status in ('P', 'C')`
+
+### MM_BANK_STMT
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `account_id` | NUMBER | όχι |  | FK → [`MM_BANK_ACCOUNT`](#mm_bank_account) |  |
+| `import_id` | NUMBER | ναι |  | FK → [`MM_BANK_IMPORT`](#mm_bank_import) (on delete set null) |  |
+| `line_date` | DATE | όχι |  |  |  |
+| `amount` | NUMBER(14,2) | όχι |  |  |  |
+| `descr` | VARCHAR2(400) | ναι |  |  |  |
+| `ref` | VARCHAR2(100) | ναι |  |  |  |
+| `occurrence` | NUMBER(4) | όχι | 1 |  |  |
+| `move_id` | NUMBER | ναι |  | FK → [`MM_BANK_MOVE`](#mm_bank_move) |  |
+| `status` | VARCHAR2(1) | όχι | 'N' |  |  |
+| `matched_by` | VARCHAR2(100) | ναι |  |  |  |
+
+- μοναδικό: `move_id`
+- έλεγχος: `amount <> 0`
+- έλεγχος: `status = 'M' and move_id is not null or status <> 'M' and move_id is null`
+- έλεγχος: `status in ('N', 'M', 'I')`
 
 ### MM_CASH_MOVE
 
@@ -2067,6 +2100,7 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 | Trigger | Πίνακας | Πότε | Τι κάνει |
 |---|---|---|---|
 | `MM_BANK_MOVE_AUDIT` | `MM_BANK_MOVE` | after each row insert or update |  |
+| `MM_BANK_MOVE_UNMATCH` | `MM_BANK_MOVE` | after each row update |  |
 | `MM_CASH_MOVE_AUDIT` | `MM_CASH_MOVE` | after each row insert | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
 | `MM_COUNT_AUDIT` | `MM_COUNT` | after each row update | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
 | `MM_CUSTOMER_AUDIT` | `MM_CUSTOMER` | after each row insert or update | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
@@ -2129,9 +2163,9 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 | MM-110 | Δεν υπάρχει είσπραξη/πληρωμή<br>Μόνο είσπραξη/πληρωμή με έμβασμα, όχι ακυρωμένη<br>Η απόδειξη λιανικής θέλει ταμείο |
 | MM-111 | Ο λογαριασμός δεν είναι ενεργός<br>Δεν υπάρχει λογαριασμός<br>Η απόδειξη λιανικής πληρώνεται με μετρητά ή κάρτα |
 | MM-112 | Το IBAN υπάρχει ήδη στον λογαριασμό<br>Το ταμείο δεν έχει ανοιχτό Ζ |
-| MM-113 | Ακυρώνεται μόνο καταχωρημένο παραστατικό |
-| MM-114 | Το Ζ του παραστατικού έχει κλείσει: κάνε πιστωτικό<br>Το Ζ της έχει κλείσει: κάνε αντίστροφη κίνηση |
-| MM-115 | Πιστωτικό γίνεται μόνο για καταχωρημένο τιμολόγιο |
+| MM-113 | Δεν υπάρχει η γραμμή ή η κίνηση<br>Η γραμμή και η κίνηση: ίδιος λογαριασμός, ίδιο ποσό<br>Δεν υπάρχει γραμμή<br>Ακυρώνεται μόνο καταχωρημένο παραστατικό |
+| MM-114 | Η γραμμή ή η κίνηση έχει ήδη ταιριάξει<br>Η γραμμή έχει ταιριάξει: ξε-ταίριασέ τη πρώτα<br>Η γραμμή έχει ήδη ταιριάξει ή αγνοηθεί<br>Το Ζ του παραστατικού έχει κλείσει: κάνε πιστωτικό<br>Το Ζ της έχει κλείσει: κάνε αντίστροφη κίνηση |
+| MM-115 | Δεν υπάρχει εισαγωγή<br>Μια γραμμή θέλει ημερομηνία και ποσό<br>Πιστωτικό γίνεται μόνο για καταχωρημένο τιμολόγιο |
 | MM-116 | Η διόρθωση αποθέματος θέλει αιτιολογία |
 | MM-117 | Δεν υπάρχει ενεργό ταμείο |
 | MM-118 | Το ταμείο έχει ήδη ανοιχτό Ζ |

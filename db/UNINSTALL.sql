@@ -9,6 +9,8 @@ prompt == drop the package and the tables of the mini market
 -- the bank accounts (MM_BANK.sql)
 drop package if exists mm_bank;
 drop view if exists mm_bank_balance;
+drop table if exists mm_bank_stmt purge;
+drop table if exists mm_bank_import purge;
 drop table if exists mm_bank_move purge;
 begin
   for c in (select constraint_name from user_constraints where constraint_name = 'MM_PAYMENT_BANK_FK') loop

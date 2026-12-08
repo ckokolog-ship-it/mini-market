@@ -95,7 +95,7 @@ tr.click:hover td { background: var(--row); }
 .scan .total-due { margin: 0 0 0 auto; }
 .w6 { width: 6em; } .w8 { width: 8em; } .w11 { width: 11em; } .w20 { width: 20em; max-width: 100%; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; }
-td.ok { color: var(--good); font-weight: 600; }
+td.ok, span.ok { color: var(--good); font-weight: 600; }
 
 /* the labels: the sheets as they print (A4, mm), white whatever the theme */
 .grow { flex: 1; }
