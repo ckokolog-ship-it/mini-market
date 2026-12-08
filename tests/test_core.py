@@ -99,6 +99,17 @@ def cleanup(c):
     # (tstf...: the users of test_forms.py, which removes them itself)
     c.execute("delete from mm_auth_log where username like 'tst%' and username not like 'tstf%'")
     c.execute("delete from mm_user where username like 'tst%' and username not like 'tstf%'")   # (their sessions too)
+    # the bank (MM_BANK): the moves of the payments of the tests, of their cash (register TST), of their accounts
+    c.execute("delete from mm_bank_move where payment_id in (select id from mm_payment where customer_id in "
+              "(select id from mm_customer where name like 'Test %') or supplier_id in "
+              "(select id from mm_supplier where name like 'Test %') "
+              "or register_id in (select id from mm_register where code = 'TST')) "
+              "or cash_move_id in (select id from mm_cash_move where register_id in "
+              "(select id from mm_register where code = 'TST')) "
+              "or account_id in (select id from mm_bank_account where code like 'TST%')")
+    c.execute("update mm_payment set bank_account_id = null where bank_account_id in "
+              "(select id from mm_bank_account where code like 'TST%')")
+    c.execute("delete from mm_bank_account where code like 'TST%'")
     c.execute("delete from mm_cash_move where payment_id in (select id from mm_payment where customer_id in "
               "(select id from mm_customer where name like 'Test %') or supplier_id in "
               "(select id from mm_supplier where name like 'Test %'))")

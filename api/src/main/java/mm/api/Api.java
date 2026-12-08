@@ -51,6 +51,7 @@ import java.util.Optional;
  *                                              (MANAGER, Chart.java)
  *   /api/day?date=                             the summary of a day: its Z, sales, VAT, items, scratch, orders,
  *                                              myDATA, minimum stock, backup (MANAGER, Day.java)
+ *   /api/bank   /api/bank/{code}             the bank accounts, the ledger of one (BANK, Bank.java)
  *   /api/monitor                             the services watched, their state (MONITOR, Monitor.java)
  *   /api/backup                              the last backup (db/backup.ps1, db/backup.sh): state OK, OLD, FAILED,
  *                                            NEVER; os: windows or linux, of this server (MANAGER)
@@ -256,6 +257,9 @@ final class Api {
         }
         if ("monitor".equals(p[0])) {
             return Monitor.post(c, p, in);
+        }
+        if ("bank".equals(p[0]) || "bank-moves".equals(p[0])) {
+            return Bank.post(c, p, in);
         }
         if ("sco".equals(p[0])) {
             return Sco.post(c, u, p, in);
@@ -749,6 +753,9 @@ final class Api {
             case "monitor" -> {
                 return Monitor.get(c, p);
             }
+            case "bank" -> {
+                return Bank.get(c, p, q);
+            }
             case "backup" -> {
                 if (n == 1) {
                     Map<String, Object> b = new LinkedHashMap<>(
@@ -979,6 +986,9 @@ final class Api {
         LocalDate t = to(q);
         Map<String, Object> out = new LinkedHashMap<>();
         switch (name) {
+            case "year-end" -> {           // the change of the year: the balances at 31/12 and 1/1 (Bank.java)
+                return Bank.yearEnd(c, q);
+            }
             case "sales-by" -> {           // the sales of each store, register, cashier (MM_SALES_DOC)
                 String by = q.getOrDefault("by", "warehouse");
                 String m = costMethod(c, q);

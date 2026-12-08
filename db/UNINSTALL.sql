@@ -6,6 +6,17 @@ set feedback off
 -- (else ORA-00054 at once, e.g. at "create index if not exists" of a table a form has open)
 alter session set ddl_lock_timeout = 60;
 prompt == drop the package and the tables of the mini market
+-- the bank accounts (MM_BANK.sql)
+drop package if exists mm_bank;
+drop view if exists mm_bank_balance;
+drop table if exists mm_bank_move purge;
+begin
+  for c in (select constraint_name from user_constraints where constraint_name = 'MM_PAYMENT_BANK_FK') loop
+    execute immediate 'alter table mm_payment drop constraint ' || c.constraint_name;
+  end loop;
+end;
+/
+drop table if exists mm_bank_account purge;
 -- the services watched (MM_MONITOR.sql)
 drop package if exists mm_watch;
 drop table if exists mm_monitor_event purge;

@@ -4,10 +4,10 @@
 
 ## Περιεχόμενα
 
-- [Πίνακες](#πίνακες) (62)
-- [Όψεις](#όψεις) (30)
-- [Πακέτα](#πακέτα) (12)
-- [Triggers](#triggers) (20)
+- [Πίνακες](#πίνακες) (64)
+- [Όψεις](#όψεις) (31)
+- [Πακέτα](#πακέτα) (13)
+- [Triggers](#triggers) (24)
 - [Είδη παραστατικών](#είδη-παραστατικών)
 - [Λάθη MM-xxx](#λάθη-mm-xxx)
 
@@ -17,6 +17,8 @@
 |---|---|
 | [`MM_AUDIT_LOG`](#mm_audit_log) | Το ιστορικό ενεργειών: πότε, ποιος, από πού (σελίδες, φόρμες, SQL), τι, σε τι, λεπτομέρειες «από → σε». Το γράφουν triggers. |
 | [`MM_AUTH_LOG`](#mm_auth_log) | Οι συνδέσεις και οι αλλαγές των χρηστών: σύνδεση, λάθος κωδικός, κλείδωμα, αποσύνδεση, νέος χρήστης, κωδικός, ρόλος. Ποτέ ο ίδιος ο κωδικός. |
+| [`MM_BANK_ACCOUNT`](#mm_bank_account) |  |
+| [`MM_BANK_MOVE`](#mm_bank_move) |  |
 | [`MM_CASH_MOVE`](#mm_cash_move) | Οι κινήσεις χρημάτων ενός ταμείου μέσα σε ένα Ζ: αρχικό ταμείο, πωλήσεις, επιστροφές, προκαταβολές, μετρητά μέσα και έξω. |
 | [`MM_CATEGORY`](#mm_category) | Οι κατηγορίες των ειδών. |
 | [`MM_CATEGORY_OPTION`](#mm_category_option) | Οι ομάδες επιλογών κάθε κατηγορίας: τις έχουν όλα τα είδη της. |
@@ -113,6 +115,44 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `username` | VARCHAR2(30) | ναι |  |  |  |
 | `event` | VARCHAR2(10) | όχι |  |  |  |
 | `client` | VARCHAR2(60) | ναι |  |  |  |
+
+### MM_BANK_ACCOUNT
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `code` | VARCHAR2(20) | όχι |  |  |  |
+| `name` | VARCHAR2(100) | όχι |  |  |  |
+| `bank` | VARCHAR2(100) | ναι |  |  |  |
+| `iban` | VARCHAR2(34) | ναι |  |  |  |
+| `sort_no` | NUMBER(4) | όχι | 100 |  |  |
+| `active` | VARCHAR2(1) | όχι | 'Y' |  |  |
+| `created_at` | DATE | όχι | sysdate |  |  |
+
+- μοναδικό: `code`
+- μοναδικό: `iban`
+- έλεγχος: `active in ('Y', 'N')`
+
+### MM_BANK_MOVE
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `account_id` | NUMBER | όχι |  | FK → [`MM_BANK_ACCOUNT`](#mm_bank_account) |  |
+| `move_date` | DATE | όχι |  |  |  |
+| `kind` | VARCHAR2(8) | όχι |  |  |  |
+| `amount` | NUMBER(14,2) | όχι |  |  |  |
+| `payment_id` | NUMBER | ναι |  | FK → [`MM_PAYMENT`](#mm_payment) |  |
+| `cash_move_id` | NUMBER | ναι |  | FK → [`MM_CASH_MOVE`](#mm_cash_move) |  |
+| `pair_id` | NUMBER | ναι |  |  |  |
+| `note` | VARCHAR2(200) | ναι |  |  |  |
+| `status` | VARCHAR2(1) | όχι | 'P' |  |  |
+| `created_at` | DATE | όχι | sysdate |  |  |
+| `created_by` | VARCHAR2(100) | ναι |  |  |  |
+
+- έλεγχος: `amount <> 0`
+- έλεγχος: `kind in ('OPEN', 'PAYMENT', 'DEPOSIT', 'WITHDRAW', 'TRANSFER', 'FEE', 'INTEREST', 'OTHER')`
+- έλεγχος: `status in ('P', 'C')`
 
 ### MM_CASH_MOVE
 
@@ -785,6 +825,7 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `status` | VARCHAR2(1) | όχι | 'P' |  |  |
 | `notes` | VARCHAR2(400) | ναι |  |  |  |
 | `created_at` | DATE | όχι | sysdate |  |  |
+| `bank_account_id` | NUMBER | ναι |  | FK → [`MM_BANK_ACCOUNT`](#mm_bank_account) |  |
 
 - έλεγχος: `amount > 0`
 - έλεγχος: `kind in ('R', 'P')`
@@ -1379,6 +1420,7 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 |---|---|---|
 | `MM_AUDIT_ALL` | Το ιστορικό ενεργειών μαζί με τις συνδέσεις. | `id`, `at`, `username`, `source`, `action`, `ref_type`, `ref_id`, `ref_text`, `detail` |
 | `MM_BACKUP_STATE` | Η κατάσταση του backup: OK, παλιό, απέτυχε, ποτέ. | `ok_at`, `ok_file`, `failed_at`, `error`, `days`, `state` |
+| `MM_BANK_BALANCE` |  | `id`, `code`, `name`, `bank`, `iban`, `active`, `sort_no`, `balance`, `last_move`, `moves_year` |
 | `MM_CHECK` | Ο έλεγχος της βάσης: κάθε γραμμή είναι κάτι που δεν συμφωνεί (απόθεμα, σύνολα, Ζ, FIFO, πόντοι, μήνες). Άδεια: όλα σωστά. | `what`, `id`, `detail` |
 | `MM_CONSUMPTION` | Οι αναλώσεις (DAN) ανά αποθήκη, αιτία και είδος, με κόστος. | `doc_id`, `doc_no`, `day`, `warehouse_id`, `warehouse`, `warehouse_name`, `reason`, `item_id`, `code`, `name`, `unit`, `qty`, `cost_fifo`, `cost_last` |
 | `MM_DOC_SERIALS` | Τα serials κάθε γραμμής παραστατικού. | `doc_id`, `doc_type`, `doc_no`, `line_id`, `line_no`, `code`, `name`, `serial`, `status` |
@@ -1493,6 +1535,8 @@ The errors: MM-174 .. MM-182.
   -- the password as stored (for the tests: the same in Python)
   function pbkdf2(p_password varchar2, p_salt raw, p_iter pls_integer) return raw;
 ```
+
+### MM_BANK
 
 ### MM_CORE
 
@@ -2022,6 +2066,7 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 
 | Trigger | Πίνακας | Πότε | Τι κάνει |
 |---|---|---|---|
+| `MM_BANK_MOVE_AUDIT` | `MM_BANK_MOVE` | after each row insert or update |  |
 | `MM_CASH_MOVE_AUDIT` | `MM_CASH_MOVE` | after each row insert | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
 | `MM_COUNT_AUDIT` | `MM_COUNT` | after each row update | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
 | `MM_CUSTOMER_AUDIT` | `MM_CUSTOMER` | after each row insert or update | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
@@ -2032,6 +2077,9 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 | `MM_ITEM_AUDIT` | `MM_ITEM` | after each row insert or update | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
 | `MM_OBJECT_AUDIT` | `MM_OBJECT` | after each row update | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
 | `MM_PAYMENT_AUDIT` | `MM_PAYMENT` | after each row insert or update | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
+| `MM_PAYMENT_BANK_AI` | `MM_PAYMENT` | after each row insert |  |
+| `MM_PAYMENT_BANK_AU` | `MM_PAYMENT` | after each row update |  |
+| `MM_PAYMENT_BANK_BI` | `MM_PAYMENT` | before each row insert |  |
 | `MM_PAYMENT_MONTH` | `MM_PAYMENT` | after each row insert or update or delete | Κρατά τα σύνολα του μήνα των πελατών και των προμηθευτών. |
 | `MM_ROLE_AUDIT` | `MM_ROLE` | after each row insert or update or delete | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
 | `MM_SETTING_AUDIT` | `MM_SETTING` | after each row insert or update | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
@@ -2069,18 +2117,18 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 
 | Κωδικός | Μηνύματα |
 |---|---|
-| MM-101 | Άγνωστο είδος παραστατικού<br>Ο κωδικός και το όνομα χρειάζονται |
-| MM-102 | Το παραστατικό<br>Η διεύθυνση: http:// ή https:// |
-| MM-103 | Δεν υπάρχει παραστατικό<br>Δεν υπάρχει: |
-| MM-104 | Το<br>Είδος HEALTH ή HTTP, ενεργός Y ή N |
-| MM-105 | Οι αγορές δεν περνούν από ταμείο |
-| MM-106 | Δεν υπάρχει είδος |
-| MM-107 | Το είδος |
-| MM-108 | Δεν υπάρχει γραμμή |
-| MM-109 | Το παραστατικό δεν έχει γραμμές |
-| MM-110 | Η απόδειξη λιανικής θέλει ταμείο |
-| MM-111 | Η απόδειξη λιανικής πληρώνεται με μετρητά ή κάρτα |
-| MM-112 | Το ταμείο δεν έχει ανοιχτό Ζ |
+| MM-101 | Ο κωδικός και το όνομα χρειάζονται<br>Ενεργός: Y ή N<br>Άγνωστο είδος παραστατικού |
+| MM-102 | Το IBAN δεν είναι σωστό<br>Το παραστατικό<br>Η διεύθυνση: http:// ή https:// |
+| MM-103 | Ο λογαριασμός έχει ήδη αρχικό υπόλοιπο: ακύρωσέ το πρώτα<br>Δεν υπάρχει παραστατικό<br>Δεν υπάρχει: |
+| MM-104 | Το ποσό δεν μπορεί να είναι μηδέν<br>Είδος: έξοδα, τόκοι ή άλλη· ποσό όχι μηδέν<br>Το ποσό πρέπει να είναι θετικό<br>Το<br>Είδος HEALTH ή HTTP, ενεργός Y ή N |
+| MM-105 | Το ταμείο δεν έχει ανοιχτό Ζ<br>Οι αγορές δεν περνούν από ταμείο |
+| MM-106 | Μεταφορά: δύο διαφορετικοί λογαριασμοί<br>Δεν υπάρχει είδος |
+| MM-107 | Δεν υπάρχει κίνηση<br>Η κίνηση έχει ήδη ακυρωθεί<br>Το είδος |
+| MM-108 | Είναι είσπραξη/πληρωμή: ακυρώνεται από τις «Εισπράξεις και πληρωμές»<br>Δεν υπάρχει γραμμή |
+| MM-109 | Τα μετρητά της είναι σε Ζ που έκλεισε: κάνε αντίστροφη κίνηση<br>Το παραστατικό δεν έχει γραμμές |
+| MM-110 | Δεν υπάρχει είσπραξη/πληρωμή<br>Μόνο είσπραξη/πληρωμή με έμβασμα, όχι ακυρωμένη<br>Η απόδειξη λιανικής θέλει ταμείο |
+| MM-111 | Ο λογαριασμός δεν είναι ενεργός<br>Δεν υπάρχει λογαριασμός<br>Η απόδειξη λιανικής πληρώνεται με μετρητά ή κάρτα |
+| MM-112 | Το IBAN υπάρχει ήδη στον λογαριασμό<br>Το ταμείο δεν έχει ανοιχτό Ζ |
 | MM-113 | Ακυρώνεται μόνο καταχωρημένο παραστατικό |
 | MM-114 | Το Ζ του παραστατικού έχει κλείσει: κάνε πιστωτικό<br>Το Ζ της έχει κλείσει: κάνε αντίστροφη κίνηση |
 | MM-115 | Πιστωτικό γίνεται μόνο για καταχωρημένο τιμολόγιο |
@@ -2192,4 +2240,4 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 | MM-316 | Η ζυγαριά: γραμμάρια από 0 έως 100000 |
 | MM-317 | Δεν βρέθηκε η κάρτα |
 
-_Φτιάχτηκε στις 07/12/2026._
+_Φτιάχτηκε στις 08/12/2026._

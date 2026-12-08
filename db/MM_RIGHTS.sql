@@ -407,6 +407,7 @@ begin
   scr('DOCS', 'OFFICE', 'Τιμολόγια και δελτία', '#/docs', 'MM_INVOICES', 10,
       'F:COST:Κόστος;A:CREATE:Νέο;A:POST:Καταχώριση;A:CANCEL:Ακύρωση;A:MYDATA:myDATA');
   scr('PAYMENTS', 'OFFICE', 'Εισπράξεις και πληρωμές', '#/payments', 'MM_PAYMENTS', 20, 'A:CREATE:Νέα;A:CANCEL:Ακύρωση');
+  scr('BANK', 'OFFICE', 'Τράπεζες', '#/bank', null, 25, 'A:MOVE:Κινήσεις (καταθέσεις, μεταφορές, έξοδα);A:ACCOUNTS:Λογαριασμοί');
   scr('CUSTOMERS', 'OFFICE', 'Πελάτες', '#/partners/customers', 'MM_CUSTOMERS', 30,
       'F:AFM:ΑΦΜ;F:CONTACT:Τηλέφωνο, email, διεύθυνση;F:BALANCE:Υπόλοιπο;F:POINTS:Πόντοι;A:CREATE:Νέος;A:CARD:Κάρτα πόντων');
   scr('SUPPLIERS', 'OFFICE', 'Προμηθευτές', '#/partners/suppliers', 'MM_SUPPLIERS', 40,
@@ -427,6 +428,7 @@ begin
   scr('TRIAL_SUPPLIERS', 'REPORTS', 'Ισοζύγιο προμηθευτών', '#/reports/trial-suppliers', null, 80);
   scr('PROFIT', 'REPORTS', 'Μικτό κέρδος', '#/reports/profit', null, 90);
   scr('STOCK_VALUE', 'REPORTS', 'Αξία αποθήκης', '#/reports/stock-value', null, 100, 'A:COST_METHOD:Τρόπος κοστολόγησης');
+  scr('YEAR_END', 'REPORTS', 'Αλλαγή χρόνου', '#/reports/year-end', null, 105);
   scr('REPORTS_PDF', 'REPORTS', 'Αναφορές PDF', null, 'MM_REPORTS', 110);
 
   scr('USERS', 'ADMIN', 'Χρήστες', '#/users', 'MM_USERS', 10, 'A:CREATE:Νέος;A:PASSWORD:Κωδικός;A:PLACE:Κατάστημα και ταμείο');
@@ -436,7 +438,7 @@ begin
 
   grants('CASHIER', 'POS:W;POS.WAREHOUSE:N;POS.SETTINGS:N;SCO_MONITOR:W;SCO_MONITOR.SIM:N;ORDERS:W;ORDERS.NOTE:N;RESERVATIONS:W;ITEMS:R;ITEMS.COST:N;ITEMS.FIFO:N;'
                     || 'LABELS:W;COUNTS:W;COUNTS.CREATE:N;COUNTS.POST:N;COUNTS.CANCEL:N');
-  grants('MANAGER', 'SCO_MONITOR:W;REP_SCO:R;DASH:R;DELIVERIES:W;DRIVER:W;TILES:W;REP_CONSUMPTION:R;REP_SALES_BY:R;POS:W;ORDERS:W;RESERVATIONS:W;PROMOS:W;ITEMS:W;VARIANTS:W;KITS:W;CARDS:W;LABELS:W;COUNTS:W;'
+  grants('MANAGER', 'BANK:W;YEAR_END:R;SCO_MONITOR:W;REP_SCO:R;DASH:R;DELIVERIES:W;DRIVER:W;TILES:W;REP_CONSUMPTION:R;REP_SALES_BY:R;POS:W;ORDERS:W;RESERVATIONS:W;PROMOS:W;ITEMS:W;VARIANTS:W;KITS:W;CARDS:W;LABELS:W;COUNTS:W;'
                     || 'SCRATCH:W;EXPIRY:W;WAREHOUSES:W;DOCS:W;PAYMENTS:W;CUSTOMERS:W;SUPPLIERS:W;LEDGERS:W;'
                     || 'DAY:R;CHART:R;REP_SALES:R;REP_VAT:R;REP_MIN_STOCK:W;TRIAL_ITEMS:R;TRIAL_CUSTOMERS:R;'
                     || 'TRIAL_SUPPLIERS:R;PROFIT:R;STOCK_VALUE:W;REPORTS_PDF:R');
