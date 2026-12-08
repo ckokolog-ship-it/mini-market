@@ -1320,6 +1320,12 @@ async function dashPage() {
   await load();
 }
 
+// a line of a sale whose item has expired goods left in its warehouse (FIFO would take them first): to be
+// taken out (the page Λήξεις); with EXPIRED_SALE BLOCK the line is refused instead
+function expiredNote(x) {
+  return x.expired > 0 ? el('div', { class: 'expired-note' }, `⚠ ${qty(x.expired)} ληγμένα στην αποθήκη: απόσυρση στις `,
+    el('a', { href: '#/expiry' }, 'Λήξεις')) : null;
+}
 // -- the expiry of the goods: the receipts with a date, what is left of each (FIFO: the oldest goes
 // first), expired and expiring in N days; one taken out of the stock (a move by hand, its reason the date)
 // the reasons of a consumption (Δελτίο ανάλωσης, DAN)
@@ -2650,7 +2656,7 @@ async function posPage(params) {
         const setQ = (q) => run(`/lines/${x.id}`, { qty: q });
         return el('tr', {}, el('td', {}, x.line_no),
           el('td', { class: 'wrap' }, `${x.code} ${x.name}`, x.options ? el('div', { class: 'line-options' }, x.options) : null,
-            x.serials ? el('div', { class: 'muted' }, x.serials) : null),
+            x.serials ? el('div', { class: 'muted' }, x.serials) : null, expiredNote(x)),
           num(x.qty, qty), num(x.price), num(x.total),
           el('td', { class: 'num' },
             x.serial_tracked === 'Y' ? null : el('button', { type: 'button', 'aria-label': 'Μία λιγότερη', disabled: x.qty <= 1, onclick: () => setQ(x.qty - 1) }, '−'),
@@ -4078,7 +4084,7 @@ async function docPage(id) {
           ? el('input', { type: 'number', step: 'any', min: '0', value: x.qty, class: 'w6', 'aria-label': 'Ποσότητα ' + x.code, onchange: (ev) => setQ(Number(ev.target.value)) })
           : qty(x.qty);
         return el('tr', {}, el('td', {}, x.line_no),
-          el('td', { class: 'wrap' }, `${x.code} ${x.name}`, x.serials ? el('div', { class: 'muted' }, x.serials) : null),
+          el('td', { class: 'wrap' }, `${x.code} ${x.name}`, x.serials ? el('div', { class: 'muted' }, x.serials) : null, expiredNote(x)),
           el('td', { class: 'num' }, q), num(x.price, (v) => nf2.format(v)), num(x.discount, qty, 'num hide-phone'),
           withExp ? el('td', {}, draft
             ? el('input', { type: 'date', value: x.expires ? x.expires.slice(0, 10) : '', 'aria-label': 'Λήξη ' + x.code, onchange: (ev) => run(`lines/${x.id}`, { expires: ev.target.value }) })

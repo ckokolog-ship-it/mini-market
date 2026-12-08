@@ -162,8 +162,11 @@ final class Docs {
                 select l.id, l.line_no, i.id item_id, i.code, i.name, i.unit, i.serial_tracked, l.qty, l.price,
                        l.discount, l.vat_rate, l.net, l.vat, l.total, l.expires,
                        (select listagg(s.serial, ', ') within group (order by s.serial) from mm_serial s
-                        where s.out_line_id = l.id or s.in_line_id = l.id) serials
-                from mm_doc_line l join mm_item i on i.id = l.item_id
+                        where s.out_line_id = l.id or s.in_line_id = l.id) serials,
+                       case when d.status = 'D' and t.side = 'S' and t.stock_sign = -1
+                            then mm_core.expired_qty(l.item_id, d.warehouse_id) end expired
+                from mm_doc_line l join mm_item i on i.id = l.item_id join mm_doc d on d.id = l.doc_id
+                join mm_doc_type t on t.code = d.doc_type
                 where l.doc_id = ? order by l.line_no""", id));
         out.put("notes_in", Db.rows(c, """
                 select id, doc_type, doc_no, doc_date, total from mm_doc where invoice_id = ? order by id""", id));

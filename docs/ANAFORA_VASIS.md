@@ -1780,6 +1780,11 @@ same transaction still sees the stock before the change (the change is applied a
   -- the date a line of goods received expires (a draft that brings stock from a supplier: DPA, TAD);
   -- null: none. What is left of them: MM_EXPIRY
   procedure set_expiry(p_line_id number, p_expires date);
+  -- what is left of an item, expired (layers of FIFO with a date before today), in a warehouse (null: all).
+  -- A sale of an item with some (DAP, TDA, ALP, ...: out of the stock): MM_SETTING EXPIRED_SALE BLOCK
+  -- refuses its line and its posting (MM-196: to be taken out first, on the page Λήξεις); else (WARN, the
+  -- default) the pages show it by the line
+  function expired_qty(p_item_id number, p_warehouse_id number default null) return number;
   procedure delete_line(p_line_id number);
   procedure recalc(p_doc_id number);                     -- a draft sale: reprice first
   procedure reprice(p_doc_id number);                    -- the promotions and the discount of the document
@@ -2410,7 +2415,7 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 | MM-193 | Δεν υπάρχει ενεργή αποθήκη<br>Δεν υπάρχει αποθήκη |
 | MM-194 | Αιτία έχει μόνο το δελτίο ανάλωσης<br>Αιτία ανάλωσης: USE (ανάλωση), DAMAGE (φθορά), SAMPLE (δείγμα), EXPIRED (λήξη)<br>Η ενδοδιακίνηση και η ανάλωση δεν έχουν πελάτη, προμηθευτή ή ταμείο<br>Η ανάλωση δεν έχει αποθήκη παραλαβής<br>Η ενδοδιακίνηση θέλει άλλη ενεργή αποθήκη παραλαβής<br>Αποθήκη παραλαβής έχει μόνο η ενδοδιακίνηση |
 | MM-195 | Το ελάχιστο απόθεμα δεν μπορεί να είναι αρνητικό<br>Το ελάχιστο από το κεντρικό: ένα ενεργό υποκατάστημα |
-| MM-196 | Δεν υπάρχει ενεργό ταμείο<br>Το ταμείο του χρήστη πρέπει να είναι του καταστήματός του<br>Δεν υπάρχει ενεργό κατάστημα |
+| MM-196 | Δεν υπάρχει ενεργό ταμείο<br>Το ταμείο του χρήστη πρέπει να είναι του καταστήματός του<br>Δεν υπάρχει ενεργό κατάστημα<br>Το |
 | MM-197 | Δεν επιτρέπεται: |
 | MM-198 | Δεν υπάρχει ρόλος<br>Πρέπει να μείνει τουλάχιστον ένας ενεργός χρήστης με όλα τα δικαιώματα<br>Κωδικός ρόλου: 2 έως 30 λατινικά γράμματα, ψηφία ή _, από γράμμα<br>Ο ρόλος θέλει όνομα<br>Όλα τα δικαιώματα: Y ή N<br>Υπάρχει ήδη ρόλος |
 | MM-199 | Το ιστορικό κρατιέται τουλάχιστον 30 ημέρες |

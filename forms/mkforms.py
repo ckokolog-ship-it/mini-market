@@ -398,7 +398,8 @@ FORMS['MM_INVOICES'] = dict(
                    C('PROMO_DISC', 'Προσφορά', 70, num=True, mask='99G990D00'),
                    C('NET', 'Καθαρό', 80, num=True, mask='99G990D00'),
                    C('VAT', 'ΦΠΑ', 70, num=True, mask='99G990D00'),
-                   C('TOTAL', 'Σύνολο', 80, num=True, mask='99G990D00')]),
+                   C('TOTAL', 'Σύνολο', 80, num=True, mask='99G990D00'),
+                   C('EXPIRES', 'Λήξη', 90, date=True)]),
         dict(name='DS', table='MM_SERIAL', order='id', top=540, rows=5, read_only=True,
              where='(out_line_id = :DL.ID or in_line_id = :DL.ID)',
              cols=[C('ID', '', 0, num=True, hidden=True),
@@ -432,6 +433,9 @@ FORMS['MM_INVOICES'] = dict(
          ('L_QTY', 'text', 910, 376, 60, 'Ποσότητα', {'num': True, 'init': '1'}),
          ('L_PRICE', 'text', 976, 376, 80, 'Τιμή', {'num': True}),
          ('L_DISC', 'text', 1062, 376, 50, 'Έκπτ. %', {'num': True}),
+         # goods received (DPA, TAD): the date they expire, of the line put, or of the line chosen
+         ('L_EXP', 'date', 1136, 376, 90, 'Λήξη (παραλαβή)', {}),
+         ('SETEXP', 'button', 1136, 410, 128, 'Λήξη γραμμής', {}),
          ('ADDLINE', 'button', 910, 410, 220, 'Βάλε γραμμή', {}),
          ('DELLINE', 'button', 910, 444, 220, 'Σβήσε τη γραμμή', {}),
          # the note of the document on the screen (MM_NOTE: δελτίο αποστολής, ενδοδιακίνησης, ...)
