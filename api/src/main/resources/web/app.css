@@ -473,3 +473,8 @@ ul.k-lines button { font-size: 1rem; padding: 8px 12px; }
 /* the parts of cars (#/parts): the code asked for */
 .parts tr.matched td { background: var(--row); font-weight: 600; }
 .parts td.bad { color: var(--bad); }
+.parts ul.cars { margin: .2em 0 .6em; padding-left: 1.2em; }
+.parts ul.cars li { margin: .15em 0; }
+.parts ul.cars button { margin-left: .5em; padding: 0 .5em; }
+.parts h3 { margin: .8em 0 .2em; font-size: 1em; }
+#part-cars details, .parts details.fit-add { margin-top: .5em; }

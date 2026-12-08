@@ -377,7 +377,7 @@ The orders: a reservation (MM_RESERVATION) written from the pages, by a phone in
 
 ### Parts.java
 
-The parts of cars and their codes (db/MM_PARTS.sql, the page #/parts, PARTS): a group is one part, the code of the maker of the car (OE) and those of the others that fit instead (AM), some of them items of the shop with their stock and price. Each group: {id, name, note, codes: [{id, brand, code, kind, note, matched, replaced_by, replaced_by_code, item_code, item_name, price, stock, available, active, warehouses: [{warehouse, warehouse_name, stock}]}], in_stock (how many of its items are there)}.
+The parts of cars and their codes (db/MM_PARTS.sql, the page #/parts, PARTS): a group is one part, the code of the maker of the car (OE) and those of the others that fit instead (AM), some of them items of the shop with their stock and price. Each group: {id, name, note, codes: [{id, brand, code, kind, note, matched, replaced_by, replaced_by_code, item_code, item_name, price, stock, available, active, warehouses: [{warehouse, warehouse_name, stock}]}], in_stock (how many of its items are there), cars: [{id, make, model, engine, engine_code, fuel, power_kw, year_from, year_to, note}]}.
 
 ```
   GET  /api/parts?q=                     the groups of a code (any brand, with or without spaces and dashes;
@@ -393,6 +393,11 @@ The parts of cars and their codes (db/MM_PARTS.sql, the page #/parts, PARTS): a 
   POST /api/parts/codes/{cid}/item       {item}: the item of the shop that is this code (null: none)
   POST /api/parts/codes/{cid}/replace    {by}: the id of the code that replaced it (null: not replaced)
   POST /api/parts/import                 {csv, apply}: the codes from a CSV (PartsCsv); apply false: only what it would do
+  GET  /api/parts?car={id}               the groups that fit a car
+  POST /api/parts/{id}/fit               {car, note}: the part fits it; /unfit {car}: not
+  GET  /api/cars?make=&amp;model=&amp;year=     the makes, the models of a make, the cars (of a make, a model, a year)
+  POST /api/cars                         {id, make, model, engine, engine_code, fuel, power_kw, year_from, year_to, note}
+  POST /api/cars/{id}/delete
 ```
 
 ### PartsCsv.java
@@ -736,7 +741,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_mydata.py` (2) | myDATA of AADE (mm-api MyData.java) against a little AADE of the tests (fake_aade.py): the XML of an invoice and of its credit note, checked against the XSD of AADE (xmllint) as well as by the service; sent (MARK, UID, QR into the document), an error of AADE, sent by itself (MYDATA_AUTO and the worker), cancelled at AADE then here; what is refused before anything goes. |
 | `test_notify.py` (4) | the notifications out of the pages (db/MM_NOTIFY.sql, Notify.java, #/monitor) in a live database and a mm-api of the tests, with a small HTTP server here as the phone (ntfy) and the web hook. |
 | `test_options.py` (4) | the options of an item at the till (a cafe: sugar, milk, extras): MM_OPTION_GROUP, MM_OPTION, MM_ITEM_OPTION, MM_DOC_LINE_OPTION and MM_DOC_LINE.OPTIONS; the rules of mm_core (option_group_save, option_save, option_delete, option_move, item_option, add_line_options; errors MM-132), the number at the counter (counter_ticket, MM_DOC.TICKET_NO); the REST (POST /api/pos/{register}/item with options, a scan with the defaults, the receipt and its ticket, /api/tiles/options...); the dialog in a browser (tests/tiles_check.js, with test_tiles.py). |
-| `test_parts.py` (6) | the parts of cars and their codes (db/MM_PARTS.sql, Parts.java, the page #/parts) in a live database and a mm-api of the tests. |
+| `test_parts.py` (7) | the parts of cars and their codes (db/MM_PARTS.sql, Parts.java, the page #/parts) in a live database and a mm-api of the tests. |
 | `test_payments.py` (2) | receipts from customers and payments to suppliers (MM_CORE.RECEIVE, PAY, CANCEL_PAYMENT): the rules, the move of the register (CASH/CARD with a register), the cancel. |
 | `test_places.py` (2) | where a user works (mm_auth.set_place, may_use; MM_USER.WAREHOUSE_ID, REGISTER_ID): its store and its register; the till of the pages only on the registers it may use (a cashier with a register: only that one; with a store: the registers of it; a manager: of its store; an administrator: all); the users in the pages (ADMIN): one made, changed (its place, role, active, password). |
 | `test_points.py` (2) | the points of the retail customers (MM_POINTS; mm_core.new_card, card_customer, set_doc_customer, use_points, post_doc, cancel_doc): a card (EAN-13 2990...), a receipt of a customer gives points by its total, points used as the discount of a receipt (its VAT right), a receipt cancelled gives them back; what is refused. The settings POINTS_PER_EURO, POINT_VALUE, POINTS_MIN. |

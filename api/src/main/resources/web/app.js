@@ -2063,18 +2063,114 @@ async function partsPage(params) {
       : r.found === 'exact' ? (r.groups.length === 1 ? 'Βρέθηκε' : `Βρέθηκαν ${r.groups.length} ομάδες`)
         : r.groups.length ? 'Κανένας ακριβώς· αυτοί που αρχίζουν έτσι, ή ομάδες με αυτό το όνομα' : 'Δεν βρέθηκε τίποτα';
     out.replaceChildren(el('p', { class: 'muted', id: 'parts-found' }, head),
-      ...r.groups.map((g) => partGroup(g, edit, () => load(v))),
+      ...r.groups.map((g) => partGroup(g, edit, () => load(v), loadCar)),
       edit ? partNew(v && !r.groups.length ? v : '', (g) => load(g)) : null);
   };
+  // the parts that fit a car
+  const loadCar = async (car) => {
+    const mine = ++asked;
+    q.value = '';                                 // (a car, not a code)
+    try { history.replaceState(null, '', '#/parts?car=' + car); } catch (e) { /* a sandboxed frame */ }
+    let r;
+    try { r = await api('parts?car=' + car); } catch (e) { if (mine === asked) fail(e); return; }
+    if (mine !== asked) return;
+    out.replaceChildren(el('p', { class: 'muted', id: 'parts-found' }, `Για ${carName(r.car)}: `
+      + (r.groups.length ? (r.groups.length === 1 ? '1 ανταλλακτικό' : `${r.groups.length} ανταλλακτικά`) : 'κανένα ανταλλακτικό ακόμα')),
+    ...r.groups.map((g) => partGroup(g, edit, () => loadCar(car), loadCar)));
+  };
   const imp = edit ? partImport(() => load()) : null;
+  const byCar = el('section', { class: 'panel', id: 'part-cars' }, el('h2', {}, 'Κατά όχημα'),
+    carPicker((c) => loadCar(c.id), 'Ανταλλακτικά'),
+    edit ? carNew((c) => loadCar(c.id)) : null);
   show(el('h1', {}, 'Ανταλλακτικά'),
     el('form', { class: 'panel row', onsubmit: (e) => { e.preventDefault(); load(); } },
       el('label', { class: 'grow' }, 'Κωδικός', q), camera(q, () => load()), el('button', { class: 'primary', type: 'submit' }, 'Αναζήτηση')),
-    out, imp);
-  await load();
+    byCar, out, imp);
+  if (params.get('car')) await loadCar(Number(params.get('car'))); else await load();
   q.focus();
 }
-function partGroup(g, edit, reload) {
+// the cars (make, model, engine, years) and a choice of one: make, then model, then year, then the car
+const FUEL = { P: 'Βενζίνη', D: 'Diesel', H: 'Υβριδικό', E: 'Ηλεκτρικό', G: 'Αέριο' };
+function carName(c) {
+  return [c.make, c.model, c.engine, c.engine_code ? `(${c.engine_code})` : null, `${c.year_from}–${c.year_to || ''}`,
+    c.fuel ? FUEL[c.fuel] || c.fuel : null, c.power_kw ? `${c.power_kw} kW` : null].filter(Boolean).join(' ');
+}
+function carPicker(pick, button, extra) {
+  const make = el('select', { name: 'make', 'aria-label': 'Μάρκα οχήματος' });
+  const model = el('select', { name: 'model', 'aria-label': 'Μοντέλο' });
+  const year = el('input', { name: 'year', type: 'number', min: 1900, max: 2100, class: 'w6', placeholder: 'έτος', 'aria-label': 'Έτος' });
+  const car = el('select', { name: 'car', 'aria-label': 'Όχημα' });
+  let rows = [];
+  let asked = 0;
+  const fill = async (models) => {
+    const mine = ++asked;
+    if (!make.value) { rows = []; model.replaceChildren(); car.replaceChildren(el('option', { value: '' }, '—')); return; }
+    const y = year.value.trim();
+    let r;
+    try {
+      r = await api('cars?make=' + encodeURIComponent(make.value) + (models || !model.value ? '' : '&model=' + encodeURIComponent(model.value)) + (y ? '&year=' + y : ''));
+    } catch (e) { if (mine === asked) fail(e); return; }
+    if (mine !== asked) return;
+    if (models) model.replaceChildren(el('option', { value: '' }, 'όλα τα μοντέλα'), ...r.models.map((m) => el('option', { value: m.model }, `${m.model} (${m.year_from}–${m.year_to === 9999 ? '' : m.year_to})`)));
+    const was = car.value;                        // (kept while it is still there)
+    rows = r.rows;
+    car.replaceChildren(el('option', { value: '' }, rows.length ? `— ${rows.length} οχήματα —` : '— κανένα —'),
+      ...rows.map((c) => el('option', { value: c.id, selected: String(c.id) === was }, carName(c))));
+  };
+  const reload = async () => {
+    const v = make.value;
+    let r;
+    try { r = await api('cars'); } catch (e) { fail(e); return; }
+    make.replaceChildren(el('option', { value: '' }, r.makes.length ? 'μάρκα…' : '(κανένα όχημα)'), ...r.makes.map((m) => el('option', { value: m.make, selected: m.make === v }, m.make)));
+    await fill(true);
+  };
+  make.addEventListener('change', () => fill(true));
+  model.addEventListener('change', () => fill(false));
+  year.addEventListener('change', () => fill(false));
+  const go = (e) => {
+    e.preventDefault();
+    const c = rows.find((x) => String(x.id) === car.value);
+    if (!c) { toast('Διάλεξε ένα όχημα', true); return; }
+    pick(c);
+  };
+  const form = el('form', { class: 'row car-pick', onsubmit: go },
+    el('label', {}, 'Μάρκα', make), el('label', {}, 'Μοντέλο', model), el('label', {}, 'Έτος', year), el('label', { class: 'grow' }, 'Όχημα', car),
+    ...(extra || []), el('button', { type: 'submit' }, button));
+  form.reload = reload;
+  reload();
+  return form;
+}
+function carNew(done) {
+  const f = {
+    make: el('input', { name: 'cmake', maxlength: 40, class: 'w8', placeholder: 'π.χ. VW', required: true }),
+    model: el('input', { name: 'cmodel', maxlength: 60, placeholder: 'π.χ. Golf V', required: true }),
+    engine: el('input', { name: 'cengine', maxlength: 60, class: 'w8', placeholder: 'π.χ. 1.9 TDI' }),
+    engine_code: el('input', { name: 'ccode', maxlength: 20, class: 'w6', placeholder: 'π.χ. BKC' }),
+    fuel: el('select', { name: 'cfuel' }, el('option', { value: '' }, '—'), Object.entries(FUEL).map(([k, v]) => el('option', { value: k }, v))),
+    power_kw: el('input', { name: 'ckw', type: 'number', min: 1, class: 'w6' }),
+    year_from: el('input', { name: 'cfrom', type: 'number', min: 1900, max: 2100, class: 'w6', required: true }),
+    year_to: el('input', { name: 'cto', type: 'number', min: 1900, max: 2100, class: 'w6' }),
+  };
+  return el('details', { id: 'car-new' }, el('summary', {}, 'Νέο όχημα'),
+    el('form', {
+      class: 'row',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const body = {};
+        for (const [k, v] of Object.entries(f)) body[k] = v.value.trim() || null;
+        try {
+          const c = await api('cars', body);
+          toast('Το όχημα μπήκε');
+          for (const v of Object.values(f)) v.value = '';
+          document.querySelectorAll('.car-pick').forEach((x) => x.reload && x.reload());
+          done(c);
+        } catch (x) { fail(x); }
+      },
+    }, el('label', {}, 'Μάρκα', f.make), el('label', { class: 'grow' }, 'Μοντέλο', f.model), el('label', {}, 'Κινητήρας', f.engine),
+    el('label', {}, 'Κωδ. κινητήρα', f.engine_code), el('label', {}, 'Καύσιμο', f.fuel), el('label', {}, 'kW', f.power_kw),
+    el('label', {}, 'Από έτος', f.year_from), el('label', {}, 'Έως', f.year_to), el('button', { type: 'submit' }, 'Αποθήκευση')));
+}
+function partGroup(g, edit, reload, toCar) {
   const call = async (path, body, ok) => {
     try { await api(path, body); if (ok) toast(ok); reload(); } catch (e) { fail(e); }
   };
@@ -2126,6 +2222,13 @@ function partGroup(g, edit, reload) {
       edit ? el('button', { type: 'button', class: 'danger', onclick: () => { if (confirm(`Να διαγραφεί η ομάδα «${g.name}» με όλους τους κωδικούς της;`)) call(`parts/${g.id}/delete`, {}, 'Διαγράφηκε'); } }, 'Διαγραφή') : null),
     g.note ? el('p', { class: 'muted' }, g.note) : null,
     table([['Μάρκα'], ['Κωδικός'], ['Είδος του καταστήματος'], ['Τιμή', 'num'], ['Διαθέσιμα', 'num'], edit ? [''] : null].filter(Boolean), rows),
+    el('h3', {}, 'Ταιριάζει σε'),
+    g.cars.length ? el('ul', { class: 'cars' }, g.cars.map((c) => el('li', { 'data-car': c.id },
+      el('a', { href: '#/parts?car=' + c.id, onclick: (e) => { e.preventDefault(); toCar(c.id); } }, carName(c)),
+      c.note ? el('span', { class: 'muted' }, ' · ' + c.note) : null,
+      edit ? el('button', { type: 'button', class: 'danger', 'aria-label': 'Δεν ταιριάζει ' + carName(c), onclick: () => call(`parts/${g.id}/unfit`, { car: c.id }) }, '×') : null)))
+      : el('p', { class: 'muted' }, 'κανένα όχημα ακόμα'),
+    edit ? fitAdd(g, call) : null,
     edit ? el('form', {
       class: 'row',
       onsubmit: (e) => {
@@ -2134,6 +2237,17 @@ function partGroup(g, edit, reload) {
       },
     }, el('label', {}, 'Μάρκα', f.brand), el('label', { class: 'grow' }, 'Κωδικός', f.code), el('label', {}, 'Είδος κωδικού', f.kind),
     el('label', {}, 'Είδος του καταστήματος', f.item), el('button', { type: 'submit' }, 'Προσθήκη κωδικού')) : null);
+}
+// a car this part fits: picked only when asked (each group would ask for the makes)
+function fitAdd(g, call) {
+  const d = el('details', { class: 'fit-add' }, el('summary', {}, 'Προσθήκη οχήματος'));
+  d.addEventListener('toggle', () => {
+    if (!d.open || d.querySelector('form')) return;
+    const note = el('input', { name: 'fnote', maxlength: 200, class: 'w11', placeholder: 'σημείωση (π.χ. εμπρός)' });
+    d.append(carPicker((c) => call(`parts/${g.id}/fit`, { car: c.id, note: note.value.trim() || null }, 'Προστέθηκε το όχημα'), 'Ταιριάζει',
+      [el('label', {}, 'Σημείωση', note)]));
+  });
+  return d;
 }
 // the codes from a CSV (a list of a supplier): first what it would do, then done
 const PART_IMPORT = { NEW_GROUP: 'νέα ομάδα', ADDED: 'προστέθηκε', CHANGED: 'άλλαξε', SAME: 'υπήρχε ήδη', CONFLICT: 'σε δύο ομάδες', ERROR: 'λάθος' };

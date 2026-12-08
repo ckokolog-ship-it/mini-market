@@ -14,8 +14,11 @@
 --                                 AM  OILX (LAB) OX 188              PRT003, 10 bought
 --                                 AM  FILTRA (LAB) F-5521            PRT004, none in stock
 --
--- Then: the page Ανταλλακτικά with LB0698151, lb0-698-151, FR 2291, LB0115561A; the till with LP-1550 (the
--- item PRT001). The goods come with a delivery note of a supplier made here (a purchase, posted). Once: if
+--   three cars of the made-up MAKER-A (LAB): Model One 1.6 (2008-2012) and 2.0 D (2010-2014), Model Two 1.4
+--   (2012-); the pads fit both Model One, the filter Model One 1.6 and Model Two
+--
+-- Then: the page Ανταλλακτικά with LB0698151, lb0-698-151, FR 2291, LB0115561A, or by the car (MAKER-A (LAB),
+-- Model One, 2011); the till with LP-1550 (the item PRT001). The goods come with a delivery note of a supplier made here (a purchase, posted). Once: if
 -- the group "Τακάκια φρένων εμπρός (lab)" exists, nothing is done.
 set define off
 set feedback off
@@ -72,6 +75,38 @@ begin
   v := mm_parts.add_code(g, 'FILTRA (lab)', 'F-5521', 'AM', it('PRT004'));
   commit;
   dbms_output.put_line('== MM_DEMO_PARTS OK: 2 groups, 4 items (PRT001-PRT004)');
+end;
+/
+
+-- the cars (once: also where the groups came before the cars did)
+declare
+  n number;
+  pads number;
+  oil number;
+  a number;
+  b number;
+  c number;
+begin
+  select count(*) into n from mm_car where make = 'MAKER-A (LAB)';
+  if n > 0 then
+    dbms_output.put_line('== MM_DEMO_PARTS: the cars there already');
+    return;
+  end if;
+  select max(id) into pads from mm_part_group where name = 'Τακάκια φρένων εμπρός (lab)';
+  select max(id) into oil from mm_part_group where name = 'Φίλτρο λαδιού (lab)';
+  a := mm_parts.save_car(null, 'MAKER-A (lab)', 'Model One', '1.6', 2008, 2012, 'P', 75, 'LAB16');
+  b := mm_parts.save_car(null, 'MAKER-A (lab)', 'Model One', '2.0 D', 2010, 2014, 'D', 103, 'LAB20D');
+  c := mm_parts.save_car(null, 'MAKER-A (lab)', 'Model Two', '1.4', 2012, null, 'P', 66, 'LAB14');
+  if pads is not null then
+    mm_parts.fit(pads, a, 'εμπρός');
+    mm_parts.fit(pads, b, 'εμπρός');
+  end if;
+  if oil is not null then
+    mm_parts.fit(oil, a);
+    mm_parts.fit(oil, c);
+  end if;
+  commit;
+  dbms_output.put_line('== MM_DEMO_PARTS OK: 3 cars');
 end;
 /
 exit

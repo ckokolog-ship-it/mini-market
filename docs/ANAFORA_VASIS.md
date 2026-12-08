@@ -4,7 +4,7 @@
 
 ## Περιεχόμενα
 
-- [Πίνακες](#πίνακες) (72)
+- [Πίνακες](#πίνακες) (74)
 - [Όψεις](#όψεις) (33)
 - [Πακέτα](#πακέτα) (18)
 - [Triggers](#triggers) (28)
@@ -21,6 +21,7 @@
 | [`MM_BANK_IMPORT`](#mm_bank_import) |  |
 | [`MM_BANK_MOVE`](#mm_bank_move) |  |
 | [`MM_BANK_STMT`](#mm_bank_stmt) |  |
+| [`MM_CAR`](#mm_car) | the cars the parts fit (MM_PARTS.sql): a make, a model, its engine (the version: 1.6 TDI, its code, its fuel, its kW), its years (YEAR_TO null: still made); MM_PART_FIT: a part (its group) and the cars it fits |
 | [`MM_CASH_MOVE`](#mm_cash_move) | Οι κινήσεις χρημάτων ενός ταμείου μέσα σε ένα Ζ: αρχικό ταμείο, πωλήσεις, επιστροφές, προκαταβολές, μετρητά μέσα και έξω. |
 | [`MM_CATEGORY`](#mm_category) | Οι κατηγορίες των ειδών. |
 | [`MM_CATEGORY_OPTION`](#mm_category_option) | Οι ομάδες επιλογών κάθε κατηγορίας: τις έχουν όλα τα είδη της. |
@@ -54,6 +55,7 @@
 | [`MM_OPTION_GROUP`](#mm_option_group) | Οι ομάδες επιλογών του ταμείου (ζάχαρη, γάλα, έξτρα): μία ή όσες θέλεις, υποχρεωτική, σειρά. |
 | [`MM_PARTNER_MONTH`](#mm_partner_month) | Τα σύνολα κάθε μήνα ανά πελάτη και προμηθευτή (χρέωση και πίστωση). Τα κρατούν triggers. |
 | [`MM_PART_CODE`](#mm_part_code) |  |
+| [`MM_PART_FIT`](#mm_part_fit) |  |
 | [`MM_PART_GROUP`](#mm_part_group) | the parts of cars (ανταλλακτικά, MM_PARTS.sql): a group of codes that are the same part (ισοδύναμα): the code of the maker of the car (OE) and those of the other makers (AM, aftermarket), each its brand and code; one may be an item of the shop (ITEM_ID: what is on the shelf), the others only known. NORM: the code without spaces, dashes, dots (1K0-698-151 = 1K0 698 151 = 1k0698151); a code of a brand once, in one group. REPLACED_BY: the code that replaced it (supersession: another number for the same part, maybe in another group). |
 | [`MM_PAYMENT`](#mm_payment) | Οι εισπράξεις από πελάτες και οι πληρωμές σε προμηθευτές· με ταμείο, και κίνηση στο Ζ του. |
 | [`MM_PIN_LOG`](#mm_pin_log) | Κάθε φορά που φάνηκε το PIN μιας κάρτας κινητής: ποιος, πότε, ποια κάρτα. |
@@ -192,6 +194,30 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 - έλεγχος: `amount <> 0`
 - έλεγχος: `status = 'M' and move_id is not null or status <> 'M' and move_id is null`
 - έλεγχος: `status in ('N', 'M', 'I')`
+
+### MM_CAR
+
+> the cars the parts fit (MM_PARTS.sql): a make, a model, its engine (the version: 1.6 TDI, its code, its fuel, its kW), its years (YEAR_TO null: still made); MM_PART_FIT: a part (its group) and the cars it fits
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `make` | VARCHAR2(40) | όχι |  |  |  |
+| `model` | VARCHAR2(60) | όχι |  |  |  |
+| `engine` | VARCHAR2(60) | ναι |  |  |  |
+| `engine_code` | VARCHAR2(20) | ναι |  |  |  |
+| `fuel` | VARCHAR2(1) | ναι |  |  |  |
+| `power_kw` | NUMBER(4) | ναι |  |  |  |
+| `year_from` | NUMBER(4) | όχι |  |  |  |
+| `year_to` | NUMBER(4) | ναι |  |  |  |
+| `note` | VARCHAR2(200) | ναι |  |  |  |
+
+- έλεγχος: `year_from between 1900 and 2100`
+- έλεγχος: `fuel in ('P', 'D', 'H', 'E', 'G')`
+- έλεγχος: `power_kw > 0`
+- έλεγχος: `year_to is null or year_to >= year_from`
 
 ### MM_CASH_MOVE
 
@@ -898,6 +924,16 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 - μοναδικό: `item_id`
 - έλεγχος: `kind in ('OE', 'AM')`
 - έλεγχος: `replaced_by <> id`
+
+### MM_PART_FIT
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `group_id` | NUMBER | όχι |  | PK FK → [`MM_PART_GROUP`](#mm_part_group) (on delete cascade) |  |
+| `car_id` | NUMBER | όχι |  | PK FK → [`MM_CAR`](#mm_car) (on delete cascade) |  |
+| `note` | VARCHAR2(200) | ναι |  |  |  |
 
 ### MM_PART_GROUP
 
@@ -2285,9 +2321,9 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 | MM-103 | Ο λογαριασμός έχει ήδη αρχικό υπόλοιπο: ακύρωσέ το πρώτα<br>Δεν υπάρχει παραστατικό<br>Δεν υπάρχει:<br>Τι θα στέλνει: DOWN, UP, BACKUP (με κόμματα)<br>Ο κωδικός<br>Το ταμείο δεν έχει ανοιχτή βάρδια |
 | MM-104 | Το ποσό δεν μπορεί να είναι μηδέν<br>Είδος: έξοδα, τόκοι ή άλλη· ποσό όχι μηδέν<br>Το ποσό πρέπει να είναι θετικό<br>Το<br>Είδος HEALTH ή HTTP, ενεργός Y ή N<br>Δεν υπάρχει κανάλι |
 | MM-105 | Το ταμείο δεν έχει ανοιχτό Ζ<br>Οι αγορές δεν περνούν από ταμείο<br>Ένας κωδικός δεν αντικαθιστά τον εαυτό του<br>Ο νέος κωδικός αντικαταστάθηκε ήδη από αυτόν<br>Δεν υπάρχει προμηθευτής |
-| MM-106 | Μεταφορά: δύο διαφορετικοί λογαριασμοί<br>Δεν υπάρχει είδος<br>Δεν υπάρχει η ομάδα<br>Δεν υπάρχει το είδος<br>Δεν υπάρχει ο κωδικός |
-| MM-107 | Δεν υπάρχει κίνηση<br>Η κίνηση έχει ήδη ακυρωθεί<br>Το είδος |
-| MM-108 | Είναι είσπραξη/πληρωμή: ακυρώνεται από τις «Εισπράξεις και πληρωμές»<br>Δεν υπάρχει γραμμή |
+| MM-106 | Μεταφορά: δύο διαφορετικοί λογαριασμοί<br>Δεν υπάρχει είδος<br>Δεν υπάρχει η ομάδα<br>Δεν υπάρχει το είδος<br>Δεν υπάρχει ο κωδικός<br>Δεν υπάρχει το όχημα |
+| MM-107 | Δεν υπάρχει κίνηση<br>Η κίνηση έχει ήδη ακυρωθεί<br>Το είδος<br>Το όχημα θέλει μάρκα, μοντέλο και έτος από (έως: όχι πριν από αυτό)· καύσιμο P, D, H, E ή G |
+| MM-108 | Είναι είσπραξη/πληρωμή: ακυρώνεται από τις «Εισπράξεις και πληρωμές»<br>Δεν υπάρχει γραμμή<br>Υπάρχει ήδη: |
 | MM-109 | Τα μετρητά της είναι σε Ζ που έκλεισε: κάνε αντίστροφη κίνηση<br>Το παραστατικό δεν έχει γραμμές |
 | MM-110 | Δεν υπάρχει είσπραξη/πληρωμή<br>Μόνο είσπραξη/πληρωμή με έμβασμα, όχι ακυρωμένη<br>Η απόδειξη λιανικής θέλει ταμείο |
 | MM-111 | Ο λογαριασμός δεν είναι ενεργός<br>Δεν υπάρχει λογαριασμός<br>Η απόδειξη λιανικής πληρώνεται με μετρητά ή κάρτα |
