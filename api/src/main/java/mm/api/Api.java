@@ -263,6 +263,9 @@ final class Api {
         if ("order-suggest".equals(p[0])) {
             return Suggest.post(c, p, in);
         }
+        if ("shifts".equals(p[0])) {
+            return Shift.post(c, u, p, in);
+        }
         if ("bank".equals(p[0]) || "bank-moves".equals(p[0]) || "bank-stmt".equals(p[0])) {
             return Bank.post(c, p, in);
         }
@@ -761,6 +764,9 @@ final class Api {
             case "order-suggest" -> {
                 return Suggest.get(c, q);
             }
+            case "shifts" -> {
+                return Shift.get(c, u);
+            }
             case "bank" -> {
                 return Bank.get(c, p, q);
             }
@@ -994,6 +1000,9 @@ final class Api {
         LocalDate t = to(q);
         Map<String, Object> out = new LinkedHashMap<>();
         switch (name) {
+            case "shifts" -> {             // the shifts of the cashiers (Shift.java)
+                return Shift.report(c, q);
+            }
             case "year-end" -> {           // the change of the year: the balances at 31/12 and 1/1 (Bank.java)
                 return Bank.yearEnd(c, q);
             }

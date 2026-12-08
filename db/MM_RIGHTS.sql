@@ -374,6 +374,7 @@ begin
   grp('REPORTS', 'Αναφορές', 40);
   grp('ADMIN', 'Διαχείριση', 50);
 
+  scr('SHIFTS', 'SALES', 'Βάρδιες', '#/shifts', null, 13, 'A:START:Έναρξη βάρδιας;A:END_ANY:Τέλος βάρδιας άλλου');
   scr('POS', 'SALES', 'Ταμείο', '#/pos', 'MM_POS', 10,
       'A:OPEN_Z:Άνοιγμα Ζ;A:CLOSE_Z:Κλείσιμο Ζ;A:CASH:Μετρητά μέσα και έξω;A:VOID:Ακύρωση απόδειξης;A:PRIZE:Κέρδος σκρατς;'
       || 'A:WAREHOUSE:Αποθήκη του ταμείου;A:SETTINGS:Κεφαλίδα και υποσέλιδο αποδείξεων');
@@ -430,6 +431,7 @@ begin
   scr('PROFIT', 'REPORTS', 'Μικτό κέρδος', '#/reports/profit', null, 90);
   scr('STOCK_VALUE', 'REPORTS', 'Αξία αποθήκης', '#/reports/stock-value', null, 100, 'A:COST_METHOD:Τρόπος κοστολόγησης');
   scr('YEAR_END', 'REPORTS', 'Αλλαγή χρόνου', '#/reports/year-end', null, 105);
+  scr('REP_SHIFTS', 'REPORTS', 'Βάρδιες και ταμίες', '#/reports/shifts', null, 46);
   scr('REPORTS_PDF', 'REPORTS', 'Αναφορές PDF', null, 'MM_REPORTS', 110);
 
   scr('USERS', 'ADMIN', 'Χρήστες', '#/users', 'MM_USERS', 10, 'A:CREATE:Νέος;A:PASSWORD:Κωδικός;A:PLACE:Κατάστημα και ταμείο');
@@ -437,9 +439,9 @@ begin
   scr('AUDIT', 'ADMIN', 'Ιστορικό ενεργειών', '#/audit', null, 30);
   scr('MONITOR', 'ADMIN', 'Παρακολούθηση υπηρεσιών', '#/monitor', null, 40, 'A:EDIT:Αλλαγή στόχων');
 
-  grants('CASHIER', 'POS:W;POS.WAREHOUSE:N;POS.SETTINGS:N;SCO_MONITOR:W;SCO_MONITOR.SIM:N;ORDERS:W;ORDERS.NOTE:N;RESERVATIONS:W;ITEMS:R;ITEMS.COST:N;ITEMS.FIFO:N;'
+  grants('CASHIER', 'SHIFTS:W;SHIFTS.END_ANY:N;POS:W;POS.WAREHOUSE:N;POS.SETTINGS:N;SCO_MONITOR:W;SCO_MONITOR.SIM:N;ORDERS:W;ORDERS.NOTE:N;RESERVATIONS:W;ITEMS:R;ITEMS.COST:N;ITEMS.FIFO:N;'
                     || 'LABELS:W;COUNTS:W;COUNTS.CREATE:N;COUNTS.POST:N;COUNTS.CANCEL:N');
-  grants('MANAGER', 'ORDER_SUGGEST:W;BANK:W;YEAR_END:R;SCO_MONITOR:W;REP_SCO:R;DASH:R;DELIVERIES:W;DRIVER:W;TILES:W;REP_CONSUMPTION:R;REP_SALES_BY:R;POS:W;ORDERS:W;RESERVATIONS:W;PROMOS:W;ITEMS:W;VARIANTS:W;KITS:W;CARDS:W;LABELS:W;COUNTS:W;'
+  grants('MANAGER', 'SHIFTS:W;REP_SHIFTS:R;ORDER_SUGGEST:W;BANK:W;YEAR_END:R;SCO_MONITOR:W;REP_SCO:R;DASH:R;DELIVERIES:W;DRIVER:W;TILES:W;REP_CONSUMPTION:R;REP_SALES_BY:R;POS:W;ORDERS:W;RESERVATIONS:W;PROMOS:W;ITEMS:W;VARIANTS:W;KITS:W;CARDS:W;LABELS:W;COUNTS:W;'
                     || 'SCRATCH:W;EXPIRY:W;WAREHOUSES:W;DOCS:W;PAYMENTS:W;CUSTOMERS:W;SUPPLIERS:W;LEDGERS:W;'
                     || 'DAY:R;CHART:R;REP_SALES:R;REP_VAT:R;REP_MIN_STOCK:W;TRIAL_ITEMS:R;TRIAL_CUSTOMERS:R;'
                     || 'TRIAL_SUPPLIERS:R;PROFIT:R;STOCK_VALUE:W;REPORTS_PDF:R');
