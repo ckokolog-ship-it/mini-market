@@ -355,6 +355,11 @@ async function waitText(page, sel, text) {
   await page.dispatchEvent(expIn, 'change');
   await page.waitForFunction((sel) => document.querySelector(sel) && document.querySelector(sel).value === '2030-01-31', expIn);
   ok(await page.isVisible('input[name=expires]'), 'a receipt of goods: the date of expiry of each line');
+  const lotIn = `input[aria-label="Παρτίδα ${process.env.YOGURT}"]`;
+  await page.fill(lotIn, 'tstweb-lot');
+  await page.dispatchEvent(lotIn, 'change');
+  await page.waitForFunction((sel) => document.querySelector(sel) && document.querySelector(sel).value === 'TSTWEB-LOT', lotIn);
+  ok(await page.isVisible('input[name=lot]'), 'a receipt of goods: the lot of each line (upper case)');
   await page.goto(BASE + '/web/#/expiry');
   await waitText(page, 'main h1', 'Λήξεις');                     // (not the receipt before it, with the same item)
   await waitText(page, 'main tbody', process.env.YOGURT);
@@ -365,6 +370,10 @@ async function waitText(page, sel, text) {
   await page.click(yrow + ' button:has-text("Απόσυρση")');                        // (the prompt: its 3)
   await waitText(page, '#toast', 'Αποσύρθηκαν 3');
   ok((await page.$$(yrow)).length === 0, 'the expired one taken out of the stock');
+  await page.fill('#lot-recall input[name=lot]', 'TSTNOLOT');
+  await page.click('#lot-recall button[type=submit]');
+  await waitText(page, '#lot-found', 'Δεν βρέθηκε η παρτίδα TSTNOLOT');
+  ok(page.url().includes('#/expiry?lot=TSTNOLOT'), 'a lot: looked for, the address keeps it');
   // the costs: the gross profit by FIFO (the method of the shop), then by the last purchase, the other
   // beside it; the value of the stock; the layers of an item (FIFO) in its page
   await page.goto(BASE + '/web/#/reports/profit?from=2000-01-01');

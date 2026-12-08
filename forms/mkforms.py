@@ -391,7 +391,7 @@ FORMS['MM_INVOICES'] = dict(
              where='doc_id = :DOC.ID',
              cols=[C('ID', '', 0, num=True, hidden=True),
                    C('ITEM_ID', '', 0, num=True, hidden=True),
-                   C('ITEM_TEXT', 'Είδος', 260, len=200, db=False, display=True),
+                   C('ITEM_TEXT', 'Είδος', 170, len=200, db=False, display=True),
                    C('QTY', 'Ποσότητα', 70, num=True),
                    C('PRICE', 'Τιμή', 80, num=True, mask='9G990D0000'),
                    C('DISCOUNT', 'Έκπτ. %', 50, num=True),
@@ -399,7 +399,8 @@ FORMS['MM_INVOICES'] = dict(
                    C('NET', 'Καθαρό', 80, num=True, mask='99G990D00'),
                    C('VAT', 'ΦΠΑ', 70, num=True, mask='99G990D00'),
                    C('TOTAL', 'Σύνολο', 80, num=True, mask='99G990D00'),
-                   C('EXPIRES', 'Λήξη', 90, date=True)]),
+                   C('EXPIRES', 'Λήξη', 90, date=True),
+                   C('LOT', 'Παρτίδα', 84, len=40)]),
         dict(name='DS', table='MM_SERIAL', order='id', top=540, rows=5, read_only=True,
              where='(out_line_id = :DL.ID or in_line_id = :DL.ID)',
              cols=[C('ID', '', 0, num=True, hidden=True),
@@ -435,7 +436,8 @@ FORMS['MM_INVOICES'] = dict(
          ('L_DISC', 'text', 1062, 376, 50, 'Έκπτ. %', {'num': True}),
          # goods received (DPA, TAD): the date they expire, of the line put, or of the line chosen
          ('L_EXP', 'date', 1136, 376, 90, 'Λήξη (παραλαβή)', {}),
-         ('SETEXP', 'button', 1136, 410, 128, 'Λήξη γραμμής', {}),
+         ('L_LOT', 'text', 1136, 330, 128, 'Παρτίδα (παραλαβή)', {'len': 40, 'upper': True}),
+         ('SETEXP', 'button', 1136, 410, 128, 'Λήξη, παρτίδα', {}),
          ('ADDLINE', 'button', 910, 410, 220, 'Βάλε γραμμή', {}),
          ('DELLINE', 'button', 910, 444, 220, 'Σβήσε τη γραμμή', {}),
          # the note of the document on the screen (MM_NOTE: δελτίο αποστολής, ενδοδιακίνησης, ...)

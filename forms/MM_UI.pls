@@ -611,23 +611,29 @@ PACKAGE BODY ui IS
         n := mm_core.sell_serials(v, s, nvl(num('CTL.L_QTY'), 1));
       ELSE
         n := mm_core.add_line(v, s, nvl(num('CTL.L_QTY'), 1), num('CTL.L_PRICE'), nvl(num('CTL.L_DISC'), 0));
-        IF name_in('CTL.L_EXP') IS NOT NULL THEN       -- (goods received: their date of expiry)
+        IF name_in('CTL.L_EXP') IS NOT NULL THEN       -- (goods received: their date of expiry, their lot)
           mm_core.set_expiry(n, date_in('CTL.L_EXP'));
+        END IF;
+        IF name_in('CTL.L_LOT') IS NOT NULL THEN
+          mm_core.set_lot(n, name_in('CTL.L_LOT'));
         END IF;
       END IF;
       forms_ddl('COMMIT');
       copy('', 'CTL.L_EXP');
+      copy('', 'CTL.L_LOT');
       copy('', 'CTL.L_ITEM_ID');
       copy('', 'CTL.L_ITEM_TEXT');
       copy('', 'CTL.L_PRICE');
       copy('', 'CTL.L_DISC');
       show_only(v);
-    -- the date of expiry of the line chosen (goods received; empty: none)
+    -- the date of expiry and the lot of the line chosen (goods received; empty: none)
     ELSIF p_item = 'CTL.SETEXP' THEN
       v := num('DOC.ID');
       mm_core.set_expiry(num('DL.ID'), date_in('CTL.L_EXP'));
+      mm_core.set_lot(num('DL.ID'), name_in('CTL.L_LOT'));
       forms_ddl('COMMIT');
       copy('', 'CTL.L_EXP');
+      copy('', 'CTL.L_LOT');
       show_only(v);
     ELSIF p_item = 'CTL.DELLINE' THEN
       v := num('DOC.ID');

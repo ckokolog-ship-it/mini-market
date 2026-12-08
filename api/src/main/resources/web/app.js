@@ -1345,10 +1345,12 @@ async function expiryPage(params) {
     const when = (x) => (x.days_left < 0 ? `έληξε πριν ${-x.days_left} ${-x.days_left === 1 ? 'ημέρα' : 'ημέρες'}`
       : x.days_left === 0 ? 'λήγει σήμερα' : `σε ${x.days_left} ${x.days_left === 1 ? 'ημέρα' : 'ημέρες'}`);
     const many = whs.length > 1;
-    out.replaceChildren(r.rows.length ? table([['Λήξη'], ['Πότε'], ['Κωδικός', 'hide-phone'], ['Είδος'], ...(many ? [['Αποθήκη']] : []), ['Μένουν', 'num'], ['Παραλαβή', 'hide-phone'], ['Προμηθευτής', 'hide-phone'], ['']],
+    out.replaceChildren(r.rows.length ? table([['Λήξη'], ['Πότε'], ['Κωδικός', 'hide-phone'], ['Είδος'], ['Παρτίδα', 'hide-phone'], ...(many ? [['Αποθήκη']] : []), ['Μένουν', 'num'], ['Παραλαβή', 'hide-phone'], ['Προμηθευτής', 'hide-phone'], ['']],
       r.rows.map((x) => el('tr', { class: x.days_left < 0 ? 'expired' : null },
         el('td', {}, day(x.expires)), el('td', { class: x.days_left < 0 ? 'neg' : null }, (x.days_left < 0 ? '⚠ ' : '') + when(x)),
-        el('td', { class: 'hide-phone' }, x.code), el('td', { class: 'wrap' }, x.name), many ? el('td', {}, x.warehouse) : null,
+        el('td', { class: 'hide-phone' }, x.code), el('td', { class: 'wrap' }, x.name),
+        el('td', { class: 'hide-phone' }, x.lot ? el('a', { href: '#/expiry?lot=' + encodeURIComponent(x.lot), onclick: (e) => { e.preventDefault(); recall(x.lot); } }, x.lot) : ''),
+        many ? el('td', {}, x.warehouse) : null,
         num(x.left_, qty), el('td', { class: 'hide-phone' }, x.doc_id ? el('a', { href: '#/doc/' + x.doc_id }, `${x.doc_type} ${x.doc_no} · ${day(x.doc_date)}`) : ''),
         el('td', { class: 'hide-phone wrap' }, x.supplier || ''),
         el('td', { class: 'num' }, el('button', {
@@ -1374,10 +1376,63 @@ async function expiryPage(params) {
   };
   sel.addEventListener('change', load);
   wh.addEventListener('change', load);
+  // a lot (παρτίδα): where it is, where it went; what is left of it taken out (a recall)
+  const lotQ = el('input', { name: 'lot', type: 'search', maxlength: 40, autocomplete: 'off', placeholder: 'αριθμός παρτίδας', value: params.get('lot') || '', list: 'lot-list' });
+  const lotList = el('datalist', { id: 'lot-list' });
+  const lotOut = el('div', { id: 'lot-result' });
+  let lotAsked = 0;
+  lotQ.addEventListener('input', async () => {
+    const v = lotQ.value.trim();
+    if (v.length < 2) return;
+    try {
+      const r = await api('lots?q=' + encodeURIComponent(v));
+      lotList.replaceChildren(...r.lots.map((x) => el('option', { value: x.lot }, `${x.code} ${x.name} · μένουν ${qty(x.left_)}`)));
+    } catch (e) { /* only a help */ }
+  });
+  const recall = async (v) => {
+    v = (v === undefined ? lotQ.value : v).trim();
+    lotQ.value = v;
+    if (!v) { lotOut.replaceChildren(); return; }
+    const mine = ++lotAsked;
+    try { history.replaceState(null, '', '#/expiry?lot=' + encodeURIComponent(v)); } catch (e) { /* a sandboxed frame */ }
+    let r;
+    try { r = await api('lots?lot=' + encodeURIComponent(v)); } catch (e) { if (mine === lotAsked) fail(e); return; }
+    if (mine !== lotAsked) return;
+    const left = r.rows.reduce((a, x) => a + x.left_, 0);
+    const docLink = (x) => (x.doc_id ? el('a', { href: '#/doc/' + x.doc_id }, `${x.doc_type} ${x.doc_no || '(πρόχειρο)'} · ${day(x.doc_date)}`) : '');
+    lotOut.replaceChildren(
+      el('p', { id: 'lot-found' }, r.rows.length ? `Παρτίδα ${r.lot}: μένουν ${qty(left)}, ${r.out.length} παραστατικά την πήραν.` : `Δεν βρέθηκε η παρτίδα ${r.lot}.`),
+      r.rows.length ? el('h3', {}, 'Πού είναι') : null,
+      r.rows.length ? table([['Κωδικός'], ['Είδος'], ['Αποθήκη'], ['Λήξη'], ['Ήρθαν', 'num'], ['Μένουν', 'num'], ['Παραλαβή', 'hide-phone'], ['Προμηθευτής', 'hide-phone'], ['']],
+        r.rows.map((x) => el('tr', { class: x.left_ > 0 ? null : 'muted', 'data-fifo': x.fifo_id }, el('td', {}, x.code), el('td', { class: 'wrap' }, x.name),
+          el('td', {}, x.warehouse), el('td', {}, x.expires ? day(x.expires) : ''), num(x.qty, qty), num(x.left_, qty),
+          el('td', { class: 'hide-phone' }, docLink(x)), el('td', { class: 'hide-phone wrap' }, x.supplier || ''),
+          el('td', { class: 'num' }, x.left_ > 0 && act('EXPIRY', 'WITHDRAW') ? el('button', {
+            type: 'button', class: 'danger',
+            onclick: async () => {
+              const n = prompt(`Ανάκληση: ${x.code} ${x.name}, παρτίδα ${r.lot}, αποθήκη ${x.warehouse}. Πόσα βγαίνουν από το απόθεμα;`, String(x.left_));
+              if (n === null || !n.trim()) return;
+              try {
+                const w = await api('expiry/withdraw', { fifo_id: x.fifo_id, qty: Number(n.replace(',', '.')) });
+                toast(`Αποσύρθηκαν ${qty(w.withdrawn)} ${x.code}`);
+                await recall(r.lot);
+                load();
+              } catch (e) { fail(e); }
+            },
+          }, 'Απόσυρση') : null)))) : null,
+      r.out.length ? el('h3', {}, 'Πού πήγε') : null,
+      r.out.length ? table([['Παραστατικό'], ['Πελάτης'], ['Από αποθήκη'], ['Κωδικός'], ['Ποσότητα', 'num']],
+        r.out.map((x) => el('tr', {}, el('td', {}, docLink(x)), el('td', { class: 'wrap' }, x.customer || ''), el('td', {}, x.warehouse),
+          el('td', {}, x.code), num(x.qty, qty)))) : null);
+  };
+  const lotPanel = el('section', { class: 'panel', id: 'lot-recall' }, el('h2', {}, 'Παρτίδα: πού είναι, πού πήγε'),
+    el('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); recall(); } },
+      el('label', { class: 'grow' }, 'Παρτίδα', lotQ), lotList, el('button', { class: 'primary', type: 'submit' }, 'Αναζήτηση')), lotOut);
   show(el('h1', {}, 'Λήξεις'), el('p', { class: 'muted' },
     'Η ημερομηνία λήξης μπαίνει σε κάθε γραμμή της παραλαβής (δελτίο παραλαβής ή τιμολόγιο - δελτίο παραλαβής) και πηγαίνει με τα είδη όταν μεταφέρονται σε άλλη αποθήκη. Το «Μένουν» είναι ό,τι μένει από την παραλαβή στην αποθήκη: τα παλιότερα φεύγουν πρώτα.'),
-  el('div', { class: 'panel row' }, el('label', {}, 'Λήγουν μέσα σε', sel), whs.length > 1 ? el('label', {}, 'Αποθήκη', wh) : null), out);
+  el('div', { class: 'panel row' }, el('label', {}, 'Λήγουν μέσα σε', sel), whs.length > 1 ? el('label', {}, 'Αποθήκη', wh) : null), out, lotPanel);
   await load();
+  if (params.get('lot')) await recall(params.get('lot'));
 }
 
 // -- the warehouses: the central store and the branches; what each has (items, value by FIFO,
@@ -4033,6 +4088,8 @@ async function docPage(id) {
   const priceBox = el('label', {}, 'Τιμή', price);
   const discBox = el('label', {}, 'Έκπτ. %', disc);
   const expBox = el('label', {}, 'Λήξη', exp);
+  const lot = el('input', { name: 'lot', maxlength: 40, class: 'w8', autocomplete: 'off' });
+  const lotBox = el('label', {}, 'Παρτίδα', lot);
   const found = el('div');
   const extra = el('div');
   let d = null;
@@ -4047,7 +4104,8 @@ async function docPage(id) {
     const body = { code: c, qty: Number(n.value || 1), discount: Number(disc.value || 0) };
     if (price.value !== '') body.price = Number(price.value);
     if (receiving() && exp.value) body.expires = exp.value;
-    if (await run('lines', body)) { code.value = ''; n.value = '1'; price.value = ''; disc.value = '0'; exp.value = ''; found.replaceChildren(); }
+    if (receiving() && lot.value.trim()) body.lot = lot.value.trim();
+    if (await run('lines', body)) { code.value = ''; n.value = '1'; price.value = ''; disc.value = '0'; exp.value = ''; lot.value = ''; found.replaceChildren(); }
     code.focus();
   };
   // goods received from a supplier (DPA, TAD): each line its date of expiry
@@ -4060,6 +4118,7 @@ async function docPage(id) {
     const draft = d.status === 'D';
     title.textContent = `${d.type_name} ${d.doc_no || '(πρόχειρο)'}`;
     expBox.hidden = !receiving();
+    lotBox.hidden = !receiving();
     head.replaceChildren(el('dl', { class: 'kv' }, [
       ['Είδος', `${d.doc_type} ${d.type_name}`], ['Ημερομηνία', day(d.doc_date)], ['Κατάσταση', DOC_ST[d.status]],
       ...(d.doc_type === 'DAN' ? [['Αποθήκη', `${d.warehouse} ${d.warehouse_name}`], ['Αιτία', d.status === 'D' ? reasonPick() : REASONS[d.reason || 'USE']]]
@@ -4073,11 +4132,11 @@ async function docPage(id) {
       ['Λάθος myDATA', d.mydata_state === 'E' || d.mydata_state === 'Q' ? d.mydata_error : null]]
       .filter(([, v]) => v !== null && v !== undefined && v !== '').flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])));
     addForm.hidden = !draft;
-    const withExp = receiving() && (draft || d.lines.some((x) => x.expires));
+    const withExp = receiving() && (draft || d.lines.some((x) => x.expires || x.lot));
     priceBox.hidden = d.side === 'T';                 // (a transfer: at cost, by the layers)
     discBox.hidden = d.side === 'T';
     lines.replaceChildren(d.lines.length ? table([['#'], ['Είδος'], ['Ποσότητα', 'num'], [d.side === 'T' ? 'Κόστος' : 'Τιμή', 'num'], ['Έκπτ. %', 'num hide-phone'],
-      ...(withExp ? [['Λήξη']] : []), ['Σύνολο', 'num'], ['']],
+      ...(withExp ? [['Λήξη'], ['Παρτίδα']] : []), ['Σύνολο', 'num'], ['']],
       d.lines.map((x) => {
         const setQ = (q) => run(`lines/${x.id}`, { qty: q });
         const q = draft && x.serial_tracked !== 'Y'
@@ -4089,6 +4148,9 @@ async function docPage(id) {
           withExp ? el('td', {}, draft
             ? el('input', { type: 'date', value: x.expires ? x.expires.slice(0, 10) : '', 'aria-label': 'Λήξη ' + x.code, onchange: (ev) => run(`lines/${x.id}`, { expires: ev.target.value }) })
             : day(x.expires)) : null,
+          withExp ? el('td', {}, draft
+            ? el('input', { type: 'text', maxlength: 40, class: 'w8', value: x.lot || '', 'aria-label': 'Παρτίδα ' + x.code, onchange: (ev) => run(`lines/${x.id}`, { lot: ev.target.value }) })
+            : x.lot ? el('a', { href: '#/expiry?lot=' + encodeURIComponent(x.lot) }, x.lot) : '') : null,
           num(x.total),
           el('td', { class: 'num' }, draft ? el('button', { type: 'button', class: 'danger', 'aria-label': 'Σβήσε ' + x.code, onclick: () => setQ(0) }, '×') : null));
       })) : el('p', { class: 'muted' }, draft ? 'Καμία γραμμή ακόμα.' : ''));
@@ -4151,7 +4213,7 @@ async function docPage(id) {
       } catch (e) { fail(e); }
     },
   }, el('label', { class: 'grow' }, 'Είδος (Enter)', code), camera(code), el('label', {}, 'Ποσότητα', n), priceBox,
-  discBox, expBox, el('button', { class: 'primary', type: 'submit' }, 'Βάλε γραμμή'));
+  discBox, expBox, lotBox, el('button', { class: 'primary', type: 'submit' }, 'Βάλε γραμμή'));
   try { await kinds(); } catch (e) { /* the buttons without it */ }
   const mydataXml = el('div');
   show(title, head, addForm, found, lines, extra, actions, mydataXml, el('p', {}, el('a', { href: '#/docs' }, 'Όλα τα παραστατικά')));

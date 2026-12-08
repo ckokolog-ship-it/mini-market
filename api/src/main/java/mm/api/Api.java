@@ -738,6 +738,9 @@ final class Api {
                     return warehouseMin(c, Http.id(p[1]));
                 }
             }
+            case "lots" -> {
+                return Expiry.lots(c, q);
+            }
             case "expiry" -> {
                 if (n == 1) {
                     return Expiry.get(c, q);
