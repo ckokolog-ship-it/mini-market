@@ -87,7 +87,8 @@ def test_channels_and_what_is_queued(hook):
     db.cur.callproc('mm_notify.save', ['TSTN_NT', 'Κινητό (test)', 'NTFY', base + '/mm-test-topic'])
     db.cur.callproc('mm_notify.save', ['TSTN_OFF', 'Κλειστό (test)', 'NTFY', base + '/off', 'DOWN', 'N'])
     # a service down, then up: to the channels that want it (not the one closed)
-    db.cur.callproc('mm_watch.save', ['TSTN_SVC', 'Υπηρεσία (test)', 'http://127.0.0.1:9/', 'HTTP', 9999])
+    # (not active: the results here only, the monitor of the mm-api does not ask it)
+    db.cur.callproc('mm_watch.save', ['TSTN_SVC', 'Υπηρεσία (test)', 'http://127.0.0.1:9/', 'HTTP', 9999, 'N'])
     db.cur.callproc('mm_watch.result', ['TSTN_SVC', 'N', None, 3, 'Δεν δέχεται σύνδεση', 'test'])
     db.cur.callproc('mm_watch.result', ['TSTN_SVC', 'N', None, 3, 'Δεν δέχεται σύνδεση', 'test'])     # (no change: nothing)
     db.cur.callproc('mm_watch.result', ['TSTN_SVC', 'Y', 200, 3, None, 'test'])
@@ -125,9 +126,14 @@ def admin(env, api, users):
     return name
 
 
-def wait(n, secs=20):
+def wait(db, codes, secs=20):
+    """till all of these channels is sent (by this call, or by the monitor of the mm-api: a row locked by it
+    is skipped here and sent there)"""
     t = time.time() + secs
-    while len(Hook.got) < n and time.time() < t:
+    while time.time() < t:
+        db.conn.commit()
+        if all(s == 'S' for c in codes for *_, s in outbox(db, c)):
+            return
         time.sleep(0.2)
 
 
@@ -138,14 +144,13 @@ def test_api_sends(hook, api, users, admin):
     post(api, '/api/notify/send', {}, token='CASHIER', status=403)
     Hook.got.clear()
     post(api, '/api/notify/send', {}, token='ADMIN')
-    wait(6)
-    hooks = [b for p, b in Hook.got if p == '/hook']
+    wait(db, ['TSTN_WH', 'TSTN_NT'])
+    hooks = sorted((b for p, b in Hook.got if p == '/hook'), key=lambda b: b['event'])
     ntfy = [(p, b) for p, b in Hook.got if b.get('topic') == 'mm-test-topic']
     assert [b['event'] for b in hooks] == ['DOWN', 'UP'] and hooks[0]['text'] == '✕ Δεν απαντά: Υπηρεσία (test)\nΔεν δέχεται σύνδεση'
     assert {p for p, _ in ntfy} == {'/'} and len(ntfy) == 4                    # (to the server: the topic in the JSON)
     down = [b for _, b in ntfy if b['title'].startswith('✕')][0]
     assert (down['priority'], down['tags'], down['message']) == (4, ['rotating_light'], 'Δεν δέχεται σύνδεση')
-    assert all(s == 'S' for *_, s in outbox(db, 'TSTN_WH') + outbox(db, 'TSTN_NT'))
     # a test of a channel, at once
     Hook.got.clear()
     r = post(api, '/api/notify/TSTN_NT/test', {}, token='ADMIN')
