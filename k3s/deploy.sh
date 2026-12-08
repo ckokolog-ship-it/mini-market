@@ -63,10 +63,13 @@ if [ -f "$HERE/mydata.properties" ]; then
   $K -n $N rollout restart deploy/mm-api >/dev/null 2>&1 || true
 fi
 if [ -f "$HERE/gl.properties" ]; then
-  $K -n $N create secret generic mm-gl --from-file=gl.properties="$HERE/gl.properties" \
+  # (its password sealed: its key, gl.key, beside it in the same Secret -- Seal.java finds it there)
+  KEYARG=()
+  [ -f "$HERE/gl.key" ] && KEYARG=(--from-file=gl.key="$HERE/gl.key")
+  $K -n $N create secret generic mm-gl --from-file=gl.properties="$HERE/gl.properties" "${KEYARG[@]}" \
     --dry-run=client -o yaml | $K apply -f - >/dev/null
-  shred -u "$HERE/gl.properties" 2>/dev/null || rm -f "$HERE/gl.properties"
-  echo "== the Secret mm-gl (the file deleted)"
+  for f in gl.properties gl.key; do [ -f "$HERE/$f" ] && { shred -u "$HERE/$f" 2>/dev/null || rm -f "$HERE/$f"; }; done
+  echo "== the Secret mm-gl (the files deleted)"
   $K -n $N rollout restart deploy/mm-api >/dev/null 2>&1 || true
 fi
 

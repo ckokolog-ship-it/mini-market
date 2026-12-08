@@ -34,7 +34,8 @@ import java.util.Properties;
  * </pre>
  * The account of the ledger (never in git): the file MM_GL_CONFIG (default gl.properties in the folder of the
  * service): url (of bk-api, e.g. http://localhost:8081), user and password (a MANAGER of the bank), company (the
- * id of the company in the ledger). Without it nothing is sent.
+ * id of the company in the ledger). The password sealed, "enc:..." (Seal: its key in a file apart), as
+ * api/erp_link.sh writes it; as it is: still read, with a warning. Without it nothing is sent.
  */
 final class Gl {
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20))
@@ -42,6 +43,8 @@ final class Gl {
 
     private Gl() {
     }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean PLAIN_TOLD = new java.util.concurrent.atomic.AtomicBoolean();
 
     record Config(String url, String user, String password, long company) {
     }
@@ -61,6 +64,17 @@ final class Gl {
         String url = p.getProperty("url", "").trim().replaceAll("/+$", "");
         String user = p.getProperty("user", "").trim();
         String pw = p.getProperty("password", "");
+        if (pw.startsWith(Seal.PREFIX)) {           // sealed (api/erp_link.sh): opened with its key, apart
+            Path kf = Seal.keyFile(f);
+            try {
+                pw = Seal.open(pw, Seal.key(kf));
+            } catch (IOException | java.security.GeneralSecurityException | IllegalArgumentException e) {
+                System.err.println("== mm-api: gl.properties, its password not opened (the key " + kf + "): " + e);
+                return null;
+            }
+        } else if (!pw.isEmpty() && PLAIN_TOLD.compareAndSet(false, true)) {
+            System.err.println("== mm-api: gl.properties has its password as it is: api/erp_link.sh seals it");
+        }
         String company = p.getProperty("company", "").trim();
         if (url.isEmpty() || user.isEmpty() || pw.isEmpty() || !company.matches("\\d{1,18}")) {
             return null;
@@ -266,9 +280,13 @@ final class Gl {
         return o instanceof Map<?, ?> x ? (Map<String, Object>) x : Map.of();
     }
 
-    /** a POST (a body) or a GET (none) to bk-api: its JSON back, or an Http.Fail with what it said */
+    /** what bk-api answered: its status, its JSON (null: none), its message (of an error) */
+    record Answer(int status, Object json, String message) {
+    }
+
+    /** a POST (a body) or a GET (none) to bk-api, as it answered (not reached: an Http.Fail 502) */
     @SuppressWarnings("unchecked")
-    static Object ask(Config cf, String token, String path, Object body) {
+    static Answer send(Config cf, String token, String path, Object body) {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(cf.url() + path)).timeout(Duration.ofSeconds(30))
                 .header("Content-Type", "application/json");
         b = body == null ? b.GET()
@@ -292,11 +310,17 @@ final class Gl {
             o = null;
         }
         Map<String, Object> m = o instanceof Map<?, ?> x ? (Map<String, Object>) x : Map.of();
-        if (res.statusCode() / 100 != 2) {
-            Object msg = m.get("message") != null ? m.get("message") : m.get("error");
-            throw new Http.Fail(502, "gl_refused", "Η τράπεζα: " + res.statusCode()
-                    + (msg == null ? "" : " " + msg));
+        Object msg = m.get("message") != null ? m.get("message") : m.get("error");
+        return new Answer(res.statusCode(), o, msg == null ? null : String.valueOf(msg));
+    }
+
+    /** a POST (a body) or a GET (none) to bk-api: its JSON back, or an Http.Fail with what it said */
+    static Object ask(Config cf, String token, String path, Object body) {
+        Answer a = send(cf, token, path, body);
+        if (a.status() / 100 != 2) {
+            throw new Http.Fail(502, "gl_refused", "Η τράπεζα: " + a.status()
+                    + (a.message() == null ? "" : " " + a.message()));
         }
-        return o;
+        return a.json();
     }
 }

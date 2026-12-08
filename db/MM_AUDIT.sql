@@ -229,7 +229,7 @@ end;
 /
 
 create or replace trigger mm_user_audit
-after insert or update of role, active, warehouse_id, register_id, pw_hash on mm_user
+after insert or update of role, active, warehouse_id, register_id, pw_hash, auth on mm_user
 for each row
 declare
   d varchar2(1000);
@@ -240,7 +240,8 @@ begin
     d := mm_audit.diff('επίπεδο', :old.role, :new.role) || mm_audit.diff('ενεργός', :old.active, :new.active)
          || mm_audit.diff('κατάστημα', :old.warehouse_id, :new.warehouse_id)
          || mm_audit.diff('ταμείο', :old.register_id, :new.register_id)
-         || case when :old.pw_hash <> :new.pw_hash then 'νέος κωδικός; ' end;
+         || mm_audit.diff('κωδικός από', :old.auth, :new.auth)
+         || case when :old.pw_hash <> :new.pw_hash and :old.auth = 'MM' and :new.auth = 'MM' then 'νέος κωδικός; ' end;
     if d is not null then
       mm_audit.log('USER_CHANGE', 'USER', :new.id, :new.username, rtrim(d, '; '));
     end if;

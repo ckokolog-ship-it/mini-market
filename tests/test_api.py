@@ -8,6 +8,7 @@ the phones of step 9 will do it.
 
 Without MM_DSN, java, or the jar (and mvn), the tests are skipped.
 """
+import base64
 import datetime
 import http.client
 import json
@@ -65,13 +66,19 @@ def api():
     with open(conf, 'w') as f:
         f.write('url=%s\nuser=%s\nkey=%s\n' % (AADE.url, fake_aade.USER, fake_aade.KEY))
     gl = os.path.join(os.path.dirname(conf), 'gl.properties')
+    key = os.path.join(os.path.dirname(conf), 'gl.key')          # its password sealed, as erp_link.sh writes it
+    with open(key, 'w') as f:
+        f.write(base64.b64encode(os.urandom(32)).decode() + '\n')
+    sealed = subprocess.run(['java', '-cp', JAR, 'mm.api.Seal'], input=fake_ledger.PASSWORD.encode(), check=True,
+                            env=dict(os.environ, MM_GL_KEY=key), capture_output=True).stdout.decode().strip()
+    assert sealed.startswith('enc:') and fake_ledger.PASSWORD not in sealed
     with open(gl, 'w') as f:
-        f.write('url=%s\nuser=%s\npassword=%s\ncompany=%d\n' % (LEDGER.url, fake_ledger.USER, fake_ledger.PASSWORD,
+        f.write('url=%s\nuser=%s\npassword=%s\ncompany=%d\n' % (LEDGER.url, fake_ledger.USER, sealed,
                                                                 fake_ledger.COMPANY))
     e = dict(os.environ, MM_DB_URL='jdbc:oracle:thin:@' + where, MM_DB_USER=user, MM_DB_PASSWORD=pw,
              MM_API_PORT=str(port), MM_API_BIND='127.0.0.1',
              MM_API_CORS='http://localhost,http://localhost:%d' % APP_PORT, MM_MYDATA_CONFIG=conf, MM_MYDATA_EVERY='2',
-             MM_GL_CONFIG=gl)
+             MM_GL_CONFIG=gl, MM_GL_KEY=key)
     p = subprocess.Popen(['java', '-jar', JAR], env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     base = 'http://127.0.0.1:%d' % port
     try:
