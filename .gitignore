@@ -9,4 +9,5 @@ __pycache__/
 api/service/
 api/docker/
 mydata.properties
+gl.properties
 node_modules/

@@ -1435,6 +1435,87 @@ async function expiryPage(params) {
   if (params.get('lot')) await recall(params.get('lot'));
 }
 
+// -- the documents into the general ledger of the bank (Λογιστικοποίηση): what is to go (invoices, credit notes,
+// the Z of the receipts, receipts and payments), an entry as it would go, sent; the rules of the accounts
+async function glPage() {
+  const KIND = { D: 'Παραστατικό', Z: 'Ζ λιανικής', P: 'Είσπραξη/πληρωμή' };
+  const out = el('div', { id: 'gl-todo' });
+  const one = el('div', { id: 'gl-entry' });
+  const done = el('div', { id: 'gl-result' });
+  const sentOut = el('div', { id: 'gl-sent' });
+  const rulesOut = el('div', { id: 'gl-rules' });
+  const head = el('div', { class: 'panel' });
+  const view = async (x) => {
+    let e;
+    try { e = await api(`gl/${x.kind}/${x.ref_id}`); } catch (err) { fail(err); return; }
+    one.replaceChildren(el('section', { class: 'panel' }, el('h2', {}, `${e.source} · ${day(e.entry_date)} · ${e.journal || '—'}`),
+      el('p', {}, e.descr),
+      table([['Γραμμή', 'num'], ['Λογαριασμός'], ['Χρέωση', 'num'], ['Πίστωση', 'num'], ['ΦΠΑ'], ['Ποσό ΦΠΑ', 'num']],
+        e.lines.map((l) => el('tr', {}, num(l.line_no, String), el('td', { class: l.account ? null : 'neg' }, l.account || 'λείπει κανόνας'),
+          num(l.debit), num(l.credit), el('td', {}, l.vat_code || ''), num(l.vat_amount)))),
+      el('p', { class: e.balanced ? 'muted' : 'neg' }, `Χρέωση ${money(e.debit)} · Πίστωση ${money(e.credit)} (μαζί με το ΦΠΑ)`
+        + (e.balanced ? '' : ' · δεν ισοσκελίζει') + (e.missing.length ? ' · λείπει: ' + e.missing.join(', ') : ''))));
+    one.scrollIntoView({ block: 'nearest' });
+  };
+  const send = async (items) => {
+    let r;
+    try { r = await api('gl/send', items ? { items } : {}); } catch (err) { fail(err); return; }
+    done.replaceChildren(el('section', { class: 'panel' }, el('h2', {}, `Στάλθηκαν ${r.sent}` + (r.failed ? `, απέτυχαν ${r.failed}` : '')),
+      r.items.length ? table([['Πηγή'], ['Ενέργεια'], ['Άρθρο', 'num'], ['Αποτέλεσμα']],
+        r.items.map((x) => el('tr', { class: x.ok ? null : 'expired' }, el('td', {}, x.source || `${x.kind} ${x.ref_id}`),
+          el('td', {}, x.action === 'REVERSE' ? 'Αντιλογισμός' : x.action ? 'Αποστολή' : ''), num(x.entry_id, (v) => (v ? String(v) : '')),
+          el('td', { class: x.ok ? null : 'neg wrap' }, x.ok ? (x.existing ? 'υπήρχε ήδη' : 'εντάξει') : x.error))))
+        : el('p', { class: 'muted' }, 'Τίποτα να σταλεί.')));
+    toast(`Λογιστική: ${r.sent} εντάξει` + (r.failed ? `, ${r.failed} με λάθος` : ''), r.failed > 0);
+    await load();
+  };
+  const draw = (r) => {
+    head.replaceChildren(
+      el('p', {}, r.configured ? `Λογιστική: ${r.url} · εταιρεία ${r.company}`
+        : el('span', { class: 'neg' }, 'Η λογιστική δεν έχει ρυθμιστεί: το αρχείο gl.properties του server (url, user, password, company).')),
+      el('p', { class: 'muted' }, r.from ? `Στέλνονται όσα είναι από ${day(r.from)} και μετά (ρύθμιση GL_FROM).` : 'Στέλνονται όλα τα καταχωρημένα (χωρίς ρύθμιση GL_FROM).'),
+      act('GL', 'SEND') && r.configured && r.todo.length ? el('button', { class: 'primary', type: 'button', onclick: () => send(null) }, `Αποστολή όλων (${r.todo_count})`) : null);
+    out.replaceChildren(r.todo.length ? table([['Ημερομηνία'], ['Είδος', 'hide-phone'], ['Πηγή'], ['Περιγραφή'], ['Ποσό', 'num'], ['Ενέργεια'], ['']],
+      r.todo.map((x) => el('tr', { class: x.action === 'REVERSE' ? 'expired' : null },
+        el('td', {}, day(x.entry_date)), el('td', { class: 'hide-phone' }, KIND[x.kind]),
+        el('td', {}, x.kind === 'D' ? el('a', { href: '#/doc/' + x.ref_id }, x.source) : x.source),
+        el('td', { class: 'wrap' }, x.descr), num(x.amount),
+        el('td', {}, x.action === 'REVERSE' ? 'Αντιλογισμός (ακυρώθηκε)' : 'Αποστολή'),
+        el('td', { class: 'num' }, el('button', { type: 'button', onclick: () => view(x) }, 'Άρθρο'),
+          act('GL', 'SEND') && r.configured ? el('button', { type: 'button', onclick: () => send([{ kind: x.kind, ref_id: x.ref_id }]) }, 'Αποστολή') : null))))
+      : el('p', { class: 'muted' }, 'Όλα έχουν σταλεί στη λογιστική.'));
+    sentOut.replaceChildren(r.sent.length ? table([['Πηγή'], ['Άρθρο', 'num'], ['Στάλθηκε'], ['Από', 'hide-phone'], ['Αντιλογισμός', 'num']],
+      r.sent.map((x) => el('tr', {}, el('td', {}, x.source), num(x.entry_id, (v) => (v ? String(v) : '')), el('td', {}, day(x.sent_at.replace(' ', 'T'))),
+        el('td', { class: 'hide-phone' }, x.sent_by || ''), num(x.reversed_id, (v) => (v ? String(v) : '')))))
+      : el('p', { class: 'muted' }, 'Τίποτα ακόμη.'));
+  };
+  const RULE = { JOURNAL: 'Ημερολόγιο', NET: 'Καθαρή αξία', VAT: 'Κωδικός ΦΠΑ', PARTNER: 'Πελάτες, προμηθευτές', PAY: 'Χρήματα' };
+  const rules = async () => {
+    let rows;
+    try { rows = await api('gl/map'); } catch (err) { fail(err); return; }
+    const edit = act('GL', 'RULES');
+    rulesOut.replaceChildren(table([['Κανόνας'], ['Κωδικός'], ['Τιμή'], ['Περιγραφή']],
+      rows.map((x) => el('tr', {}, el('td', {}, RULE[x.rule] || x.rule), el('td', {}, x.code),
+        el('td', {}, edit ? el('input', {
+          value: x.value, maxlength: 30, class: 'w8', 'aria-label': `${x.rule} ${x.code}`,
+          onchange: async (e) => {
+            try { await api('gl/map', { rule: x.rule, code: x.code, value: e.target.value }); toast(`${x.rule} ${x.code}: ${e.target.value || 'αφαιρέθηκε'}`); await rules(); } catch (err) { fail(err); }
+          },
+        }) : x.value),
+        el('td', { class: 'wrap' }, x.descr || '')))));
+  };
+  const load = async () => {
+    try { draw(await api('gl')); } catch (e) { fail(e); }
+  };
+  show(el('h1', {}, 'Λογιστικοποίηση'), el('p', { class: 'muted' },
+    'Τα τιμολόγια και τα πιστωτικά, τα Ζ των αποδείξεων λιανικής, οι εισπράξεις και οι πληρωμές γίνονται άρθρα στη γενική λογιστική, μία φορά το καθένα. Ό,τι ακυρώνεται αφού σταλεί, αντιλογίζεται εκεί. Οι λογαριασμοί είναι κανόνες (πιο κάτω), όχι κώδικας.'),
+  head, out, one, done,
+  el('section', { class: 'panel' }, el('h2', {}, 'Στάλθηκαν'), sentOut),
+  el('section', { class: 'panel' }, el('h2', {}, 'Κανόνες λογαριασμών'), rulesOut));
+  await load();
+  await rules();
+}
+
 // -- the warehouses: the central store and the branches; what each has (items, value by FIFO,
 // registers); a new one; renamed, (not) active (the main one stays)
 async function warehousesPage() {
@@ -4782,6 +4863,7 @@ function render() {
     case 'day': return need('DAY', () => dayPage(params));
     case 'chart': return need('CHART', () => chartPage(params));
     case 'expiry': return need('EXPIRY', () => expiryPage(params));
+    case 'gl': return need('GL', () => glPage());
     case 'warehouses': return need('WAREHOUSES', () => warehousesPage());
     case 'warehouse': return need('WAREHOUSES', () => warehousePage(p[1]));
     case 'users': return need('USERS', () => usersPage());

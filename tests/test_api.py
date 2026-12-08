@@ -24,6 +24,7 @@ import pytest
 
 oracledb = pytest.importorskip('oracledb')
 import fake_aade  # noqa: E402
+import fake_ledger  # noqa: E402
 import test_core  # noqa: E402
 from test_core import DSN  # noqa: E402
 
@@ -33,6 +34,7 @@ pytestmark = pytest.mark.skipif(not DSN or not shutil.which('java'), reason='MM_
 env = test_core.env
 NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 AADE = None                                  # myDATA: the little AADE of the tests (fake_aade.py)
+LEDGER = None                                # the general ledger of the bank: a little one (fake_ledger.py)
 
 
 def free_port():
@@ -53,17 +55,23 @@ def api():
         subprocess.run(['mvn', '-q', '-B', 'package'], cwd=os.path.join(ROOT, 'api'), check=True)
     user, rest = DSN.split('/', 1)
     pw, where = rest.rsplit('@', 1)
-    global AADE
+    global AADE, LEDGER
     AADE = fake_aade.Aade()                                # myDATA: a little AADE of the tests
+    LEDGER = fake_ledger.Ledger()                          # the general ledger (Gl.java): a little one
     with socket.socket() as s:                             # (after it: else it could take the same free port)
         s.bind(('127.0.0.1', 0))
         port = s.getsockname()[1]
     conf = os.path.join(tempfile.mkdtemp(prefix='mmaade-'), 'mydata.properties')
     with open(conf, 'w') as f:
         f.write('url=%s\nuser=%s\nkey=%s\n' % (AADE.url, fake_aade.USER, fake_aade.KEY))
+    gl = os.path.join(os.path.dirname(conf), 'gl.properties')
+    with open(gl, 'w') as f:
+        f.write('url=%s\nuser=%s\npassword=%s\ncompany=%d\n' % (LEDGER.url, fake_ledger.USER, fake_ledger.PASSWORD,
+                                                                fake_ledger.COMPANY))
     e = dict(os.environ, MM_DB_URL='jdbc:oracle:thin:@' + where, MM_DB_USER=user, MM_DB_PASSWORD=pw,
              MM_API_PORT=str(port), MM_API_BIND='127.0.0.1',
-             MM_API_CORS='http://localhost,http://localhost:%d' % APP_PORT, MM_MYDATA_CONFIG=conf, MM_MYDATA_EVERY='2')
+             MM_API_CORS='http://localhost,http://localhost:%d' % APP_PORT, MM_MYDATA_CONFIG=conf, MM_MYDATA_EVERY='2',
+             MM_GL_CONFIG=gl)
     p = subprocess.Popen(['java', '-jar', JAR], env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     base = 'http://127.0.0.1:%d' % port
     try:
@@ -80,6 +88,7 @@ def api():
         p.terminate()                       # by its own handle (its PID), nothing else
         p.wait(timeout=20)
         AADE.stop()
+        LEDGER.stop()
         shutil.rmtree(os.path.dirname(conf), ignore_errors=True)
 
 

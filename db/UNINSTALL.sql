@@ -16,6 +16,13 @@ drop table if exists mm_part_fit purge;
 drop table if exists mm_car purge;
 drop table if exists mm_part_code purge;
 drop table if exists mm_part_group purge;
+-- the documents into the general ledger (MM_GL.sql)
+drop view if exists mm_gl_line;
+drop view if exists mm_gl_todo;
+drop view if exists mm_gl_head;
+drop package if exists mm_gl;
+drop table if exists mm_gl_sent purge;
+drop table if exists mm_gl_map purge;
 -- the shelf labels (MM_SHELF.sql)
 drop view if exists mm_shelf_due;
 drop package if exists mm_shelf;
