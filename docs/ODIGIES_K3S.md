@@ -22,7 +22,10 @@ reports μένουν στο forms1 (WebLogic).
   (`mydata.properties`) μπαίνει στο Secret `mm-mydata` (`ship.sh --mydata`)· χωρίς αυτόν τα παραστατικά περιμένουν (Q),
   όπως και στο forms1.
 - **Τράπεζα (λογιστική και μισθοδοσία):** ο λογαριασμός (`gl.properties`) μπαίνει στο Secret `mm-gl`
-  (`ship.sh --gl`, από το `/u01/app/oracle/mm-api/gl.properties` του forms1, ή όπου δείχνει το `MM_GL_FILE`). Χωρίς
+  (`ship.sh --gl`, από το `/u01/app/oracle/mm-api/gl.properties` του forms1, ή όπου δείχνει το `MM_GL_FILE`). Το
+  `lab_update` του `bank` το στέλνει μόνο του, όταν το αρχείο είναι νεότερο από την προηγούμενη φορά. Το αρχείο το
+  γράφει το `api/erp_link.sh` (ODIGIES_NEA_EGKATASTASI.md §14), με τον κωδικό κρυπτογραφημένο. Το κλειδί του
+  (`/etc/mm-api/gl.key`) μπαίνει στο ίδιο Secret. Χωρίς
   αυτόν οι σελίδες «Λογιστικοποίηση» και «Ώρες στη μισθοδοσία» λένε ότι δεν έχει ρυθμιστεί. Η αποστολή από δύο `mm-api`
   μαζί δεν διπλογραφεί: η τράπεζα κρατά κάθε πηγή (`source`) μία φορά.
 - **Αυτόματα ταμεία:** η προσομοίωση των πελατών (`mm_sco.sim_tick`, κάθε `MM_SCO_SIM_EVERY` δευτερόλεπτα, 3 αν δεν

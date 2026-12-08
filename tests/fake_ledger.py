@@ -2,7 +2,8 @@
 port of this computer: the login, an entry (POST /api/ledger/entries: once for each source, as bk-api: asked again,
 the one it has with existing true; after a reversal source#2), its post, its reversal. It checks what the ledger
 checks: balanced (with the VAT it adds on the same side), each line one side. It keeps what it got. The user it
-accepts: USER, PASSWORD; the company: COMPANY."""
+accepts: USER, PASSWORD; the company: COMPANY. Its other users (people: name -> password; locked: 423), for the
+shared users (a login of mm-api asked of the bank), and their logouts."""
 import decimal
 import http.server
 import json
@@ -20,7 +21,10 @@ class Ledger:
                           {'id': 502, 'employer_id': 3, 'name': 'Υπάλληλος Δύο (lab)', 'afm': '999999990', 'salary': 950}]
         self.times = {}         # id: the hours in and out (/api/payroll/employees/{id}/time)
         self.got = []           # (path, body)
-        self.mode = 'ok'        # ok, down (500 to all but the login)
+        self.mode = 'ok'        # ok, down (500 to all but the login), gone (500 to the login of the people too)
+        self.people = {}        # the users of the bank: name -> password
+        self.locked = set()     # of them, locked (423)
+        self.logouts = []       # the tokens of the people, ended
         self.next = 100
         led = self
 
@@ -37,6 +41,18 @@ class Ledger:
                 n = int(self.headers.get('Content-Length') or 0)
                 body = json.loads(self.rfile.read(n) or b'{}', parse_float=decimal.Decimal)
                 led.got.append((self.path, body))
+                if self.path == '/api/auth/login' and body.get('username') in led.people:
+                    name = body['username']
+                    if led.mode == 'gone':
+                        return self.answer(500, {'error': 'db_error', 'message': 'BK: down'})
+                    if name in led.locked:
+                        return self.answer(423, {'error': 'locked', 'message': 'Ο χρήστης κλειδώθηκε'})
+                    if body.get('password') != led.people[name]:
+                        return self.answer(401, {'error': 'bad_login', 'message': 'Λάθος όνομα ή κωδικός'})
+                    return self.answer(200, {'token': 'p-' + name, 'username': name, 'role': 'TELLER'})
+                if self.path == '/api/auth/logout' and (self.headers.get('Authorization') or '').startswith('Bearer p-'):
+                    led.logouts.append(self.headers['Authorization'][len('Bearer '):])
+                    return self.answer(200, {'ok': True})
                 if self.path == '/api/auth/login':
                     if body.get('username') != USER or body.get('password') != PASSWORD:
                         return self.answer(401, {'error': 'bad_login', 'message': 'Λάθος όνομα ή κωδικός'})

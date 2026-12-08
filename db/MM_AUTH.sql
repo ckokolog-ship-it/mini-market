@@ -6,6 +6,8 @@
 --   mm_auth.check(token, user_id, username, role)                         who it is (else MM-179)
 --   mm_auth.logout(token)
 --   set_password, set_role, set_active, unlock
+--   mm_auth.set_auth('maria', 'BANK')                                 her password: that of the bank (shared users)
+--   mm_auth.login_bank('maria', 'web', token, role, expires)            her session, once the bank said yes (mm-api)
 --   mm_auth.set_place('maria', :store, :register)                       where she works (may_use: a register)
 --
 -- The password: PBKDF2-HMAC-SHA256, its own random salt of 16 bytes, C_ITER rounds (kept for each user:
@@ -13,13 +15,26 @@
 -- characters, given once; only its SHA-256 is kept (MM_SESSION). 5 wrong passwords in a row: locked for
 -- 15 minutes. An unknown user costs the same time as a known one (no hint by the clock).
 -- No commit here, as MM_CORE: except what a failed login leaves (its count, the log), which stays.
--- The errors: MM-174 .. MM-182.
+-- The users of the bank (AUTH = 'BANK', the same name there): their password is checked by the bank through
+-- mm-api (Api.login: POST /api/auth/login of bk-api), never kept here; mm_auth.login refuses them (MM-591: the
+-- forms, which have no way to the bank). Their role, store, register: of the shop, as of everyone. At least one
+-- active administrator always keeps a password of the shop: the shop is never shut out when the bank is down.
+-- The errors: MM-174 .. MM-182, MM-591 .. MM-593.
 create or replace package mm_auth as
   c_iter constant pls_integer := 100000;
   c_hours constant pls_integer := 12;
 
+  -- p_auth BANK: no password of its own (p_password not needed)
   function create_user(p_username varchar2, p_full_name varchar2, p_role varchar2,
-                       p_password varchar2) return number;
+                       p_password varchar2, p_auth varchar2 default 'MM') return number;
+  -- its password: MM of the shop (p_password: the new one) or BANK (that of the bank; the sessions end)
+  procedure set_auth(p_username varchar2, p_auth varchar2, p_password varchar2 default null);
+  -- MM, BANK: how the user logs in (null: no such user) -- for mm-api, before a login
+  function auth_of(p_username varchar2) return varchar2;
+  -- the bank said yes to the password of a BANK user: its session (as login); said no: failed_login
+  procedure login_bank(p_username varchar2, p_client varchar2,
+                       o_token out varchar2, o_role out varchar2, o_expires out date);
+  procedure failed_login(p_username varchar2, p_client varchar2);
   procedure set_password(p_username varchar2, p_password varchar2);
   procedure set_role(p_username varchar2, p_role varchar2);
   procedure set_active(p_username varchar2, p_active varchar2);
@@ -116,25 +131,46 @@ create or replace package body mm_auth as
   procedure keep_an_admin(p_except number) is
     n number;
   begin
-    select count(*) into n from mm_user where role = 'ADMIN' and active = 'Y' and id <> p_except;
+    select count(*) into n from mm_user where role = 'ADMIN' and active = 'Y' and auth = 'MM' and id <> p_except;
     if n = 0 then
-      fail(81, 'Πρέπει να μείνει τουλάχιστον ένας ενεργός διαχειριστής');
+      fail(81, 'Πρέπει να μείνει τουλάχιστον ένας ενεργός διαχειριστής με κωδικό του μαγαζιού');
     end if;
   end;
 
+  procedure check_auth(p_auth varchar2) is
+  begin
+    if p_auth is null or p_auth not in ('MM', 'BANK') then
+      fail(491, 'Κωδικός: MM (του μαγαζιού) ή BANK (του bank)');
+    end if;
+  end;
+
+  -- a hash of no password: a BANK user never logs in by it
+  function no_password return raw is
+  begin
+    return dbms_crypto.randombytes(32);
+  end;
+
   function create_user(p_username varchar2, p_full_name varchar2, p_role varchar2,
-                       p_password varchar2) return number is
+                       p_password varchar2, p_auth varchar2 default 'MM') return number is
     s raw(16) := dbms_crypto.randombytes(16);
+    a varchar2(10) := upper(nvl(p_auth, 'MM'));
+    h raw(32);
     v number;
   begin
     if p_username is null or not regexp_like(lower(p_username), '^[a-z][a-z0-9._-]{2,29}$') then
       fail(74, 'Όνομα χρήστη: 3 έως 30 λατινικά γράμματα, ψηφία ή . _ -, από γράμμα');
     end if;
     check_role(upper(p_role));
-    check_password(p_password);
+    check_auth(a);
+    if a = 'MM' then
+      check_password(p_password);
+      h := pbkdf2(p_password, s, c_iter);
+    else
+      h := no_password;
+    end if;
     begin
-      insert into mm_user (username, full_name, role, pw_hash, pw_salt, pw_iter)
-      values (lower(p_username), p_full_name, upper(p_role), pbkdf2(p_password, s, c_iter), s, c_iter)
+      insert into mm_user (username, full_name, role, pw_hash, pw_salt, pw_iter, auth)
+      values (lower(p_username), p_full_name, upper(p_role), h, s, c_iter, a)
       returning id into v;
     exception
       when dup_val_on_index then fail(82, 'Υπάρχει ήδη χρήστης ' || lower(p_username));
@@ -147,7 +183,12 @@ create or replace package body mm_auth as
   procedure set_password(p_username varchar2, p_password varchar2) is
     id_ number := user_id(p_username);
     s raw(16) := dbms_crypto.randombytes(16);
+    a varchar2(4);
   begin
+    select auth into a from mm_user where id = id_;
+    if a = 'BANK' then
+      fail(492, 'Ο κωδικός του ' || lower(p_username) || ' είναι του bank: αλλάζει εκεί');
+    end if;
     check_password(p_password);
     update mm_user set pw_hash = pbkdf2(p_password, s, c_iter), pw_salt = s, pw_iter = c_iter,
                        pw_changed_at = sysdate, failed = 0, locked_until = null
@@ -157,11 +198,45 @@ create or replace package body mm_auth as
     note(lower(p_username), 'PASSWORD');
   end;
 
+  procedure set_auth(p_username varchar2, p_auth varchar2, p_password varchar2 default null) is
+    id_ number := user_id(p_username);
+    u mm_user%rowtype;
+    a varchar2(10) := upper(p_auth);
+    h raw(32) := no_password;
+  begin
+    check_auth(a);
+    select * into u from mm_user where id = id_;
+    if a = 'MM' then
+      if p_password is null then
+        fail(493, 'Με κωδικό του μαγαζιού: δώσε και τον κωδικό');
+      end if;
+      update mm_user set auth = 'MM' where id = id_;
+      set_password(p_username, p_password);
+    elsif u.auth <> 'BANK' then
+      if u.role = 'ADMIN' and u.active = 'Y' then
+        keep_an_admin(id_);
+      end if;
+      update mm_user set auth = 'BANK', pw_hash = h, pw_changed_at = sysdate, failed = 0, locked_until = null
+      where id = id_;
+      update mm_session set revoked = 'Y' where user_id = id_;
+    end if;
+    note(lower(p_username), 'AUTH');
+  end;
+
+  function auth_of(p_username varchar2) return varchar2 is
+    a varchar2(4);
+  begin
+    select auth into a from mm_user where username = lower(p_username);
+    return a;
+  exception
+    when no_data_found then return null;
+  end;
+
   procedure set_role(p_username varchar2, p_role varchar2) is
     id_ number := user_id(p_username);
   begin
     check_role(upper(p_role));
-    if upper(p_role) <> 'ADMIN' then
+    if upper(p_role) <> 'ADMIN' and auth_of(p_username) = 'MM' then
       keep_an_admin(id_);
     end if;
     update mm_user set role = upper(p_role) where id = id_;
@@ -177,7 +252,9 @@ create or replace package body mm_auth as
       fail(80, 'Ενεργός: Y ή N');
     end if;
     if p_active = 'N' then
-      keep_an_admin(id_);
+      if auth_of(p_username) = 'MM' then
+        keep_an_admin(id_);
+      end if;
       update mm_session set revoked = 'Y' where user_id = id_;
     end if;
     update mm_user set active = p_active where id = id_;
@@ -238,29 +315,11 @@ create or replace package body mm_auth as
     note(lower(p_username), 'UNLOCK');
   end;
 
-  procedure login(p_username varchar2, p_password varchar2, p_client varchar2,
-                  o_token out varchar2, o_role out varchar2, o_expires out date) is
-    u mm_user%rowtype;
-    h raw(32);
+  -- a session of the user: its token (given once; only its hash kept)
+  procedure open_session(u mm_user%rowtype, p_client varchar2,
+                         o_token out varchar2, o_role out varchar2, o_expires out date) is
     tok raw(32);
   begin
-    begin
-      select * into u from mm_user where username = lower(p_username);
-    exception
-      when no_data_found then
-        h := pbkdf2(nvl(p_password, 'x'), hextoraw('00000000000000000000000000000000'), c_iter);  -- the same time
-        note(lower(substr(p_username, 1, 30)), 'FAIL', p_client);
-        fail(77, 'Λάθος όνομα χρήστη ή κωδικός');
-    end;
-    if u.locked_until > sysdate then
-      failed(u.username, p_client, true);
-      fail(78, 'Ο λογαριασμός κλειδώθηκε για λίγα λεπτά, μετά από πολλούς λάθος κωδικούς');
-    end if;
-    h := pbkdf2(nvl(p_password, 'x'), u.pw_salt, u.pw_iter);
-    if h <> u.pw_hash or u.active <> 'Y' then
-      failed(u.username, p_client, false);
-      fail(77, 'Λάθος όνομα χρήστη ή κωδικός');
-    end if;
     update mm_user set failed = 0, locked_until = null where id = u.id;
     tok := dbms_crypto.randombytes(32);
     o_token := lower(rawtohex(tok));
@@ -270,6 +329,66 @@ create or replace package body mm_auth as
     values (dbms_crypto.hash(utl_i18n.string_to_raw(o_token, 'AL32UTF8'), dbms_crypto.hash_sh256), u.id,
             substr(p_client, 1, 60), o_expires);
     note(u.username, 'LOGIN', p_client);
+  end;
+
+  procedure login(p_username varchar2, p_password varchar2, p_client varchar2,
+                  o_token out varchar2, o_role out varchar2, o_expires out date) is
+    u mm_user%rowtype;
+    h raw(32);
+  begin
+    begin
+      select * into u from mm_user where username = lower(p_username);
+    exception
+      when no_data_found then
+        h := pbkdf2(nvl(p_password, 'x'), hextoraw('00000000000000000000000000000000'), c_iter);  -- the same time
+        note(lower(substr(p_username, 1, 30)), 'FAIL', p_client);
+        fail(77, 'Λάθος όνομα χρήστη ή κωδικός');
+    end;
+    if u.auth = 'BANK' then
+      note(u.username, 'FAIL', p_client);
+      fail(491, 'Ο ' || u.username || ' μπαίνει με τον κωδικό του bank, από τις σελίδες');
+    end if;
+    if u.locked_until > sysdate then
+      failed(u.username, p_client, true);
+      fail(78, 'Ο λογαριασμός κλειδώθηκε για λίγα λεπτά, μετά από πολλούς λάθος κωδικούς');
+    end if;
+    h := pbkdf2(nvl(p_password, 'x'), u.pw_salt, u.pw_iter);
+    if h <> u.pw_hash or u.active <> 'Y' then
+      failed(u.username, p_client, false);
+      fail(77, 'Λάθος όνομα χρήστη ή κωδικός');
+    end if;
+    open_session(u, p_client, o_token, o_role, o_expires);
+  end;
+
+  procedure login_bank(p_username varchar2, p_client varchar2,
+                       o_token out varchar2, o_role out varchar2, o_expires out date) is
+    u mm_user%rowtype;
+  begin
+    begin
+      select * into u from mm_user where username = lower(p_username) and auth = 'BANK';
+    exception
+      when no_data_found then fail(77, 'Λάθος όνομα χρήστη ή κωδικός');
+    end;
+    if u.locked_until > sysdate then
+      failed(u.username, p_client, true);
+      fail(78, 'Ο λογαριασμός κλειδώθηκε για λίγα λεπτά, μετά από πολλούς λάθος κωδικούς');
+    end if;
+    if u.active <> 'Y' then
+      failed(u.username, p_client, false);
+      fail(77, 'Λάθος όνομα χρήστη ή κωδικός');
+    end if;
+    open_session(u, p_client, o_token, o_role, o_expires);
+  end;
+
+  procedure failed_login(p_username varchar2, p_client varchar2) is
+    n number;
+  begin
+    select count(*) into n from mm_user where username = lower(p_username);
+    if n > 0 then
+      failed(lower(p_username), p_client, false);
+    else
+      note(lower(substr(p_username, 1, 30)), 'FAIL', p_client);
+    end if;
   end;
 
   procedure check_token(p_token varchar2, o_user_id out number, o_username out varchar2, o_role out varchar2) is

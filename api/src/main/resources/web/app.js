@@ -1686,7 +1686,8 @@ async function warehousePage(id) {
 }
 
 // -- the users (ADMIN): a new one; each: its name, role, active, a new password, unlocked, and where it
-// works: its store (the registers of it) and its register (the till opens on it; a cashier: only that)
+// works: its store (the registers of it) and its register (the till opens on it; a cashier: only that); its
+// password: of the shop, or that of the bank (shared users: the same name there, the login asks the bank)
 async function usersPage() {
   let whs = [];
   let regs = [];
@@ -1699,6 +1700,8 @@ async function usersPage() {
   const regSel = (v, label) => el('select', { 'aria-label': label }, el('option', { value: '' }, 'Κανένα'),
     regs.map((r) => el('option', { value: r.id, selected: r.id === v }, `${r.code} ${r.name}`)));
   const num_ = (v) => (v ? Number(v) : null);
+  const authSel = (v, label) => el('select', { 'aria-label': label },
+    [['MM', 'Του μαγαζιού'], ['BANK', 'Του bank']].map(([k, t]) => el('option', { value: k, selected: k === v }, t)));
   const out = el('div');
   let allRoles = [];
   if (act('ROLES')) { try { allRoles = (await api('roles')).rows.filter((x) => x.active === 'Y'); } catch (e) { allRoles = []; } }
@@ -1715,7 +1718,7 @@ async function usersPage() {
     }), ' ' + r.name));
     return el('div', { class: 'roles' }, boxes);
   };
-  const draw = (r) => out.replaceChildren(table([['Χρήστης'], ['Όνομα', 'hide-phone'], ['Επίπεδο'], ['Ρόλοι'], ['Κατάστημα'], ['Ταμείο'], ['Ενεργός'],
+  const draw = (r) => out.replaceChildren(table([['Χρήστης'], ['Όνομα', 'hide-phone'], ['Επίπεδο'], ['Ρόλοι'], ['Κατάστημα'], ['Ταμείο'], ['Ενεργός'], ['Κωδικός'],
     ['Τελευταία σύνδεση', 'hide-phone'], ['']],
   r.rows.map((x) => {
     const full = el('input', { value: x.full_name || '', maxlength: 100, 'aria-label': 'Όνομα ' + x.username });
@@ -1724,17 +1727,22 @@ async function usersPage() {
     const g = regSel(x.register_id, 'Ταμείο ' + x.username);
     const act = el('input', { type: 'checkbox', checked: x.active === 'Y', 'aria-label': 'Ενεργός ' + x.username });
     const pw = el('input', { type: 'password', autocomplete: 'new-password', placeholder: 'νέος κωδικός', 'aria-label': 'Κωδικός ' + x.username, class: 'w11' });
+    const auth = authSel(x.auth || 'MM', 'Κωδικός από ' + x.username);
+    const kind = () => { pw.hidden = auth.value === 'BANK'; if (pw.hidden) pw.value = ''; };
+    auth.onchange = kind;
+    kind();
     const save = async () => {
       const body = { full_name: full.value.trim() || null, warehouse_id: num_(w.value), register_id: num_(g.value) };
       if (role.value !== x.role) body.role = role.value;
       if (act.checked !== (x.active === 'Y')) body.active = act.checked;
+      if (auth.value !== (x.auth || 'MM')) body.auth = auth.value;
       if (pw.value) body.password = pw.value;
       if (x.locked === 'Y') body.unlock = true;
       try { draw(await api('users/' + x.id, body)); toast('Αποθηκεύτηκε: ' + x.username); } catch (e) { pw.value = ''; fail(e); }
     };
     return el('tr', { class: x.active === 'Y' ? null : 'cancelled' },
       el('td', {}, x.username + (x.locked === 'Y' ? ' (κλειδωμένος)' : '')), el('td', { class: 'hide-phone' }, full),
-      el('td', {}, role), el('td', {}, rolesOf(x)), el('td', {}, w), el('td', {}, g), el('td', {}, act),
+      el('td', {}, role), el('td', {}, rolesOf(x)), el('td', {}, w), el('td', {}, g), el('td', {}, act), el('td', {}, auth),
       el('td', { class: 'hide-phone' }, x.last_login ? day(x.last_login) : ''),
       el('td', { class: 'num' }, pw, el('button', { type: 'button', onclick: save }, 'Αποθήκευση')));
   })));
@@ -1744,15 +1752,20 @@ async function usersPage() {
   const uwh = whSel(null, 'Κατάστημα νέου χρήστη');
   const ureg = regSel(null, 'Ταμείο νέου χρήστη');
   const upw = el('input', { name: 'new_password', type: 'password', autocomplete: 'new-password' });
+  const uauth = authSel('MM', 'Κωδικός νέου χρήστη');
+  const upwBox = el('label', {}, 'Κωδικός', upw);
+  uauth.onchange = () => { upwBox.hidden = uauth.value === 'BANK'; upw.value = ''; };
   show(el('h1', {}, 'Χρήστες'),
     el('p', { class: 'muted' }, 'Το κατάστημα και το ταμείο του χρήστη: το ταμείο ανοίγει στο δικό του· ο ταμίας με ταμείο δουλεύει μόνο σε αυτό, με κατάστημα στα ταμεία του καταστήματος· ο προϊστάμενος στα ταμεία του καταστήματός του· ο διαχειριστής παντού. «Όλα»: χωρίς περιορισμό. Ταμείο χωρίς κατάστημα: το κατάστημα του ταμείου.'),
+    el('p', { class: 'muted' }, 'Κωδικός «Του bank»: ο χρήστης μπαίνει με το όνομα και τον κωδικό του ίδιου χρήστη του bank (κοινοί χρήστες)· ο κωδικός αλλάζει και κλειδώνει εκεί. Ένας ενεργός διαχειριστής κρατά πάντα κωδικό του μαγαζιού, για όταν το bank δεν απαντά.'),
     el('form', {
       class: 'panel row',
       onsubmit: async (ev) => {
         ev.preventDefault();
         try {
           draw(await api('users', {
-            username: uname.value.trim(), full_name: ufull.value.trim() || null, role: urole.value, password: upw.value,
+            username: uname.value.trim(), full_name: ufull.value.trim() || null, role: urole.value,
+            auth: uauth.value, password: uauth.value === 'BANK' ? null : upw.value,
             warehouse_id: num_(uwh.value), register_id: num_(ureg.value),
           }));
           toast('Νέος χρήστης ' + uname.value.trim().toLowerCase());
@@ -1760,7 +1773,7 @@ async function usersPage() {
         } catch (e) { upw.value = ''; fail(e); }
       },
     }, el('label', {}, 'Χρήστης', uname), el('label', { class: 'grow' }, 'Όνομα', ufull), el('label', {}, 'Ρόλος', urole),
-    el('label', {}, 'Κατάστημα', uwh), el('label', {}, 'Ταμείο', ureg), el('label', {}, 'Κωδικός', upw),
+    el('label', {}, 'Κατάστημα', uwh), el('label', {}, 'Ταμείο', ureg), el('label', {}, 'Κωδικός από', uauth), upwBox,
     el('button', { class: 'primary', type: 'submit' }, 'Νέος χρήστης')),
     out);
   try { draw(await api('users')); } catch (e) { fail(e); }

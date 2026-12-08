@@ -10,4 +10,5 @@ api/service/
 api/docker/
 mydata.properties
 gl.properties
+gl.key
 node_modules/

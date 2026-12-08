@@ -15,6 +15,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 MYDATA_FILE=${MM_MYDATA_FILE:-/u01/app/oracle/mm-api/mydata.properties}
 GL_FILE=${MM_GL_FILE:-/u01/app/oracle/mm-api/gl.properties}
+GL_KEY=${MM_GL_KEY:-/etc/mm-api/gl.key}
 BUILD=1
 MYDATA=
 GL=
@@ -67,5 +68,9 @@ if [ -n "$GL" ]; then
   [ -f "$GL_FILE" ] || die "no $GL_FILE (MM_GL_FILE=<the file of the account of the bank>)"
   echo "== the account of the bank to $N1:mm-k3s/gl.properties (deploy.sh makes it a Secret and deletes it)"
   ssh_n "$N1" 'umask 077 && cat > mm-k3s/gl.properties' < "$GL_FILE"
+  if grep -q '^password=enc:' "$GL_FILE"; then        # sealed: its key too (api/erp_link.sh)
+    [ -f "$GL_KEY" ] || die "gl.properties is sealed but no $GL_KEY (MM_GL_KEY=<its key>)"
+    ssh_n "$N1" 'umask 077 && cat > mm-k3s/gl.key' < "$GL_KEY"
+  fi
 fi
 echo "== now on $N1:  sudo ~/mm-k3s/deploy.sh $TAG"

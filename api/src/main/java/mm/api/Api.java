@@ -22,6 +22,7 @@ import java.util.Optional;
  *
  * <pre>
  *   POST /api/auth/login {username, password}  its token (12 hours), role       (anyone)
+ *                                              (a user of the bank: its password asked of the bank)
  *   POST /api/auth/logout   GET /api/auth/me   the end of the session; who it is
  *   GET /api/auth/rights                       its menu and its rights (Rights: every call is checked by them)
  *   /api/health                                the service and its database   (anyone)
@@ -40,10 +41,12 @@ import java.util.Optional;
  *                                              what the central store has; its drafts DEN. POST .../min
  *                                              {code, min} (0: none), POST .../transfer: what is missing,
  *                                              a draft DEN from the central store (MANAGER)
- *   /api/users   POST /api/users {username, full_name, role, password, warehouse_id, register_id}
- *   POST /api/users/{id} {full_name, role, active, password, unlock, warehouse_id, register_id}
+ *   /api/users   POST /api/users {username, full_name, role, password, auth, warehouse_id, register_id}
+ *   POST /api/users/{id} {full_name, role, active, password, auth, unlock, warehouse_id, register_id}
  *                                              the users and where each works: its store, its register
- *                                              (mm_auth.set_place; the till: mm_auth.may_use) (ADMIN)
+ *                                              (mm_auth.set_place; the till: mm_auth.may_use) (ADMIN);
+ *                                              auth: MM its password of the shop, BANK that of the bank
+ *                                              (shared users: Api.login asks the bank)
  *   /api/audit?from=&to=&user=&action=&q=&limit=&offset=   the history of what was done and the logins
  *                                              (MM_AUDIT_ALL), the newest first (AUDIT)
  *   /api/expiry?days=   POST /api/expiry/withdraw   the goods expiring, expired; one taken out (Expiry.java)
@@ -212,24 +215,76 @@ final class Api {
         return s.length() > 60 ? s.substring(0, 60) : s;
     }
 
+    /**
+     * a login: the password of the shop (mm_auth.login), or, for a user of the bank (MM_USER.AUTH = BANK: shared
+     * users), that of the bank -- asked of bk-api (the url of gl.properties), its session there ended at once;
+     * its yes, a session here (mm_auth.login_bank); its no, a wrong password here too
+     */
     private Object login(Connection c, Map<String, Object> in, HttpExchange ex) throws SQLException {
         String name = Http.text(in, "username", true);
-        try (CallableStatement cs = c.prepareCall("begin mm_auth.login(?, ?, ?, ?, ?, ?); end;")) {
-            cs.setString(1, name);
-            cs.setString(2, Http.text(in, "password", true));
-            cs.setString(3, client(ex));
-            cs.registerOutParameter(4, Types.VARCHAR);
-            cs.registerOutParameter(5, Types.VARCHAR);
-            cs.registerOutParameter(6, Types.TIMESTAMP);
+        String pw = Http.text(in, "password", true);
+        boolean bank = "BANK".equals(Db.rows(c, "select mm_auth.auth_of(?) a from dual", name).get(0).get("a"));
+        if (bank) {
+            bankPassword(c, name, pw, client(ex));
+        }
+        try (CallableStatement cs = bank ? c.prepareCall("begin mm_auth.login_bank(?, ?, ?, ?, ?); end;")
+                : c.prepareCall("begin mm_auth.login(?, ?, ?, ?, ?, ?); end;")) {
+            int k = 1;
+            cs.setString(k++, name);
+            if (!bank) {
+                cs.setString(k++, pw);
+            }
+            cs.setString(k++, client(ex));
+            cs.registerOutParameter(k, Types.VARCHAR);
+            cs.registerOutParameter(k + 1, Types.VARCHAR);
+            cs.registerOutParameter(k + 2, Types.TIMESTAMP);
             cs.execute();
+            int o = k;
             Map<String, Object> out = new LinkedHashMap<>();
-            out.put("token", cs.getString(4));
+            out.put("token", cs.getString(o));
             out.put("username", name.toLowerCase(java.util.Locale.ROOT));
-            out.put("role", cs.getString(5));
-            out.put("expires", cs.getTimestamp(6).toLocalDateTime().toString());
+            out.put("role", cs.getString(o + 1));
+            out.put("expires", cs.getTimestamp(o + 2).toLocalDateTime().toString());
+            if (bank) {
+                out.put("auth", "BANK");
+            }
             out.putAll(place(c, name));
             return out;
         }
+    }
+
+    /** the password of a user of the bank, asked of the bank: right, or an Http.Fail (a wrong one counted here too) */
+    private static void bankPassword(Connection c, String name, String pw, String client) throws SQLException {
+        Gl.Config cf = Gl.config();
+        if (cf == null) {
+            throw new Http.Fail(503, "bank_not_set",
+                    "Ο χρήστης μπαίνει με τον κωδικό του bank, μα η σύνδεση με το bank δεν έχει ρυθμιστεί (gl.properties)");
+        }
+        Gl.Answer a;
+        try {
+            a = Gl.send(cf, null, "/api/auth/login", Map.of("username", name, "password", pw));
+        } catch (Http.Fail f) {
+            System.err.println("== mm-api: the bank for a login: " + f.getMessage());
+            throw new Http.Fail(503, "bank_unreachable", "Το bank δεν απαντά: δοκίμασε ξανά σε λίγο");
+        }
+        if (a.status() == 200 && a.json() instanceof Map<?, ?> m && m.get("token") instanceof String t) {
+            try {                                  // (its session there: of no use)
+                Gl.send(cf, t, "/api/auth/logout", Map.of());
+            } catch (Http.Fail f) {
+                System.err.println("== mm-api: the bank, its logout: " + f.getMessage());
+            }
+            return;
+        }
+        if (a.status() == 401) {
+            Db.exec(c, "begin mm_auth.failed_login(?, ?); end;", name, client);
+            throw new Http.Fail(401, "MM-177", "Λάθος όνομα χρήστη ή κωδικός");
+        }
+        if (a.status() == 423) {
+            throw new Http.Fail(423, "MM-178",
+                    "Ο λογαριασμός κλειδώθηκε στο bank, μετά από πολλούς λάθος κωδικούς: τον ξεκλειδώνει ένας ADMIN του bank");
+        }
+        System.err.println("== mm-api: the bank for a login: " + a.status() + " " + a.message());
+        throw new Http.Fail(503, "bank_refused", "Το bank δεν δέχτηκε τη σύνδεση (" + a.status() + ")");
     }
 
     /** the calls that write */
@@ -382,7 +437,7 @@ final class Api {
         if ("users".equals(p[0])) {               // a new user; one changed: role, active, password, place
             // (its password, its place: actions of their own; an administrator, made or changed: only by one
             // who has all the rights, so that a right to the users is not a way to all of them)
-            if (in.get("password") != null && n == 2) {
+            if ((in.get("password") != null || in.get("auth") != null) && n == 2) {
                 Rights.need(u, "USERS", "PASSWORD", "W");
             }
             if (in.containsKey("warehouse_id") || in.containsKey("register_id")) {
@@ -397,12 +452,14 @@ final class Api {
             String name;
             if (n == 1) {
                 name = String.valueOf(Http.text(in, "username", true)).trim().toLowerCase(java.util.Locale.ROOT);
-                try (CallableStatement cs = c.prepareCall("begin ? := mm_auth.create_user(?, ?, ?, ?); end;")) {
+                String auth = in.get("auth") == null ? "MM" : Http.text(in, "auth", true);
+                try (CallableStatement cs = c.prepareCall("begin ? := mm_auth.create_user(?, ?, ?, ?, ?); end;")) {
                     cs.registerOutParameter(1, Types.NUMERIC);
                     cs.setString(2, name);
                     cs.setString(3, Http.text(in, "full_name", false));
                     cs.setString(4, Http.text(in, "role", true));
-                    cs.setString(5, Http.text(in, "password", true));
+                    cs.setString(5, "BANK".equalsIgnoreCase(auth) ? null : Http.text(in, "password", true));
+                    cs.setString(6, auth);
                     cs.execute();
                 }
             } else if (n == 2) {
@@ -420,7 +477,10 @@ final class Api {
                 if (in.containsKey("active")) {
                     Db.exec(c, "begin mm_auth.set_active(?, ?); end;", name, Boolean.TRUE.equals(in.get("active")) ? "Y" : "N");
                 }
-                if (in.get("password") != null) {
+                if (in.get("auth") != null) {             // its password: of the shop (a new one given) or of the bank
+                    Db.exec(c, "begin mm_auth.set_auth(?, ?, ?); end;", name, Http.text(in, "auth", true),
+                            in.get("password") == null ? null : Http.text(in, "password", true));
+                } else if (in.get("password") != null) {
                     Db.exec(c, "begin mm_auth.set_password(?, ?); end;", name, Http.text(in, "password", true));
                 }
                 if (Boolean.TRUE.equals(in.get("unlock"))) {
@@ -555,10 +615,10 @@ final class Api {
         return r.isEmpty() ? Map.of() : r.get(0);
     }
 
-    /** the users (no password): role, active, locked, store, register, the last login */
+    /** the users (no password): role, active, its password of the shop or of the bank (auth), locked, store, register, the last login */
     static Map<String, Object> users(Connection c) throws SQLException {
         return Map.of("rows", Db.rows(c, """
-                select u.id, u.username, u.full_name, u.role, u.active,
+                select u.id, u.username, u.full_name, u.role, u.active, u.auth,
                        case when u.locked_until > sysdate then 'Y' else 'N' end locked,
                        u.warehouse_id, w.code warehouse, w.name warehouse_name, u.register_id, g.code register,
                        (select max(l.at) from mm_auth_log l where l.username = u.username and l.event = 'LOGIN') last_login,
