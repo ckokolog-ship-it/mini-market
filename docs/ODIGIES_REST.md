@@ -158,6 +158,9 @@ commit;
 | `POST /api/monitor/check` | όλες ρωτιούνται τώρα· η απάντηση όπως το `GET /api/monitor` |
 | `POST /api/monitor` `{"code", "name", "url", "kind", "sort_no", "active"}` | νέα ή αλλαγή (`MONITOR.EDIT`)· MM-401 έως MM-404 |
 | `POST /api/monitor/{code}/delete` | αφαίρεση (`MONITOR.EDIT`) |
+| `GET /api/notify` | οι ειδοποιήσεις εκτός σελίδας (`MONITOR`): `channels` (`code`, `name`, `kind` `NTFY`/`WEBHOOK`, `url`, `events`, `active`), `outbox` (οι 30 τελευταίες: `channel`, `at`, `event`, `title`, `body`, `status` `P`/`S`/`F`, `tries`, `sent_at`, `error`) |
+| `POST /api/notify` `{"code", "name", "kind", "url", "events", "active"}` | νέο κανάλι ή αλλαγή (`MONITOR.EDIT`)· `events` πίνακας από `DOWN`, `UP`, `BACKUP`· MM-541 έως MM-544 |
+| `POST /api/notify/send` · `/{code}/test` · `/{code}/delete` | αποστολή όσων περιμένουν τώρα· μια δοκιμή στο κανάλι, αμέσως (404 αν δεν υπάρχει ή είναι ανενεργό)· αφαίρεση (`MONITOR.EDIT`). Επιστρέφουν ό,τι το `GET` |
 | `/api/reports/trial-items`, `trial-customers`, `trial-suppliers` `?from=&to=&all=1` | τα ισοζύγια: `rows` (`id`, `code`, `name`, `unit`, `open_bal`, `debit`, `credit`, `close_bal`) και `totals`· χωρίς `all=1` μόνο όσα έχουν κάτι |
 | `GET /api/counts`, `GET /api/counts/{id}` | οι απογραφές (ανοιχτές και των 90 ημερών)· μία με τις γραμμές της (μετρήθηκαν, σύστημα, διαφορά, συσκευή) |
 | `POST /api/counts` `{"name": "..."}` | νέα απογραφή (MANAGER) |

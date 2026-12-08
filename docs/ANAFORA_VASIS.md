@@ -4,10 +4,10 @@
 
 ## Περιεχόμενα
 
-- [Πίνακες](#πίνακες) (67)
+- [Πίνακες](#πίνακες) (69)
 - [Όψεις](#όψεις) (32)
-- [Πακέτα](#πακέτα) (15)
-- [Triggers](#triggers) (26)
+- [Πακέτα](#πακέτα) (16)
+- [Triggers](#triggers) (27)
 - [Είδη παραστατικών](#είδη-παραστατικών)
 - [Λάθη MM-xxx](#λάθη-mm-xxx)
 
@@ -44,6 +44,8 @@
 | [`MM_LEDGER_ROW`](#mm_ledger_row) | Προσωρινές γραμμές για τα reports των καρτελών (μέσα στη συναλλαγή που τις τυπώνει). |
 | [`MM_MONITOR`](#mm_monitor) |  |
 | [`MM_MONITOR_EVENT`](#mm_monitor_event) |  |
+| [`MM_NOTIFY_CHANNEL`](#mm_notify_channel) |  |
+| [`MM_NOTIFY_OUTBOX`](#mm_notify_outbox) |  |
 | [`MM_OBJECT`](#mm_object) | Το μενού: ομάδες και οθόνες, με σελίδα web και/ή φόρμα, όνομα, σειρά, ενεργό. |
 | [`MM_OBJECT_ITEM`](#mm_object_item) | Τα πεδία και οι ενέργειες κάθε οθόνης, για τα δικαιώματα. |
 | [`MM_OPTION`](#mm_option) | Οι επιλογές μιας ομάδας: όνομα, έξτρα τιμή με ΦΠΑ, προεπιλογή, σειρά. |
@@ -702,6 +704,41 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `error` | VARCHAR2(400) | ναι |  |  |  |
 
 - έλεγχος: `state in ('UP', 'DOWN')`
+
+### MM_NOTIFY_CHANNEL
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `code` | VARCHAR2(30) | όχι |  |  |  |
+| `name` | VARCHAR2(100) | όχι |  |  |  |
+| `kind` | VARCHAR2(7) | όχι | 'NTFY' |  |  |
+| `url` | VARCHAR2(400) | όχι |  |  |  |
+| `events` | VARCHAR2(30) | όχι | 'DOWN,UP,BACKUP' |  |  |
+| `active` | VARCHAR2(1) | όχι | 'Y' |  |  |
+
+- μοναδικό: `code`
+- έλεγχος: `active in ('Y', 'N')`
+- έλεγχος: `kind in ('NTFY', 'WEBHOOK')`
+- έλεγχος: `regexp_like(url, '^https?://[^ ]+$')`
+
+### MM_NOTIFY_OUTBOX
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `channel_id` | NUMBER | όχι |  | FK → [`MM_NOTIFY_CHANNEL`](#mm_notify_channel) (on delete cascade) |  |
+| `at` | DATE | όχι | sysdate |  |  |
+| `event` | VARCHAR2(10) | όχι |  |  |  |
+| `title` | VARCHAR2(200) | όχι |  |  |  |
+| `body` | VARCHAR2(1000) | ναι |  |  |  |
+| `status` | VARCHAR2(1) | όχι | 'P' |  |  |
+| `tries` | NUMBER(2) | όχι | 0 |  |  |
+| `sent_at` | DATE | ναι |  |  |  |
+| `error` | VARCHAR2(400) | ναι |  |  |  |
+
+- έλεγχος: `event in ('DOWN', 'UP', 'BACKUP', 'TEST')`
+- έλεγχος: `status in ('P', 'S', 'F')`
 
 ### MM_OBJECT
 
@@ -1981,6 +2018,8 @@ not wait for each other; only the first move of an item in a month makes its row
   procedure rebuild;
 ```
 
+### MM_NOTIFY
+
 ### MM_PIN
 
 Η κρυπτογράφηση των PIN (AES-256).
@@ -2144,6 +2183,7 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 | `MM_DOC_WHO` | `MM_DOC` | before each row insert or update | Γράφει ποιος έφτιαξε και ποιος καταχώρισε το παραστατικό. |
 | `MM_GRANT_AUDIT` | `MM_GRANT` | after each row insert or update or delete | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
 | `MM_ITEM_AUDIT` | `MM_ITEM` | after each row insert or update | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
+| `MM_MONITOR_EVENT_NOTIFY` | `MM_MONITOR_EVENT` | after each row insert |  |
 | `MM_OBJECT_AUDIT` | `MM_OBJECT` | after each row update | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
 | `MM_PAYMENT_AUDIT` | `MM_PAYMENT` | after each row insert or update | Γράφει στο ιστορικό ενεργειών (MM_AUDIT_LOG). |
 | `MM_PAYMENT_BANK_AI` | `MM_PAYMENT` | after each row insert |  |
@@ -2187,10 +2227,10 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 
 | Κωδικός | Μηνύματα |
 |---|---|
-| MM-101 | Ο κωδικός και το όνομα χρειάζονται<br>Ενεργός: Y ή N<br>Άγνωστο είδος παραστατικού<br>Δεν υπάρχει ταμείο<br>Το ταμείο δεν έχει ανοιχτό Ζ: άνοιξε πρώτα Ζ<br>Ημέρες πωλήσεων 1 έως 366, ημέρες κάλυψης 0 έως 366 |
-| MM-102 | Το IBAN δεν είναι σωστό<br>Το παραστατικό<br>Η διεύθυνση: http:// ή https://<br>Στο ταμείο είναι ήδη ανοιχτή η βάρδια του<br>Η ποσότητα: 0 ή περισσότερο |
-| MM-103 | Ο λογαριασμός έχει ήδη αρχικό υπόλοιπο: ακύρωσέ το πρώτα<br>Δεν υπάρχει παραστατικό<br>Δεν υπάρχει:<br>Το ταμείο δεν έχει ανοιχτή βάρδια<br>Δεν παραγγέλνεται το είδος |
-| MM-104 | Το ποσό δεν μπορεί να είναι μηδέν<br>Είδος: έξοδα, τόκοι ή άλλη· ποσό όχι μηδέν<br>Το ποσό πρέπει να είναι θετικό<br>Το<br>Είδος HEALTH ή HTTP, ενεργός Y ή N<br>Τα μετρητά στο συρτάρι δεν μπορεί να είναι αρνητικά |
+| MM-101 | Ο κωδικός και το όνομα χρειάζονται<br>Ενεργός: Y ή N<br>Άγνωστο είδος παραστατικού<br>Το κανάλι θέλει κωδικό και όνομα<br>Δεν υπάρχει ταμείο<br>Το ταμείο δεν έχει ανοιχτό Ζ: άνοιξε πρώτα Ζ |
+| MM-102 | Το IBAN δεν είναι σωστό<br>Το παραστατικό<br>Η διεύθυνση: http:// ή https://<br>Είδος NTFY ή WEBHOOK, διεύθυνση http(s)://…<br>Στο ταμείο είναι ήδη ανοιχτή η βάρδια του<br>Η ποσότητα: 0 ή περισσότερο |
+| MM-103 | Ο λογαριασμός έχει ήδη αρχικό υπόλοιπο: ακύρωσέ το πρώτα<br>Δεν υπάρχει παραστατικό<br>Δεν υπάρχει:<br>Τι θα στέλνει: DOWN, UP, BACKUP (με κόμματα)<br>Το ταμείο δεν έχει ανοιχτή βάρδια<br>Δεν παραγγέλνεται το είδος |
+| MM-104 | Το ποσό δεν μπορεί να είναι μηδέν<br>Είδος: έξοδα, τόκοι ή άλλη· ποσό όχι μηδέν<br>Το ποσό πρέπει να είναι θετικό<br>Το<br>Είδος HEALTH ή HTTP, ενεργός Y ή N<br>Δεν υπάρχει κανάλι |
 | MM-105 | Το ταμείο δεν έχει ανοιχτό Ζ<br>Οι αγορές δεν περνούν από ταμείο<br>Δεν υπάρχει προμηθευτής |
 | MM-106 | Μεταφορά: δύο διαφορετικοί λογαριασμοί<br>Δεν υπάρχει είδος |
 | MM-107 | Δεν υπάρχει κίνηση<br>Η κίνηση έχει ήδη ακυρωθεί<br>Το είδος |

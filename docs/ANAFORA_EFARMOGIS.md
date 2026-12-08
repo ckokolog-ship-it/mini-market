@@ -334,6 +334,18 @@ myDATA of AADE: the invoices (1.1) and the credit notes (5.1 of an invoice sent,
   POST /api/docs/{id}/mydata/cancel   its cancellation at AADE (CancelInvoice), then cancel_doc
 ```
 
+### Notify.java
+
+The notifications out of the pages (db/MM_NOTIFY.sql): what MM_NOTIFY_OUTBOX has to send, sent by the mm-api of the turn of the monitor (Monitor.tick), to ntfy (a phone) or to a web hook. ntfy: a JSON to its server ({topic, title, message, priority, tags}: the Greek in the body, not in the headers); the address of the channel is its topic (https://ntfy.sh/a-topic). A web hook: a JSON POST {event, title, text, at} ("text": as the hooks of Slack and Mattermost read it).
+
+```
+  GET  /api/notify                       the channels, the last 30 notifications              (MONITOR)
+  POST /api/notify                       {code, name, kind NTFY|WEBHOOK, url, events, active}  (MONITOR.EDIT)
+  POST /api/notify/{code}/delete
+  POST /api/notify/{code}/test           a notification of test to it, sent at once
+  POST /api/notify/send                  what is to be sent, at once
+```
+
 ### Orders.java
 
 The orders: a reservation (MM_RESERVATION) written from the pages, by a phone in the shop or on a call, its lines reserved (the stock "reserved" until it is delivered), picked from the shelves, ready, then at the till all of it into a receipt (POST /api/pos/{register}/order) or, for a customer on credit, a delivery note. CASHIER and above; the delivery note MANAGER.
@@ -679,6 +691,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_monitor.py` (4) | the services watched (db/MM_MONITOR.sql, Monitor.java, the page #/monitor) in a live database and a mm-api of the tests. |
 | `test_months.py` (5) | the totals of the months (MM_MONTHS): kept by the triggers through every change (a document posted, cancelled, its date moved; a payment cancelled; a move moved or deleted), the same as MM_MONTHS.REBUILD from all the moves, and what the ledgers take from them (their carry-over) the same as from every move one by one. Two tills on the same item do not wait for each other (reservable). |
 | `test_mydata.py` (2) | myDATA of AADE (mm-api MyData.java) against a little AADE of the tests (fake_aade.py): the XML of an invoice and of its credit note, checked against the XSD of AADE (xmllint) as well as by the service; sent (MARK, UID, QR into the document), an error of AADE, sent by itself (MYDATA_AUTO and the worker), cancelled at AADE then here; what is refused before anything goes. |
+| `test_notify.py` (4) | the notifications out of the pages (db/MM_NOTIFY.sql, Notify.java, #/monitor) in a live database and a mm-api of the tests, with a small HTTP server here as the phone (ntfy) and the web hook. |
 | `test_options.py` (4) | the options of an item at the till (a cafe: sugar, milk, extras): MM_OPTION_GROUP, MM_OPTION, MM_ITEM_OPTION, MM_DOC_LINE_OPTION and MM_DOC_LINE.OPTIONS; the rules of mm_core (option_group_save, option_save, option_delete, option_move, item_option, add_line_options; errors MM-132), the number at the counter (counter_ticket, MM_DOC.TICKET_NO); the REST (POST /api/pos/{register}/item with options, a scan with the defaults, the receipt and its ticket, /api/tiles/options...); the dialog in a browser (tests/tiles_check.js, with test_tiles.py). |
 | `test_payments.py` (2) | receipts from customers and payments to suppliers (MM_CORE.RECEIVE, PAY, CANCEL_PAYMENT): the rules, the move of the register (CASH/CARD with a register), the cancel. |
 | `test_places.py` (2) | where a user works (mm_auth.set_place, may_use; MM_USER.WAREHOUSE_ID, REGISTER_ID): its store and its register; the till of the pages only on the registers it may use (a cashier with a register: only that one; with a store: the registers of it; a manager: of its store; an administrator: all); the users in the pages (ADMIN): one made, changed (its place, role, active, password). |

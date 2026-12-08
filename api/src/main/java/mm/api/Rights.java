@@ -121,6 +121,7 @@ final class Rights {
                 case "day", "backup" -> need(u, "DAY", null, "R");
                 case "dash" -> need(u, "DASH", null, "R");
                 case "monitor" -> need(u, "MONITOR", null, "R");
+                case "notify" -> need(u, "MONITOR", null, "R");
                 case "bank" -> need(u, "BANK", null, "R");
                 case "order-suggest" -> need(u, "ORDER_SUGGEST", null, "R");
                 case "shifts" -> need(u, "SHIFTS", null, "R");
@@ -184,6 +185,7 @@ final class Rights {
                     need(u, "PAYMENTS", "CREATE", "W");
                 }
             }
+            case "notify" -> need(u, "MONITOR", "EDIT", "W");
             case "monitor" -> need(u, "MONITOR", n == 2 && "check".equals(p[1]) ? null : "EDIT", n == 2 && "check".equals(p[1]) ? "R" : "W");
             case "docs" -> {
                 if (n == 1) {
