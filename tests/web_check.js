@@ -9,6 +9,20 @@ function ok(cond, what) {
   if (!cond) failed += 1;
 }
 
+// no "null", "undefined" or "false" as a text of its own in the page (a part of a page that is not there:
+// the DOM writes it as text unless it is left out)
+async function noStray(page, what) {
+  const bad = await page.evaluate(() => {
+    const w = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+    const out = [];
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (['null', 'undefined', 'false'].includes(n.nodeValue.trim())) out.push(n.parentElement.tagName + ': ' + n.nodeValue.trim());
+    }
+    return out;
+  });
+  ok(bad.length === 0, what + ': no "null" in the page ' + bad.join(' | '));
+}
+
 // the page shows this text (a hash of the same page loads in the background: wait for its content)
 async function waitText(page, sel, text) {
   try {
@@ -385,12 +399,14 @@ async function waitText(page, sel, text) {
     await waitText(page, '#gl-entry', 'Χρέωση');
     ok((await page.textContent('#gl-entry')).includes('MM:'), 'the ledger: an entry as it would go, its source');
   }
+  await noStray(page, 'the ledger');
   if (SHOTS) await page.screenshot({ path: SHOTS + '/gl.png', fullPage: true });
   // the shifts into the payroll of the bank: who is who, its employees from the little bank of the tests
   await page.goto(BASE + '/web/#/py');
   await waitText(page, 'main h1', 'Ώρες στη μισθοδοσία');
   await waitText(page, '#py-users', 'Υπάλληλος Ένα (lab)');
   ok((await page.$$('#py-users select')).length > 0, 'the payroll: each user, an employee of the payroll to choose');
+  await noStray(page, 'the payroll');
   if (SHOTS) await page.screenshot({ path: SHOTS + '/py.png', fullPage: true });
   // the costs: the gross profit by FIFO (the method of the shop), then by the last purchase, the other
   // beside it; the value of the stock; the layers of an item (FIFO) in its page
