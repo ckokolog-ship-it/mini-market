@@ -32,7 +32,7 @@ import java.util.Optional;
  *   /api/suppliers?q=   /api/suppliers/{id}    the suppliers; one with its balance
  *   /api/ledger/{item|customer|supplier}/{id}  a ledger (MM_LEDGER): carry-over, moves, totals;
  *                                              with ?limit=&offset= a page of its moves, its carry_in, carry_out
- *   /api/reports/sales   /api/reports/vat   /api/reports/min-stock
+ *   /api/reports/sales   /api/reports/vat   /api/reports/z   /api/reports/min-stock
  *   /api/scratch/...                           the scratch tickets in packs: see Scratch (MANAGER)
  *   /api/warehouses                            the warehouses (the main one first), what each has; an item: its
  *                                              stock in each. POST /api/warehouses {code, name}, /api/warehouses/{id}
@@ -1147,6 +1147,25 @@ final class Api {
                                sum(p_net) p_net, sum(p_vat) p_vat, sum(s_vat) - sum(p_vat) payable
                         from mm_vat_day where day between ? and ?
                         group by to_char(day, 'YYYY-MM'), vat_code, vat_rate order by 1, 2""", f, t));
+            }
+            case "z" -> {
+                // the closed Z of the days, each with its VAT by rate: what the book of income and expenses
+                // (esoda-exoda) takes as its income; source as in the ledger (MM_GL_HEAD), day its closing
+                out.put("from", f.toString());
+                out.put("to", t.toString());
+                List<Map<String, Object>> zs = Db.rows(c, """
+                        select z.id, 'MM:Z:' || z.register_id || '-' || z.z_no source, r.code register, r.name register_name,
+                               z.z_no, trunc(z.closed_at) day, z.docs, z.net, z.vat, z.total, z.cash, z.card
+                        from mm_z z join mm_register r on r.id = z.register_id
+                        where z.status = 'C' and z.closed_at >= ? and z.closed_at < ? + 1
+                        order by z.closed_at, z.id""", f, t);
+                for (Map<String, Object> z : zs) {
+                    z.put("vat_rows", Db.rows(c, """
+                            select v.vat_code, x.rate vat_rate, v.net, v.vat, v.total
+                            from mm_z_vat v join mm_vat x on x.code = v.vat_code
+                            where v.z_id = ? and (v.net <> 0 or v.vat <> 0) order by v.vat_code""", z.get("id")));
+                }
+                out.put("rows", zs);
             }
             case "min-stock" -> out.put("rows", Db.rows(c, """
                     select category, code, name, unit, stock, min_stock, missing, supplier

@@ -257,6 +257,14 @@ def test_reports(api, env, users):
     assert abs(sum(x['s_net'] + x['s_vat'] for x in v['rows']) - float(total)) < 0.005
     m = get(api, '/api/reports/min-stock')
     assert len(m['rows']) == db.one('select count(*) from mm_min_stock')[0]
+    # the closed Z with their VAT (for esoda-exoda): as many as the database has, each adding up, its source as
+    # in the ledger
+    z = get(api, '/api/reports/z?from=1900-01-01&to=2100-01-01')
+    assert len(z['rows']) == db.one("select count(*) from mm_z where status = 'C'")[0]
+    for x in z['rows']:
+        assert x['source'] == 'MM:Z:%s' % x['source'].split(':')[2] and abs(x['net'] + x['vat'] - x['total']) < 0.005
+        assert abs(sum(v['net'] for v in x['vat_rows']) - x['net']) < 0.005
+        assert abs(sum(v['vat'] for v in x['vat_rows']) - x['vat']) < 0.005
     assert get(api, '/api/reports/nothing', 404)['error'] == 'not_found'
 
 
@@ -357,6 +365,12 @@ def test_the_till(api, env, users):
     c = s['closed']
     assert (c['docs'], c['total'], c['cash'], c['card']) == (2, 9.04, 6.78, 2.26) and s['z'] is None
     assert sum(v['total'] for v in c['vat_rows']) == 9.04
+    # the Z in the report of the Z (esoda-exoda takes it from there): its totals and VAT, by rate
+    today = datetime.date.today().isoformat()
+    z = [x for x in get(api, '/api/reports/z?from=%s&to=%s' % (today, today))['rows'] if x['z_no'] == c['z_no']]
+    assert len(z) == 1 and (z[0]['total'], z[0]['cash'], z[0]['card'], z[0]['docs']) == (9.04, 6.78, 2.26, 2)
+    assert z[0]['source'].startswith('MM:Z:') and z[0]['source'].endswith('-%d' % c['z_no'])
+    assert round(sum(v['total'] for v in z[0]['vat_rows']), 2) == 9.04 and all(v['vat_rate'] >= 0 for v in z[0]['vat_rows'])
 
 
 def test_orders_to_the_till(api, env, users):
