@@ -84,12 +84,13 @@ sql() {
   echo "$out" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -v '^$' || true   # (no lines: fine)
 }
 
-# the folder of DATA_PUMP_DIR (where expdp writes, on the side of the database)
+# the folder of DATA_PUMP_DIR (where expdp writes, on the side of the database); 3: not on this computer (the
+# database on another host, e.g. MMPDB of the Data Guard of the bank: its backups are those of RMAN there)
 pump_dir() {
   local d
   d=$(sql "select directory_path from all_directories where directory_name = 'DATA_PUMP_DIR';") || return 1
   [ -n "$d" ] || { echo "MM may not use DATA_PUMP_DIR: GRANT_BACKUP.sql as SYS first" >&2; return 1; }
-  as_owner test -d "$d" || { echo "DATA_PUMP_DIR is $d: no such folder on this computer" >&2; return 1; }
+  as_owner test -d "$d" || { echo "DATA_PUMP_DIR is $d: no such folder on this computer" >&2; return 3; }
   echo "$d"
 }
 
@@ -129,13 +130,22 @@ remove_old() {
   done
 }
 
-# a backup now; its file on stdout (the messages on stderr)
+# a backup now; its file on stdout (the messages on stderr); 3: none, the database is not on this computer
 backup_now() {
-  local prefix=${1:-mm} name pump file mb where=
+  local prefix=${1:-mm} name pump file mb rc where=
   new_dir "$DIR" || die "the folder $DIR: not made"
   name=${prefix}_$(date +%Y%m%d_%H%M)
   echo "== expdp: $name.dmp (the schema of $ALIAS, consistent as of now)" >&2
-  if ! pump=$(pump_dir) || ! pump expdp directory=DATA_PUMP_DIR "dumpfile=$name.dmp" "logfile=$name.log" \
+  pump=$(pump_dir)
+  rc=$?
+  if [ $rc -eq 3 ]; then
+    # (not a failure: the state of the backup is told by RMAN, bank backup/rman_backup.sh, BK_BACKUP_TELL)
+    history "SKIPPED $name  (the database is not on this computer: the backups of RMAN on its host)"
+    echo "== the database of $ALIAS is not on this computer: its backups are those of RMAN on its host" \
+         "(bank: backup/rman_backup.sh, which tells the pages how they went); nothing done here" >&2
+    return 3
+  fi
+  if [ $rc -ne 0 ] || ! pump expdp directory=DATA_PUMP_DIR "dumpfile=$name.dmp" "logfile=$name.log" \
        flashback_time=systimestamp reuse_dumpfiles=yes; then
     history "FAILED  $name  (expdp; its log in DATA_PUMP_DIR)"
     state N "expdp of $name failed (the log: DATA_PUMP_DIR/$name.log)"
@@ -292,6 +302,8 @@ select count(*) from user_objects where status <> 'VALID';" | tail -1)
   echo "== if something is wrong: sudo $SELF --restore $before (what there was before)"
   ;;
 backup)
-  backup_now > /dev/null || exit 1
+  backup_now > /dev/null
+  rc=$?
+  [ $rc -eq 0 ] || [ $rc -eq 3 ] || exit 1       # (3: the database elsewhere, its backups by RMAN: not an error)
   ;;
 esac

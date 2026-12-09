@@ -224,6 +224,12 @@ sudo /u01/app/oracle/mini-market/db/backup.sh --install --copy-to /mnt/usb/mm_ba
 | επαναφορά | `sudo /u01/app/oracle/mini-market/db/backup.sh --restore /u01/app/oracle/mm_backup/<αρχείο>.dmp` |
 | σταματήσει το χρονοδιάγραμμα | `sudo /u01/app/oracle/mini-market/db/backup.sh --uninstall` |
 
+**Η βάση στο Data Guard της τράπεζας (MMPDB στον db1):** εκεί το expdp του forms1 δεν μπορεί να γράψει (ο φάκελος
+DATA_PUMP_DIR είναι στον db1). Το `backup.sh` το καταλαβαίνει και δεν κάνει τίποτα: γράφει `SKIPPED` στο `--status`, όχι
+αποτυχία. Τα backups τα παίρνει το RMAN του db1 (bank, `backup/rman_backup.sh`), που λέει μόνο του στη βάση του mini market
+πώς πήγε το level 0 ή level 1 κάθε νύχτας. Έτσι η σελίδα του προϊσταμένου δείχνει αυτό. Το χρονοδιάγραμμα του forms1 μπορεί να
+σταματήσει (`--uninstall`) ή να μείνει: δεν πειράζει.
+
 Ένα backup σε άλλο μηχάνημα είναι καλή ιδέα, π.χ. ένα `scp` κάθε εβδομάδα στα Windows ή σε δίσκο USB: αν χαλάσει ο δίσκος του forms1, χάνονται και τα backup του.
 
 ## 10. Η μέρα της αλλαγής
