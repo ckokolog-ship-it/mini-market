@@ -40,6 +40,14 @@ if (APP) {
 }
 
 // -- a little DOM ------------------------------------------------------------------------------------
+// a part of a page that is not there (null, undefined, false) is left out, as el() does, also where the
+// children of an element are replaced or added (the DOM would write the word "null" in the page)
+for (const name of ['replaceChildren', 'append', 'prepend']) {
+  const dom = Element.prototype[name];
+  Element.prototype[name] = function (...kids) {
+    return dom.apply(this, kids.filter((k) => k !== null && k !== undefined && k !== false));
+  };
+}
 function el(tag, attrs, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
