@@ -382,6 +382,7 @@ begin
   -- the self-checkouts: the screen of the attendant (the kiosk itself: POS, its register)
   scr('SCO_MONITOR', 'SALES', 'Αυτόματα ταμεία', '#/sco', null, 12,
       'A:CLEAR:Έγκριση ειδοποίησης;A:POWER:Άνοιγμα και κλείσιμο;A:SIM:Προσομοίωση');
+  scr('FUEL', 'SALES', 'Καύσιμα', '#/fuel', null, 15, 'A:PRICE:Αλλαγή τιμών;A:STOCK:Παραλαβές και μετρήσεις;A:SETUP:Αντλίες και δεξαμενές');
   scr('ORDERS', 'SALES', 'Παραγγελίες', '#/orders', null, 20, 'A:CONFIRM:Επιβεβαίωση;A:CANCEL:Ακύρωση;A:NOTE:Δελτίο αποστολής');
   -- the deliveries: the runs of a day and the vehicles; the phone of the driver (their pages: made before
   -- them without one, given now)
@@ -442,9 +443,9 @@ begin
   scr('AUDIT', 'ADMIN', 'Ιστορικό ενεργειών', '#/audit', null, 30);
   scr('MONITOR', 'ADMIN', 'Παρακολούθηση υπηρεσιών', '#/monitor', null, 40, 'A:EDIT:Αλλαγή στόχων');
 
-  grants('CASHIER', 'PARTS:R;SHIFTS:W;SHIFTS.END_ANY:N;POS:W;POS.WAREHOUSE:N;POS.SETTINGS:N;SCO_MONITOR:W;SCO_MONITOR.SIM:N;ORDERS:W;ORDERS.NOTE:N;RESERVATIONS:W;ITEMS:R;ITEMS.COST:N;ITEMS.FIFO:N;'
+  grants('CASHIER', 'FUEL:W;FUEL.PRICE:N;FUEL.SETUP:N;PARTS:R;SHIFTS:W;SHIFTS.END_ANY:N;POS:W;POS.WAREHOUSE:N;POS.SETTINGS:N;SCO_MONITOR:W;SCO_MONITOR.SIM:N;ORDERS:W;ORDERS.NOTE:N;RESERVATIONS:W;ITEMS:R;ITEMS.COST:N;ITEMS.FIFO:N;'
                     || 'LABELS:W;COUNTS:W;COUNTS.CREATE:N;COUNTS.POST:N;COUNTS.CANCEL:N');
-  grants('MANAGER', 'PARTS:W;SHIFTS:W;REP_SHIFTS:R;ORDER_SUGGEST:W;BANK:W;YEAR_END:R;SCO_MONITOR:W;REP_SCO:R;DASH:R;DELIVERIES:W;DRIVER:W;TILES:W;REP_CONSUMPTION:R;REP_SALES_BY:R;POS:W;ORDERS:W;RESERVATIONS:W;PROMOS:W;ITEMS:W;VARIANTS:W;KITS:W;CARDS:W;LABELS:W;COUNTS:W;'
+  grants('MANAGER', 'FUEL:W;PARTS:W;SHIFTS:W;REP_SHIFTS:R;ORDER_SUGGEST:W;BANK:W;YEAR_END:R;SCO_MONITOR:W;REP_SCO:R;DASH:R;DELIVERIES:W;DRIVER:W;TILES:W;REP_CONSUMPTION:R;REP_SALES_BY:R;POS:W;ORDERS:W;RESERVATIONS:W;PROMOS:W;ITEMS:W;VARIANTS:W;KITS:W;CARDS:W;LABELS:W;COUNTS:W;'
                     || 'SCRATCH:W;EXPIRY:W;WAREHOUSES:W;DOCS:W;PAYMENTS:W;CUSTOMERS:W;SUPPLIERS:W;LEDGERS:W;GL:W;PY:W;'
                     || 'DAY:R;CHART:R;REP_SALES:R;REP_VAT:R;REP_MIN_STOCK:W;TRIAL_ITEMS:R;TRIAL_CUSTOMERS:R;'
                     || 'TRIAL_SUPPLIERS:R;PROFIT:R;STOCK_VALUE:W;REPORTS_PDF:R');

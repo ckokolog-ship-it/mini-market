@@ -395,17 +395,20 @@ create or replace package body mm_core as
     t mm_doc_type%rowtype := doc_type_row(p_doc_type);
     i mm_item%rowtype;
     r number;
+    fuel number;
   begin
     select * into i from mm_item where id = p_item_id;
+    -- a fuel (MM_FUEL): its price per litre, to three decimals (not into I.PRICE: two decimals)
+    select nvl(max(price), i.price) into fuel from mm_fuel where item_id = p_item_id;
     if t.side = 'P' then
       return i.cost;
     elsif t.prices_incl_vat = 'Y' then
-      return i.price;
+      return fuel;
     elsif i.wholesale_price is not null then
       return i.wholesale_price;
     end if;
     select rate into r from mm_vat where code = i.vat_code;
-    return round(i.price / (1 + r / 100), 4);
+    return round(fuel / (1 + r / 100), 4);
   end;
 
   -- the document locked, for a change: it must be a draft
@@ -862,6 +865,11 @@ create or replace package body mm_core as
   begin
     select * into l from mm_doc_line where id = p_line_id;
     d := draft(l.doc_id);
+    -- a fill of a pump (MM_FUEL): its litres and price are those of the pump
+    select count(*) into n from mm_fuel_fill where doc_line_id = p_line_id;
+    if n > 0 and (p_qty <> l.qty or p_price <> l.price) then
+      raise_application_error(-20610, 'MM-610: Τα λίτρα και η τιμή ενός ανεφοδιασμού είναι της αντλίας');
+    end if;
     if tracked(l.item_id) and p_qty <> l.qty then
       fail(26, 'Η ποσότητα ενός είδους με serials αλλάζει με τα serials');
     end if;

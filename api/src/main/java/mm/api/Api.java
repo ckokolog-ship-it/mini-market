@@ -332,6 +332,9 @@ final class Api {
         if ("parts".equals(p[0])) {
             return Parts.post(c, p, in);
         }
+        if ("fuel".equals(p[0])) {
+            return Fuel.post(c, p, in);
+        }
         if ("cars".equals(p[0])) {
             return Parts.carPost(c, p, in);
         }
@@ -858,6 +861,9 @@ final class Api {
             }
             case "parts" -> {
                 return Parts.get(c, p, q);
+            }
+            case "fuel" -> {
+                return Fuel.get(c, p, q);
             }
             case "cars" -> {
                 return Parts.cars(c, q);

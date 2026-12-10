@@ -68,7 +68,7 @@ def test_the_roles_and_the_menu(admin, api):
     assert [x['roles'] for x in r['rows'] if x['id'] == uid] == [role]
     tok = post(api, '/api/auth/login', {'username': clerk, 'password': PW}, token=None)['token']
     m = get(api, '/api/auth/rights', token=tok)
-    assert [s['code'] for g_ in m['menu'] for s in g_['screens']] == ['POS', 'SCO_MONITOR', 'SHIFTS', 'ORDERS', 'ITEMS', 'PARTS', 'LABELS', 'COUNTS', 'DOCS']
+    assert [s['code'] for g_ in m['menu'] for s in g_['screens']] == ['POS', 'SCO_MONITOR', 'SHIFTS', 'FUEL', 'ORDERS', 'ITEMS', 'PARTS', 'LABELS', 'COUNTS', 'DOCS']
     assert get(api, '/api/items/TST%sA' % ids['tag'], token=tok)['price'] is None
     # the menu: the items renamed, first in the office; the labels not active: no one sees them
     post(api, '/api/menu/ITEMS', {'name': 'Τα είδη', 'sort_no': 1, 'group': 'OFFICE'}, token=A)
@@ -77,7 +77,7 @@ def test_the_roles_and_the_menu(admin, api):
         [('ITEMS', 'OFFICE', 'Y'), ('LABELS', 'STORE', 'N')]
     m = get(api, '/api/auth/rights', token=tok)
     assert [(g_['code'], [s['code'] for s in g_['screens']]) for g_ in m['menu']] == \
-        [('SALES', ['POS', 'SCO_MONITOR', 'SHIFTS', 'ORDERS']), ('STORE', ['PARTS', 'COUNTS']), ('OFFICE', ['ITEMS', 'DOCS'])]
+        [('SALES', ['POS', 'SCO_MONITOR', 'SHIFTS', 'FUEL', 'ORDERS']), ('STORE', ['PARTS', 'COUNTS']), ('OFFICE', ['ITEMS', 'DOCS'])]
     assert [s['name'] for g_ in m['menu'] for s in g_['screens'] if s['code'] == 'ITEMS'] == ['Τα είδη']
     assert 'LABELS' not in get(api, '/api/auth/rights', token=A)['rights']
     # what is refused: the roles out of the menu, a role of the system out, a role of no one, a role of another

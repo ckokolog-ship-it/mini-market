@@ -96,6 +96,17 @@ TEST_DOCS = (f"select doc_id from mm_doc_line where item_id in ({TEST_ITEMS}) un
 
 
 def cleanup(c):
+    # the fuels of the tests (MM_FUELS): the pumps 'Test ...', the tanks TST..., the items TST... as fuels
+    pumps = "select id from mm_fuel_pump where name like 'Test%'"
+    tanks = "select id from mm_fuel_tank where code like 'TST%'"
+    c.execute(f"delete from mm_fuel_fill where pump_id in ({pumps}) or item_id in ({TEST_ITEMS}) "
+              f"or nozzle_id in (select id from mm_fuel_nozzle where tank_id in ({tanks}))")
+    c.execute(f"delete from mm_fuel_nozzle where pump_id in ({pumps}) or tank_id in ({tanks})")
+    c.execute(f"delete from mm_fuel_pump where id in ({pumps})")
+    c.execute(f"delete from mm_fuel_delivery where tank_id in ({tanks})")
+    c.execute(f"delete from mm_fuel_dip where tank_id in ({tanks})")
+    c.execute(f"delete from mm_fuel_tank where id in ({tanks})")
+    c.execute(f"delete from mm_fuel where item_id in ({TEST_ITEMS})")       # (its prices with it)
     # (tstf...: the users of test_forms.py, which removes them itself)
     c.execute("delete from mm_auth_log where username like 'tst%' and username not like 'tstf%'")
     c.execute("delete from mm_py_emp where username like 'tst%' and username not like 'tstf%'")   # (MM_PY)

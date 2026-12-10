@@ -10,6 +10,18 @@ prompt == drop the package and the tables of the mini market
 drop view if exists mm_shift_report;
 drop package if exists mm_shifts;
 drop table if exists mm_shift purge;
+-- the fuels (MM_FUEL.sql; their tables in MM_TABLES.sql)
+drop package if exists mm_fuels;
+drop view if exists mm_fuel_reconcile;
+drop view if exists mm_fuel_fill_state;
+drop table if exists mm_fuel_dip purge;
+drop table if exists mm_fuel_delivery purge;
+drop table if exists mm_fuel_fill purge;
+drop table if exists mm_fuel_nozzle purge;
+drop table if exists mm_fuel_pump purge;
+drop table if exists mm_fuel_tank purge;
+drop table if exists mm_fuel_price purge;
+drop table if exists mm_fuel purge;
 -- the parts of cars (MM_PARTS.sql; their tables in MM_TABLES.sql)
 drop package if exists mm_parts;
 drop table if exists mm_part_fit purge;

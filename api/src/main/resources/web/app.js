@@ -12,7 +12,7 @@ const RANK = { CASHIER: 1, MANAGER: 2, ADMIN: 3 };
 // the pages the web has (the menu itself, its groups, their order, names: from the database, MM_RIGHTS: only
 // the screens with a page here and a right to read them)
 const MENU = [
-  ['Πωλήσεις', [['#/pos', 'Ταμείο', 'CASHIER'], ['#/sco', 'Αυτόματα ταμεία', 'CASHIER'], ['#/shifts', 'Βάρδιες', 'CASHIER'], ['#/tiles', 'Κουμπιά ταμείου', 'MANAGER'], ['#/orders', 'Παραγγελίες', 'CASHIER'], ['#/deliveries', 'Διανομές', 'MANAGER'],
+  ['Πωλήσεις', [['#/pos', 'Ταμείο', 'CASHIER'], ['#/sco', 'Αυτόματα ταμεία', 'CASHIER'], ['#/shifts', 'Βάρδιες', 'CASHIER'], ['#/fuel', 'Καύσιμα', 'CASHIER'], ['#/tiles', 'Κουμπιά ταμείου', 'MANAGER'], ['#/orders', 'Παραγγελίες', 'CASHIER'], ['#/deliveries', 'Διανομές', 'MANAGER'],
     ['#/driver', 'Διανομή (οδηγός)', 'CASHIER']]],
   ['Αποθήκη', [['#/items', 'Είδη', 'CASHIER'], ['#/parts', 'Ανταλλακτικά', 'CASHIER'], ['#/labels', 'Ετικέτες', 'CASHIER'], ['#/counts', 'Απογραφή', 'CASHIER'], ['#/order-suggest', 'Πρόταση παραγγελίας', 'MANAGER'], ['#/scratch', 'Σκρατς', 'MANAGER'], ['#/expiry', 'Λήξεις', 'MANAGER'],
     ['#/warehouses', 'Αποθήκες', 'MANAGER']]],
@@ -2829,6 +2829,10 @@ async function posPage(params) {
     } finally { code.focus(); }
   };
   const load = () => run('');
+  // the pumps of the forecourt (if the shop has them): their fills into this receipt; off on this device (kept)
+  const tp = tillPumps(run);
+  const pumpsOn = el('input', { type: 'checkbox', name: 'pumps_on', checked: store('mm.pumps', true) !== false });
+  pumpsOn.addEventListener('change', () => { keep('mm.pumps', pumpsOn.checked); if (st) draw(); });
   const draw = () => {
     const z = st.z;
     zText.textContent = z ? `Ζ ${z.z_no}, ανοιχτό από ${day(z.opened_at)} · ${z.docs} αποδείξεις · μετρητά ${money(z.cash)}, κάρτα ${money(z.card)} · στο συρτάρι ${money(z.drawer)}`
@@ -2877,6 +2881,7 @@ async function posPage(params) {
     }
     scan.hidden = !z;
     tilesBox.hidden = !z || !tileTabs.length || !tilesOn.checked;
+    tp.show(!!z && pumpsOn.checked);
     pay.hidden = !st.receipt;
     const r = st.receipt;
     drawCustomer(r);
@@ -2890,10 +2895,10 @@ async function posPage(params) {
         return el('tr', {}, el('td', {}, x.line_no),
           el('td', { class: 'wrap' }, `${x.code} ${x.name}`, x.options ? el('div', { class: 'line-options' }, x.options) : null,
             x.serials ? el('div', { class: 'muted' }, x.serials) : null, expiredNote(x)),
-          num(x.qty, qty), num(x.price), num(x.total),
+          num(x.qty, x.fill_id ? (v) => price3(v) + ' L' : qty), num(x.price, x.fill_id ? price3 : money), num(x.total),
           el('td', { class: 'num' },
-            x.serial_tracked === 'Y' ? null : el('button', { type: 'button', 'aria-label': 'Μία λιγότερη', disabled: x.qty <= 1, onclick: () => setQ(x.qty - 1) }, '−'),
-            x.serial_tracked === 'Y' ? null : el('button', { type: 'button', 'aria-label': 'Μία ακόμα', onclick: () => setQ(x.qty + 1) }, '+'),
+            x.serial_tracked === 'Y' || x.fill_id ? null : el('button', { type: 'button', 'aria-label': 'Μία λιγότερη', disabled: x.qty <= 1, onclick: () => setQ(x.qty - 1) }, '−'),
+            x.serial_tracked === 'Y' || x.fill_id ? null : el('button', { type: 'button', 'aria-label': 'Μία ακόμα', onclick: () => setQ(x.qty + 1) }, '+'),
             el('button', { type: 'button', class: 'danger', 'aria-label': 'Σβήσε τη γραμμή', onclick: () => setQ(0) }, '×')));
       })) : el('p', { class: 'muted' }, z ? 'Σάρωσε το πρώτο είδος.' : ''));
     last.replaceChildren(st.last.length ? el('div', {}, el('h2', {}, 'Τελευταίες αποδείξεις'),
@@ -3038,10 +3043,279 @@ async function posPage(params) {
       }, 'Αποθήκευση')));
   }
   show(el('h1', {}, 'Ταμείο'), el('div', { class: 'panel' }, el('div', { class: 'row' }, el('label', {}, 'Ταμείο', pick), whBox, zText), zBox),
-    scan, tilesBox, cust, orders, lines, pay, change, el('label', { class: 'check' }, autoPrint, 'Εκτύπωση απόδειξης αυτόματα'),
-    tileTabs.length ? el('label', { class: 'check' }, tilesOn, 'Κουμπιά (καφέ, χυμοί, γλυκά) σε αυτή τη συσκευή') : null, last, setup);
+    scan, tilesBox, tp.box, cust, orders, lines, pay, change, el('label', { class: 'check' }, autoPrint, 'Εκτύπωση απόδειξης αυτόματα'),
+    tileTabs.length ? el('label', { class: 'check' }, tilesOn, 'Κουμπιά (καφέ, χυμοί, γλυκά) σε αυτή τη συσκευή') : null,
+    el('label', { class: 'check', id: 'pumps-on' }, pumpsOn, 'Αντλίες καυσίμων σε αυτή τη συσκευή'), last, setup);
   await load();
+  tp.poll();
   if (params && params.get('order') && st && st.z) loadOrder(Number(params.get('order')));
+}
+
+// -- the fuels (MM_FUELS, /api/fuel): the pumps of the forecourt on the till and on the page «Καύσιμα» ----------
+// The pumps are simulated (no controller of real pumps): «▶» is a car at the pump, its nozzle lifted (a preset
+// in euros or litres, or none: it fills up), the litres and the euros run as it flows; then the fill waits to
+// be paid: a press puts it into the receipt (its litres at its price per litre), «Φυγή» writes it off (the car
+// left, with a note). A pump flows one car at a time and keeps two to be paid at most.
+const nf3f = new Intl.NumberFormat('el-GR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const price3 = (v) => (v === null || v === undefined ? '' : nf3f.format(v));      // 1,789 (€/L), 16,769 (L)
+// a style set through the DOM (the Content-Security-Policy of the pages refuses style="..." in the HTML)
+function styled(e, props) {
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('--')) e.style.setProperty(k, v);
+    else e.style[k] = v;
+  }
+  return e;
+}
+const swatch = (color) => styled(el('span', { class: 'swatch' }), { background: color });
+const litres0 = (v) => (v === null || v === undefined ? '' : nf0.format(v));       // 20.063 (L of a tank)
+
+// a pump as a card: its number, what flows now (live), what is to be paid; ops (the till): start, stop, pay, off
+function pumpCard(pm, ops) {
+  const card = el('div', { class: 'pump pump-' + pm.state + (pm.active === 'Y' ? '' : ' off'), 'data-pump': pm.pump_no });
+  const head = el('div', { class: 'pump-head' }, el('strong', { class: 'pump-no' }, String(pm.pump_no)),
+    el('span', { class: 'muted' }, pm.name || ''),
+    el('span', { class: 'pump-state' }, pm.active !== 'Y' ? 'εκτός' : pm.state === 'flowing' ? 'γεμίζει' : pm.state === 'due' ? 'για πληρωμή' : 'ελεύθερη'));
+  card.append(head);
+  const f = pm.flowing;
+  if (f) {
+    card.append(styled(el('div', { class: 'pump-flow' },
+      el('div', { class: 'pump-fuel' }, f.fuel),
+      el('div', { class: 'pump-amount' }, money(f.amount) + ' €'),
+      el('div', { class: 'pump-litres' }, price3(f.litres) + ' L · ' + price3(f.price) + ' €/L'),
+      f.preset_amount || f.preset_litres ? el('div', { class: 'muted' }, 'Προεπιλογή ' + (f.preset_amount ? money(f.preset_amount) + ' €' : price3(f.preset_litres) + ' L')) : null), { '--fuel': f.color }),
+    ops ? el('button', { type: 'button', class: 'pump-stop', onclick: () => ops.stop(pm) }, '■ Τέλος') : null);
+  }
+  for (const d of pm.due) {
+    card.append(styled(el('div', { class: 'pump-bill' },
+      ops && d.state === 'D' ? el('button', {
+        type: 'button', class: 'pump-pay', 'data-fill': d.id, onclick: () => ops.pay(d),
+        'aria-label': `Αντλία ${pm.pump_no}: ${d.fuel} ${price3(d.litres)} λίτρα, ${money(d.amount)} ευρώ, στην απόδειξη`,
+      }, el('span', {}, d.fuel), el('strong', {}, money(d.amount) + ' €'), el('span', { class: 'muted' }, price3(d.litres) + ' L'))
+        : el('div', { class: 'pump-pay is-in' }, el('span', {}, d.fuel), el('strong', {}, money(d.amount) + ' €'),
+          el('span', { class: 'muted' }, d.state === 'R' ? 'στην απόδειξη' : price3(d.litres) + ' L')),
+      ops && d.state === 'D' ? el('button', { type: 'button', class: 'danger pump-off', title: 'Έφυγε χωρίς να πληρώσει', onclick: () => ops.off(d, pm) }, 'Φυγή') : null), { '--fuel': d.color }));
+  }
+  if (ops && pm.active === 'Y' && !f && pm.due.length < 2 && pm.nozzles.length) {
+    const noz = el('select', { name: 'nozzle', 'aria-label': `Αντλία ${pm.pump_no}: καύσιμο` },
+      pm.nozzles.map((z) => el('option', { value: z.nozzle_no }, `${z.fuel} ${price3(z.price)}`)));
+    const pre = el('input', { name: 'preset', type: 'number', min: '0', step: '0.01', placeholder: '€ (όλο)', class: 'w6', 'aria-label': `Αντλία ${pm.pump_no}: προεπιλογή ευρώ` });
+    card.append(el('div', { class: 'row pump-start' }, pm.nozzles.length > 1 ? noz : null, pre,
+      el('button', {
+        type: 'button', class: 'primary', title: 'Ένα αυτοκίνητο στην αντλία (προσομοίωση)',
+        onclick: () => ops.start(pm, Number(pm.nozzles.length > 1 ? noz.value : pm.nozzles[0].nozzle_no), pre.value ? Number(pre.value) : null),
+      }, '▶')));
+  }
+  return card;
+}
+
+// the pumps on the till: asked every second while a car fills, else every 3; gone with the page
+function tillPumps(runPos) {
+  const box = el('div', { class: 'panel pumps', hidden: true });
+  const auto = el('input', { type: 'checkbox', name: 'pumps_auto', checked: !!store('mm.pumpsAuto', false) });
+  auto.addEventListener('change', () => keep('mm.pumpsAuto', auto.checked));
+  let pumps = [];
+  let timer = null;
+  let shown = false;
+  let lastAuto = 0;
+  const call = async (path, body) => {
+    try {
+      const r = await api('fuel/' + path, body);
+      if (r.pumps) { pumps = r.pumps; draw(); }
+      return r;
+    } catch (e) { fail(e); return null; }
+  };
+  const ops = {
+    start: (pm, nozzle, amount) => call(`pumps/${pm.id}/start`, { nozzle_no: nozzle, amount }),
+    stop: (pm) => call(`pumps/${pm.id}/stop`, {}),
+    pay: async (d) => {
+      if (await runPos('/fuel', { fill_id: d.id })) { toast(`${d.fuel} ${price3(d.litres)} L στην απόδειξη`); poll(); }
+    },
+    off: async (d, pm) => {
+      const note = prompt(`Αντλία ${pm.pump_no}: ${d.fuel} ${money(d.amount)} € χωρίς πληρωμή. Σημείωση (π.χ. αριθμός κυκλοφορίας):`);
+      if (note && note.trim() && await call(`fills/${d.id}/off`, { note: note.trim() })) toast('Γράφτηκε ως φυγή', true);
+    },
+  };
+  const draw = () => {
+    box.replaceChildren(el('div', { class: 'row pumps-head' }, el('h2', {}, 'Αντλίες'),
+      act('POS') ? el('label', { class: 'check' }, auto, 'Αυτοκίνητα μόνα τους (προσομοίωση)') : null),
+    el('div', { class: 'pump-grid' }, pumps.map((pm) => pumpCard(pm, act('POS') ? ops : null))));
+  };
+  // the simulation: now and then a car at a free pump (a random fuel; one in three with a preset)
+  const autoCar = () => {
+    if (!auto.checked || Date.now() - lastAuto < 6000) return;
+    lastAuto = Date.now();
+    const free = pumps.filter((p) => p.active === 'Y' && !p.flowing && p.due.length === 0 && p.nozzles.length);
+    if (!free.length || Math.random() < 0.4) return;
+    const pm = free[Math.floor(Math.random() * free.length)];
+    const z = pm.nozzles[Math.floor(Math.random() * pm.nozzles.length)];
+    const presets = [null, null, 20, 30, 50];
+    ops.start(pm, z.nozzle_no, presets[Math.floor(Math.random() * presets.length)]);
+  };
+  const poll = async () => {
+    clearTimeout(timer);
+    if (!document.body.contains(box) && shown) return;            // (the page left)
+    try {
+      pumps = (await api('fuel/pumps')).pumps;
+    } catch (e) { pumps = []; }
+    shown = true;
+    box.hidden = !pumps.length || box.dataset.off === '1';
+    if (pumps.length) draw();
+    autoCar();
+    if (document.body.contains(box)) timer = setTimeout(poll, pumps.some((p) => p.flowing) ? 1000 : 3000);
+  };
+  return { box, poll, show: (on) => { box.dataset.off = on ? '' : '1'; box.hidden = !on || !pumps.length; } };
+}
+
+async function fuelPage(params) {
+  let r;
+  try { r = await api('fuel'); } catch (e) { fail(e); return; }
+  const reload = () => fuelPage(params);
+  const post = async (path, body, done) => {
+    try { await api('fuel/' + path, body); toast(done || 'Αποθηκεύτηκε'); reload(); } catch (e) { fail(e); }
+  };
+  const tankOpts = (sel) => r.tanks.filter((t) => t.active === 'Y').map((t) => el('option', { value: t.id, selected: String(t.id) === String(sel) }, `${t.code} ${t.fuel}`));
+  // the prices per litre (with the VAT)
+  const prices = el('section', { class: 'panel' }, el('h2', {}, 'Τιμές ανά λίτρο'),
+    r.fuels.length ? table([['Καύσιμο'], ['€/L με ΦΠΑ', 'num'], ['Από'], ['Απόθεμα L', 'num'], ['']], r.fuels.map((f) => {
+      const v = el('input', { type: 'number', step: '0.001', min: '0', value: f.price, class: 'w8', name: 'price_' + f.code, 'aria-label': 'Νέα τιμή ' + f.name });
+      return el('tr', { 'data-fuel': f.code }, el('td', {}, swatch(f.color), ' ', f.name, el('span', { class: 'muted' }, ' ' + f.code)),
+        num(f.price, price3), el('td', {}, day(f.price_from)), num(f.stock, litres0),
+        el('td', { class: 'num' }, act('FUEL', 'PRICE') ? el('span', { class: 'row' }, v, el('button', {
+          type: 'button', onclick: () => post('prices', { item_id: f.item_id, price: Number(v.value) }, `${f.name}: ${price3(Number(v.value))} €/L`),
+        }, 'Αλλαγή')) : null));
+    })) : el('p', { class: 'muted' }, 'Κανένα καύσιμο ακόμα (Ρυθμίσεις, παρακάτω).'));
+  // the tanks: the litres by the book against the capacity; low: under the minimum
+  const tanks = el('section', { class: 'panel' }, el('h2', {}, 'Δεξαμενές'),
+    el('div', { class: 'tank-grid' }, r.tanks.map((t) => el('div', { class: 'tank' + (t.low === 'Y' ? ' low' : '') + (t.active === 'Y' ? '' : ' off'), 'data-tank': t.code },
+      el('div', { class: 'row' }, el('strong', {}, t.code), el('span', {}, t.fuel), t.low === 'Y' ? el('span', { class: 'badge bad' }, 'χαμηλή') : null),
+      el('div', { class: 'gauge', role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': t.capacity, 'aria-valuenow': t.book, 'aria-label': `${t.code}: ${t.book} από ${t.capacity} λίτρα` },
+        styled(el('div', { class: 'gauge-fill' }), { width: Math.max(0, Math.min(100, t.pct)) + '%', background: t.color }),
+        styled(el('div', { class: 'gauge-min', title: 'Ελάχιστο ' + litres0(t.min_level) + ' L' }), { left: Math.min(100, t.min_level * 100 / t.capacity) + '%' })),
+      el('div', {}, el('strong', { class: 'tank-book' }, litres0(t.book)), ` / ${litres0(t.capacity)} L (${t.pct}%)`),
+      el('div', { class: 'muted' }, t.dip_at ? `Μέτρηση ${day(t.dip_at)}: ${litres0(t.dip_litres)} L` + (t.water_mm ? `, νερό ${t.water_mm} mm` : '') : 'Καμία μέτρηση'),
+      el('div', { class: 'muted' }, t.nozzles ? 'Αντλία/ακροφύσιο: ' + t.nozzles : 'Χωρίς αντλία')))));
+  if (act('FUEL', 'STOCK') && r.tanks.length) {
+    const dt = el('select', { name: 'del_tank' }, tankOpts());
+    const dl = el('input', { name: 'del_litres', type: 'number', min: '1', step: '1', class: 'w8' });
+    const dd = el('input', { name: 'del_doc', type: 'number', min: '1', step: '1', class: 'w8', placeholder: 'προαιρετικά' });
+    const dn = el('input', { name: 'del_note', placeholder: 'π.χ. βυτίο, αριθμός δελτίου' });
+    const mt = el('select', { name: 'dip_tank' }, tankOpts());
+    const ml = el('input', { name: 'dip_litres', type: 'number', min: '0', step: '1', class: 'w8' });
+    const mw = el('input', { name: 'dip_water', type: 'number', min: '0', step: '1', value: '0', class: 'w6' });
+    const mn = el('input', { name: 'dip_note' });
+    tanks.append(
+      el('form', {
+        class: 'row', id: 'fuel-delivery',
+        onsubmit: (ev) => { ev.preventDefault(); post('deliveries', { tank_id: Number(dt.value), litres: Number(dl.value), doc_id: dd.value ? Number(dd.value) : null, note: dn.value.trim() || null }, 'Η παραλαβή καταχωρήθηκε'); },
+      }, el('strong', {}, 'Παραλαβή'), el('label', {}, 'Δεξαμενή', dt), el('label', {}, 'Λίτρα', dl), el('label', {}, 'Δελτίο παραλαβής (id)', dd), el('label', { class: 'grow' }, 'Σημείωση', dn),
+      el('button', { type: 'submit' }, 'Καταχώριση')),
+      el('form', {
+        class: 'row', id: 'fuel-dip',
+        onsubmit: (ev) => { ev.preventDefault(); post('dips', { tank_id: Number(mt.value), litres: Number(ml.value), water_mm: Number(mw.value || 0), note: mn.value.trim() || null }, 'Η μέτρηση καταχωρήθηκε'); },
+      }, el('strong', {}, 'Μέτρηση'), el('label', {}, 'Δεξαμενή', mt), el('label', {}, 'Λίτρα', ml), el('label', {}, 'Νερό mm', mw), el('label', { class: 'grow' }, 'Σημείωση', mn),
+      el('button', { type: 'submit' }, 'Καταχώριση')),
+      el('p', { class: 'muted' }, 'Η παραλαβή λέει σε ποια δεξαμενή μπήκαν τα λίτρα· το απόθεμα και το κόστος έρχονται από το δελτίο παραλαβής (Τιμολόγια).'));
+  }
+  // the pumps now (and their meters)
+  const pumps = el('section', { class: 'panel' }, el('h2', {}, 'Αντλίες'),
+    el('div', { class: 'pump-grid' }, r.pumps.map((pm) => pumpCard(pm, null))),
+    r.pumps.length ? table([['Αντλία'], ['Ακροφύσιο', 'num'], ['Καύσιμο'], ['Δεξαμενή'], ['Μετρητής L', 'num']],
+      r.pumps.flatMap((pm) => pm.nozzles.map((z) => el('tr', {}, el('td', {}, String(pm.pump_no)), num(z.nozzle_no, String),
+        el('td', {}, z.fuel), el('td', {}, z.tank), num(z.totalizer, price3))))) : null);
+  // the reconciliation, the sales of days, the moves: loaded when opened
+  const rec = el('details', { class: 'panel', id: 'fuel-reconcile' }, el('summary', {}, el('strong', {}, 'Συμφωνία δεξαμενών (60 ημέρες)')));
+  rec.addEventListener('toggle', async () => {
+    if (!rec.open || rec.dataset.loaded) return;
+    try {
+      const x = await api('fuel/reconcile?days=60');
+      rec.dataset.loaded = '1';
+      rec.append(x.rows.length ? table([['Δεξαμενή'], ['Από'], ['Έως'], ['Αρχή', 'num'], ['Παραλαβές', 'num'], ['Αντλίες', 'num'],
+        ['Βιβλία', 'num'], ['Μέτρηση', 'num'], ['Διαφορά', 'num'], ['% πωλήσεων', 'num']], x.rows.map((y) => el('tr', { 'data-tank': y.tank },
+        el('td', {}, y.tank), el('td', {}, day(y.prev_at)), el('td', {}, day(y.at)), num(y.opening, litres0), num(y.delivered, litres0),
+        num(y.sold, price3), num(y.expected, price3), num(y.measured, litres0), num(y.diff, price3), num(y.pct, (v) => (v === null ? '' : money(v) + '%'))))) : el('p', { class: 'muted' }, 'Χρειάζονται δύο μετρήσεις μιας δεξαμενής.'),
+      el('p', { class: 'muted' }, 'Βιβλία: η προηγούμενη μέτρηση, συν τις παραλαβές, μείον ό,τι έδωσαν οι αντλίες της δεξαμενής. Διαφορά: η μέτρηση μείον τα βιβλία (μείον: λείπει καύσιμο).'));
+    } catch (e) { fail(e); }
+  });
+  const from = el('input', { type: 'date', name: 'from', value: isoToday() });
+  const to = el('input', { type: 'date', name: 'to', value: isoToday() });
+  const repOut = el('div');
+  const report = async () => {
+    try {
+      const x = await api(`fuel/report?from=${from.value}&to=${to.value}`);
+      const t = x.fuels.reduce((a, f) => ({ l: a.l + f.litres, a: a.a + f.amount }), { l: 0, a: 0 });
+      repOut.replaceChildren(table([['Καύσιμο'], ['Ανεφοδιασμοί', 'num'], ['Λίτρα', 'num'], ['Ποσό', 'num'], ['Πληρώθηκαν', 'num'], ['Για πληρωμή', 'num'], ['Φυγές', 'num']],
+        [...x.fuels.map((f) => el('tr', {}, el('td', {}, swatch(f.color), ' ', f.fuel), num(f.fills, String), num(f.litres, price3), num(f.amount),
+          num(f.paid), num(f.due), num(f.off_amount))),
+        el('tr', { class: 'sum' }, el('td', {}, 'Σύνολο'), el('td'), num(t.l, price3), num(t.a), el('td'), el('td'), el('td'))]),
+      el('h3', {}, 'Ανά ακροφύσιο'),
+      table([['Αντλία'], ['Ακροφύσιο', 'num'], ['Καύσιμο'], ['Ανεφοδιασμοί', 'num'], ['Λίτρα', 'num'], ['Ποσό', 'num'], ['Μετρητής τώρα', 'num']],
+        x.nozzles.map((z) => el('tr', {}, el('td', {}, String(z.pump_no)), num(z.nozzle_no, String), el('td', {}, z.fuel), num(z.fills, String), num(z.litres, price3), num(z.amount), num(z.totalizer, price3)))),
+      x.offs.length ? el('div', {}, el('h3', {}, 'Φυγές χωρίς πληρωμή'), table([['Ώρα'], ['Αντλία'], ['Καύσιμο'], ['Λίτρα', 'num'], ['Ποσό', 'num'], ['Σημείωση']],
+        x.offs.map((o) => el('tr', {}, el('td', {}, day(o.ended_at)), el('td', {}, String(o.pump_no)), el('td', {}, o.fuel), num(o.litres, price3), num(o.amount), el('td', { class: 'wrap' }, o.note))))) : null);
+    } catch (e) { fail(e); }
+  };
+  const sales = el('section', { class: 'panel', id: 'fuel-report' }, el('h2', {}, 'Πωλήσεις αντλιών'),
+    el('form', { class: 'row', onsubmit: (ev) => { ev.preventDefault(); report(); } }, el('label', {}, 'Από', from), el('label', {}, 'Έως', to), el('button', { type: 'submit' }, 'Εμφάνιση')), repOut);
+  const moves = el('details', { class: 'panel' }, el('summary', {}, el('strong', {}, 'Παραλαβές, μετρήσεις και τιμές (30 ημέρες)')));
+  moves.addEventListener('toggle', async () => {
+    if (!moves.open || moves.dataset.loaded) return;
+    try {
+      const x = await api('fuel/moves?days=30');
+      moves.dataset.loaded = '1';
+      moves.append(el('h3', {}, 'Παραλαβές'), table([['Ώρα'], ['Δεξαμενή'], ['Λίτρα', 'num'], ['Δελτίο'], ['Σημείωση'], ['Από']],
+        x.deliveries.map((v) => el('tr', {}, el('td', {}, day(v.at)), el('td', {}, `${v.tank} ${v.fuel}`), num(v.litres, litres0),
+          el('td', {}, v.doc_id ? `${v.doc_type} ${v.doc_no}` + (v.supplier ? ' · ' + v.supplier : '') : ''), el('td', { class: 'wrap' }, v.note || ''), el('td', {}, v.by_user || '')))),
+      el('h3', {}, 'Μετρήσεις'), table([['Ώρα'], ['Δεξαμενή'], ['Λίτρα', 'num'], ['Νερό mm', 'num'], ['Σημείωση'], ['Από']],
+        x.dips.map((v) => el('tr', {}, el('td', {}, day(v.at)), el('td', {}, `${v.tank} ${v.fuel}`), num(v.litres, litres0), num(v.water_mm, String),
+          el('td', { class: 'wrap' }, v.note || ''), el('td', {}, v.by_user || '')))),
+      el('h3', {}, 'Αλλαγές τιμών'), table([['Από'], ['Καύσιμο'], ['€/L', 'num'], ['Από']],
+        x.prices.map((v) => el('tr', {}, el('td', {}, day(v.from_at)), el('td', {}, v.fuel), num(v.price, price3), el('td', {}, v.by_user || '')))));
+    } catch (e) { fail(e); }
+  });
+  // the settings: an item in litres a fuel, the tanks, the pumps and their nozzles
+  let setup = null;
+  if (act('FUEL', 'SETUP')) {
+    const fi = el('input', { name: 'fuel_item', placeholder: 'κωδικός είδους σε L', class: 'w11' });
+    const fp = el('input', { name: 'fuel_price', type: 'number', step: '0.001', min: '0', class: 'w8' });
+    const fc = el('input', { name: 'fuel_color', type: 'color', value: '#2e7d32' });
+    const tc = el('input', { name: 'tank_code', class: 'w6' });
+    const tn = el('input', { name: 'tank_name' });
+    const tf = el('select', { name: 'tank_fuel' }, r.fuels.map((f) => el('option', { value: f.item_id }, f.name)));
+    const tcap = el('input', { name: 'tank_capacity', type: 'number', min: '1', step: '1', class: 'w8' });
+    const tmin = el('input', { name: 'tank_min', type: 'number', min: '0', step: '1', value: '0', class: 'w8' });
+    const pn = el('input', { name: 'pump_no', type: 'number', min: '1', max: '99', step: '1', class: 'w6',
+      value: String(r.pumps.reduce((m, p) => Math.max(m, p.pump_no), 0) + 1) });
+    const pname = el('input', { name: 'pump_name', placeholder: 'π.χ. Νησίδα 1' });
+    setup = el('details', { class: 'panel', id: 'fuel-setup' }, el('summary', {}, el('strong', {}, 'Ρυθμίσεις: καύσιμα, δεξαμενές, αντλίες')),
+      el('form', { class: 'row', onsubmit: (ev) => { ev.preventDefault(); post('fuels', { item: fi.value.trim(), price: Number(fp.value), color: fc.value }, 'Το είδος είναι καύσιμο'); } },
+        el('strong', {}, 'Καύσιμο'), el('label', {}, 'Είδος (σε λίτρα)', fi), el('label', {}, '€/L', fp), el('label', {}, 'Χρώμα', fc), el('button', { type: 'submit' }, 'Αποθήκευση')),
+      r.fuels.length ? el('form', {
+        class: 'row',
+        onsubmit: (ev) => { ev.preventDefault(); post('tanks', { code: tc.value.trim(), name: tn.value.trim(), item_id: Number(tf.value), capacity: Number(tcap.value), min_level: Number(tmin.value || 0) }, 'Νέα δεξαμενή'); },
+      }, el('strong', {}, 'Νέα δεξαμενή'), el('label', {}, 'Κωδικός', tc), el('label', { class: 'grow' }, 'Όνομα', tn), el('label', {}, 'Καύσιμο', tf),
+      el('label', {}, 'Χωρητικότητα L', tcap), el('label', {}, 'Ελάχιστο L', tmin), el('button', { type: 'submit' }, 'Αποθήκευση')) : null,
+      r.tanks.length ? table([['Δεξαμενή'], ['Καύσιμο'], ['Χωρητικότητα', 'num'], ['Ελάχιστο', 'num'], ['']], r.tanks.map((t) => el('tr', {}, el('td', {}, `${t.code} ${t.name}`), el('td', {}, t.fuel),
+        num(t.capacity, litres0), num(t.min_level, litres0),
+        el('td', { class: 'num' }, el('button', {
+          type: 'button',
+          onclick: () => post('tanks', { id: t.id, code: t.code, name: t.name, item_id: t.item_id, capacity: t.capacity, min_level: t.min_level, active: t.active !== 'Y' }, t.active === 'Y' ? 'Ανενεργή' : 'Ενεργή'),
+        }, t.active === 'Y' ? 'Απενεργοποίηση' : 'Ενεργοποίηση'))))) : null,
+      el('form', { class: 'row', onsubmit: (ev) => { ev.preventDefault(); post('pumps', { pump_no: Number(pn.value), name: pname.value.trim() || null }, 'Νέα αντλία'); } },
+        el('strong', {}, 'Νέα αντλία'), el('label', {}, 'Αριθμός', pn), el('label', { class: 'grow' }, 'Όνομα', pname), el('button', { type: 'submit' }, 'Αποθήκευση')),
+      r.pumps.map((pm) => {
+        const zno = el('input', { type: 'number', min: '1', max: '9', step: '1', class: 'w6', name: `nozzle_no_${pm.pump_no}`, value: String(pm.nozzles.reduce((m, z) => Math.max(m, z.nozzle_no), 0) + 1) });
+        const zt = el('select', { name: `nozzle_tank_${pm.pump_no}` }, tankOpts());
+        return el('div', { class: 'row pump-setup', 'data-pump': pm.pump_no }, el('strong', {}, `Αντλία ${pm.pump_no}`),
+          pm.nozzles.map((z) => el('span', { class: 'chip' }, `${z.nozzle_no}: ${z.fuel} (${z.tank})`,
+            el('button', { type: 'button', class: 'danger', 'aria-label': `Βγάλε το ακροφύσιο ${z.nozzle_no}`, onclick: () => post(`pumps/${pm.id}/nozzles`, { nozzle_no: z.nozzle_no, tank_id: null }, 'Το ακροφύσιο βγήκε') }, '×'))),
+          el('label', {}, 'Ακροφύσιο', zno), el('label', {}, 'Από', zt),
+          el('button', { type: 'button', onclick: () => post(`pumps/${pm.id}/nozzles`, { nozzle_no: Number(zno.value), tank_id: Number(zt.value) }, 'Το ακροφύσιο ορίστηκε') }, 'Ακροφύσιο'),
+          el('button', { type: 'button', onclick: () => post('pumps', { id: pm.id, pump_no: pm.pump_no, name: pm.name, active: pm.active !== 'Y' }, pm.active === 'Y' ? 'Εκτός λειτουργίας' : 'Σε λειτουργία') },
+            pm.active === 'Y' ? 'Εκτός λειτουργίας' : 'Σε λειτουργία'));
+      }));
+  }
+  show(el('h1', {}, 'Καύσιμα'), prices, tanks, pumps, sales, rec, moves, setup);
+  report();
 }
 
 // -- the options of an item at the till (a coffee: Ζάχαρη one of them, Γάλα, Έξτρα any): a modal dialog, a
@@ -4946,6 +5220,7 @@ function render() {
     case 'driver': return need('DRIVER', () => driverPage());
     case 'labels': return need('LABELS', () => labelsPage());
     case 'parts': return need('PARTS', () => partsPage(params));
+    case 'fuel': return need('FUEL', () => fuelPage(params));
     case 'item': return need('ITEMS', () => itemPage(p[1]));
     case 'partners': return need(partner(p[1]), () => partnersPage(p[1], params));
     case 'partner': return need(partner(p[1]), () => partnerPage(p[1], p[2]));
