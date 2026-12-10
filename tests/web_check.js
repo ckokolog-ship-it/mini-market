@@ -591,7 +591,7 @@ async function waitText(page, sel, text) {
   await p2.click('button[type=submit]');
   await p2.waitForSelector('#nav a', { state: 'attached' });
   const nav2 = await p2.$$eval('#nav a', (as) => as.map((a) => a.textContent));
-  ok(nav2.join(',') === 'Ταμείο,Αυτόματα ταμεία,Βάρδιες,Παραγγελίες,Είδη,Ανταλλακτικά,Ετικέτες,Απογραφή', 'the menu of a cashier: ' + nav2.join(','));
+  ok(nav2.join(',') === 'Ταμείο,Αυτόματα ταμεία,Βάρδιες,Αντλίες και δεξαμενές,Καύσιμα,Παραγγελίες,Είδη,Ανταλλακτικά,Ετικέτες,Απογραφή', 'the menu of a cashier: ' + nav2.join(','));
   ok(await p2.isHidden('#notice'), 'a cashier: no word about the backup');
   // the menu on a phone: hidden, ☰ opens it, a group opens (the other closes), a page closes it
   ok(await p2.isHidden('#nav'), 'a phone: the menu hidden');

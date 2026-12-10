@@ -36,6 +36,8 @@ import java.util.Map;
  *   POST /api/pos/{register}/lines/{id} {qty}  the quantity of a line (0: the line out)
  *   POST /api/pos/{register}/void              the draft out (an order in it: open again)
  *   POST /api/pos/{register}/order {id}        an order (Orders), all of its lines, into the receipt
+ *   POST /api/pos/{register}/fuel {fill_id}    a fill of a pump (Fuel), its litres at its price per litre, into the
+ *                                              receipt (a line with fill_id: its litres and price do not change)
  *   GET  /api/pos/{register}/receipt/{id}      a receipt of the register to print (80 mm): the header and
  *                                              the footer of the shop, its lines, its VAT, the PINs of
  *                                              its cards sold today (each print in MM_PIN_LOG, by whom)
@@ -344,6 +346,20 @@ final class Pos {
                 }
                 return state(c, reg);
             }
+            case "fuel" -> {                    // a fill of a pump into the receipt (MM_FUELS: its litres, its price)
+                if (p.length != 3) {
+                    break;
+                }
+                if (openZ(c, reg) == null) {
+                    throw new Http.Fail(409, "z_closed", "Το ταμείο δεν έχει ανοιχτό Ζ: «Άνοιγμα Ζ»");
+                }
+                BigDecimal fill = Http.decimal(in, "fill_id", null);
+                if (fill == null) {
+                    throw new Http.Fail(400, "bad_fill_id", "fill_id: the id of a fill of a pump");
+                }
+                Docs.fn(c, "begin ? := mm_fuels.to_receipt(?, ?); end;", fill, draftOrNew(c, reg));
+                return state(c, reg);
+            }
             case "pay" -> {
                 if (p.length != 3) {
                     break;
@@ -575,7 +591,7 @@ final class Pos {
                     from mm_customer where id = ?""", r.get("total"), points(c).get("per_euro"), cust).get(0));
             r.put("lines", Db.rows(c, """
                     select l.id, l.line_no, i.code, i.name, i.unit, i.serial_tracked, l.qty, l.price, l.discount,
-                           l.total, l.options,
+                           l.total, l.options, (select f.id from mm_fuel_fill f where f.doc_line_id = l.id) fill_id,
                            (select listagg(s.serial, ', ') within group (order by s.serial) from mm_serial s
                             where s.out_line_id = l.id) serials,
                            mm_core.expired_qty(l.item_id, (select warehouse_id from mm_doc where id = l.doc_id)) expired

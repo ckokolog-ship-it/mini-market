@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 /** The answers (JSON, UTF-8) and the errors of the service. */
 final class Http {
     static final Gson GSON = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
-    private static final Pattern MM_ERROR = Pattern.compile("(MM-[1-5]\\d\\d): ([^\\n]*)");
+    private static final Pattern MM_ERROR = Pattern.compile("(MM-[1-6]\\d\\d): ([^\\n]*)");
 
     private Http() {
     }

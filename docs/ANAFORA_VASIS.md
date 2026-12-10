@@ -4,9 +4,9 @@
 
 ## Περιεχόμενα
 
-- [Πίνακες](#πίνακες) (78)
-- [Όψεις](#όψεις) (39)
-- [Πακέτα](#πακέτα) (20)
+- [Πίνακες](#πίνακες) (86)
+- [Όψεις](#όψεις) (41)
+- [Πακέτα](#πακέτα) (21)
 - [Triggers](#triggers) (28)
 - [Είδη παραστατικών](#είδη-παραστατικών)
 - [Λάθη MM-xxx](#λάθη-mm-xxx)
@@ -37,6 +37,14 @@
 | [`MM_DOC_TYPE`](#mm_doc_type) | Τα είδη παραστατικών: πώληση, αγορά ή εσωτερικό, τι κάνουν στο απόθεμα, στο υπόλοιπο και στον ΦΠΑ, ο επόμενος αριθμός, ο τύπος του myDATA. |
 | [`MM_FIFO`](#mm_fifo) | Οι στρώσεις FIFO: κάθε είσοδος στο απόθεμα μιας αποθήκης, με το κόστος της, πόσα μένουν και την ημερομηνία λήξης της. |
 | [`MM_FIFO_OUT`](#mm_fifo_out) | Τι πήρε κάθε έξοδος από κάθε στρώση FIFO, και με ποιο κόστος. Από εδώ βγαίνει το κόστος των πωλήσεων. |
+| [`MM_FUEL`](#mm_fuel) | the fuels (καύσιμα, MM_FUEL.sql): a fuel is an item of the shop in litres (MM_ITEM UNIT L) with its price per litre to three decimals (1,789 €/L, with the VAT; MM_ITEM.PRICE keeps it to two, for the lists), its history (MM_FUEL_PRICE); the tanks under the ground (MM_FUEL_TANK), each of one fuel; the pumps (MM_FUEL_PUMP), each with its nozzles (MM_FUEL_NOZZLE, one for each fuel it gives, from one tank; TOTALIZER: the litres it ever gave, its electronic meter); a fill (MM_FUEL_FILL) is what one car took from a nozzle: F while it flows (simulated: RATE litres a second, up to TARGET), then D (to be paid at the till: into a receipt, its line DOC_LINE_ID) or O (the car left without paying, written off); paid when the receipt of its line is posted. A delivery into a tank (MM_FUEL_DELIVERY, its goods-in note DOC_ID if typed) and a measurement of a tank (MM_FUEL_DIP: its litres by the stick or the probe): the litres in a tank by the book are the last measurement, the deliveries after it, less the fills after it; the next measurement against them: the difference (MM_FUEL_RECONCILE). |
+| [`MM_FUEL_DELIVERY`](#mm_fuel_delivery) |  |
+| [`MM_FUEL_DIP`](#mm_fuel_dip) |  |
+| [`MM_FUEL_FILL`](#mm_fuel_fill) |  |
+| [`MM_FUEL_NOZZLE`](#mm_fuel_nozzle) |  |
+| [`MM_FUEL_PRICE`](#mm_fuel_price) |  |
+| [`MM_FUEL_PUMP`](#mm_fuel_pump) |  |
+| [`MM_FUEL_TANK`](#mm_fuel_tank) |  |
 | [`MM_GL_MAP`](#mm_gl_map) |  |
 | [`MM_GL_SENT`](#mm_gl_sent) |  |
 | [`MM_GRANT`](#mm_grant) | Τα δικαιώματα: τι επιτρέπει ένας ρόλος σε μια οθόνη, ένα πεδίο ή μια ενέργεια (N, R, W). |
@@ -118,7 +126,7 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 
 Οι συνδέσεις και οι αλλαγές των χρηστών: σύνδεση, λάθος κωδικός, κλείδωμα, αποσύνδεση, νέος χρήστης, κωδικός, ρόλος. Ποτέ ο ίδιος ο κωδικός.
 
-> what happened: LOGIN, FAIL, LOCKED, LOGOUT, CREATE, PASSWORD, ROLE, ACTIVE (never a password)
+> what happened: LOGIN, FAIL, LOCKED, LOGOUT, CREATE, PASSWORD, ROLE, ACTIVE, AUTH (never a password)
 
 _Ορίζεται στο `db/MM_TABLES.sql`._
 
@@ -482,8 +490,8 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `promo_id` | NUMBER | ναι |  | FK → [`MM_PROMO`](#mm_promo) (on delete set null) |  |
 | `promo_disc` | NUMBER(12,2) | όχι | 0 |  |  |
 | `doc_disc` | NUMBER(12,2) | όχι | 0 |  |  |
-| `options` | VARCHAR2(400) | ναι |  |  |  |
 | `lot` | VARCHAR2(40) | ναι |  |  | the lot (παρτίδα) of the goods received: of the line of the receipt (mm_core.set_lot), into the layer it brings; a transfer: of the layer it came from. Where a lot is, where it went: MM_LOT, /api/lots |
+| `options` | VARCHAR2(400) | ναι |  |  |  |
 
 - μοναδικό: `doc_id, line_no`
 - έλεγχος: `discount between 0 and 100`
@@ -570,6 +578,149 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `doc_line_id` | NUMBER | ναι |  |  |  |
 | `qty` | NUMBER(12,3) | όχι |  |  |  |
 | `cost` | NUMBER(14,4) | όχι |  |  |  |
+
+### MM_FUEL
+
+> the fuels (καύσιμα, MM_FUEL.sql): a fuel is an item of the shop in litres (MM_ITEM UNIT L) with its price per litre to three decimals (1,789 €/L, with the VAT; MM_ITEM.PRICE keeps it to two, for the lists), its history (MM_FUEL_PRICE); the tanks under the ground (MM_FUEL_TANK), each of one fuel; the pumps (MM_FUEL_PUMP), each with its nozzles (MM_FUEL_NOZZLE, one for each fuel it gives, from one tank; TOTALIZER: the litres it ever gave, its electronic meter); a fill (MM_FUEL_FILL) is what one car took from a nozzle: F while it flows (simulated: RATE litres a second, up to TARGET), then D (to be paid at the till: into a receipt, its line DOC_LINE_ID) or O (the car left without paying, written off); paid when the receipt of its line is posted. A delivery into a tank (MM_FUEL_DELIVERY, its goods-in note DOC_ID if typed) and a measurement of a tank (MM_FUEL_DIP: its litres by the stick or the probe): the litres in a tank by the book are the last measurement, the deliveries after it, less the fills after it; the next measurement against them: the difference (MM_FUEL_RECONCILE).
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `item_id` | NUMBER | όχι |  | PK FK → [`MM_ITEM`](#mm_item) |  |
+| `price` | NUMBER(8,3) | όχι |  |  |  |
+| `color` | VARCHAR2(7) | όχι | '#2e7d32' |  |  |
+| `sort_no` | NUMBER(3) | όχι | 10 |  |  |
+
+- έλεγχος: `regexp_like(color, '^#[0-9a-fA-F]{6}$')`
+- έλεγχος: `price > 0`
+
+### MM_FUEL_DELIVERY
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `tank_id` | NUMBER | όχι |  | FK → [`MM_FUEL_TANK`](#mm_fuel_tank) |  |
+| `at` | TIMESTAMP(6) | όχι | systimestamp |  | (a fill that ends in the same second: before it) |
+| `litres` | NUMBER(8) | όχι |  |  |  |
+| `doc_id` | NUMBER | ναι |  | FK → [`MM_DOC`](#mm_doc) |  |
+| `note` | VARCHAR2(200) | ναι |  |  |  |
+| `by_user` | VARCHAR2(60) | ναι |  |  |  |
+
+- έλεγχος: `litres > 0`
+
+### MM_FUEL_DIP
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `tank_id` | NUMBER | όχι |  | FK → [`MM_FUEL_TANK`](#mm_fuel_tank) |  |
+| `at` | TIMESTAMP(6) | όχι | systimestamp |  | (a fill that ends in the same second: before it) |
+| `litres` | NUMBER(8) | όχι |  |  |  |
+| `water_mm` | NUMBER(4) | όχι | 0 |  |  |
+| `note` | VARCHAR2(200) | ναι |  |  |  |
+| `by_user` | VARCHAR2(60) | ναι |  |  |  |
+
+- έλεγχος: `litres >= 0`
+- έλεγχος: `water_mm >= 0`
+
+### MM_FUEL_FILL
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `pump_id` | NUMBER | όχι |  | FK → [`MM_FUEL_PUMP`](#mm_fuel_pump) |  |
+| `nozzle_id` | NUMBER | όχι |  | FK → [`MM_FUEL_NOZZLE`](#mm_fuel_nozzle) |  |
+| `item_id` | NUMBER | όχι |  | FK → [`MM_FUEL`](#mm_fuel) |  |
+| `price` | NUMBER(8,3) | όχι |  |  | of when it started |
+| `preset_amount` | NUMBER(10,2) | ναι |  |  |  |
+| `preset_litres` | NUMBER(8,3) | ναι |  |  |  |
+| `target` | NUMBER(8,3) | όχι |  |  |  |
+| `rate` | NUMBER(6,3) | όχι |  |  |  |
+| `started_at` | TIMESTAMP(6) | όχι | systimestamp |  |  |
+| `ended_at` | TIMESTAMP(6) | ναι |  |  |  |
+| `litres` | NUMBER(8,3) | ναι |  |  |  |
+| `amount` | NUMBER(10,2) | ναι |  |  |  |
+| `totalizer_end` | NUMBER(12,3) | ναι |  |  |  |
+| `status` | VARCHAR2(1) | όχι | 'F' |  |  |
+| `doc_line_id` | NUMBER | ναι |  | FK → [`MM_DOC_LINE`](#mm_doc_line) (on delete set null) |  |
+| `note` | VARCHAR2(200) | ναι |  |  |  |
+
+- έλεγχος: `status = 'F' or (ended_at is not null and litres > 0 and amount >= 0)`
+- έλεγχος: `doc_line_id is null or status = 'D'`
+- έλεγχος: `preset_amount > 0`
+- έλεγχος: `preset_litres > 0`
+- έλεγχος: `rate > 0`
+- έλεγχος: `status in ('F', 'D', 'O')`
+- έλεγχος: `target > 0`
+
+### MM_FUEL_NOZZLE
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `pump_id` | NUMBER | όχι |  | FK → [`MM_FUEL_PUMP`](#mm_fuel_pump) (on delete cascade) |  |
+| `nozzle_no` | NUMBER(1) | όχι |  |  |  |
+| `tank_id` | NUMBER | όχι |  | FK → [`MM_FUEL_TANK`](#mm_fuel_tank) |  |
+| `totalizer` | NUMBER(12,3) | όχι | 0 |  |  |
+
+- μοναδικό: `pump_id, nozzle_no`
+- έλεγχος: `nozzle_no between 1 and 9`
+- έλεγχος: `totalizer >= 0`
+
+### MM_FUEL_PRICE
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `item_id` | NUMBER | όχι |  | FK → [`MM_FUEL`](#mm_fuel) (on delete cascade) |  |
+| `price` | NUMBER(8,3) | όχι |  |  |  |
+| `from_at` | DATE | όχι | sysdate |  |  |
+| `by_user` | VARCHAR2(60) | ναι |  |  |  |
+
+### MM_FUEL_PUMP
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `pump_no` | NUMBER(2) | όχι |  |  |  |
+| `name` | VARCHAR2(40) | ναι |  |  |  |
+| `active` | VARCHAR2(1) | όχι | 'Y' |  |  |
+
+- μοναδικό: `pump_no`
+- έλεγχος: `active in ('Y', 'N')`
+- έλεγχος: `pump_no between 1 and 99`
+
+### MM_FUEL_TANK
+
+_Ορίζεται στο `db/MM_TABLES.sql`._
+
+| Στήλη | Τύπος | Κενή | Προεπιλογή | Κλειδί | Σχόλιο του κώδικα |
+|---|---|---|---|---|---|
+| `id` | NUMBER | όχι | identity | PK |  |
+| `code` | VARCHAR2(10) | όχι |  |  |  |
+| `name` | VARCHAR2(60) | όχι |  |  |  |
+| `item_id` | NUMBER | όχι |  | FK → [`MM_FUEL`](#mm_fuel) |  |
+| `capacity` | NUMBER(8) | όχι |  |  |  |
+| `min_level` | NUMBER(8) | όχι | 0 |  |  |
+| `active` | VARCHAR2(1) | όχι | 'Y' |  |  |
+
+- μοναδικό: `code`
+- έλεγχος: `active in ('Y', 'N')`
+- έλεγχος: `capacity > 0`
+- έλεγχος: `min_level >= 0`
 
 ### MM_GL_MAP
 
@@ -1524,9 +1675,11 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `pw_changed_at` | DATE | όχι | sysdate |  |  |
 | `warehouse_id` | NUMBER | ναι |  | FK → [`MM_WAREHOUSE`](#mm_warehouse) (on delete set null) |  |
 | `register_id` | NUMBER | ναι |  | FK → [`MM_REGISTER`](#mm_register) (on delete set null) |  |
+| `auth` | VARCHAR2(4) | όχι | 'MM' |  |  |
 
 - μοναδικό: `username`
 - έλεγχος: `active in ('Y', 'N')`
+- έλεγχος: `auth in ('MM', 'BANK')`
 - έλεγχος: `regexp_like(username, '^[a-z][a-z0-9._-]{2,29}$')`
 - έλεγχος: `role in ('CASHIER', 'MANAGER', 'ADMIN')`
 
@@ -1669,6 +1822,8 @@ _Ορίζεται στο `db/MM_TABLES.sql`._
 | `MM_DOC_SERIALS` | Τα serials κάθε γραμμής παραστατικού. | `doc_id`, `doc_type`, `doc_no`, `line_id`, `line_no`, `code`, `name`, `serial`, `status` |
 | `MM_EXPIRY` | Οι λήξεις: οι στρώσεις FIFO με ημερομηνία λήξης που έχουν ακόμα απόθεμα, ανά αποθήκη. | `item_id`, `code`, `name`, `unit`, `category`, `fifo_id`, `line_id`, `warehouse_id`, `warehouse`, `warehouse_name`, `expires`, `days_left`, `lot`, `qty`, `left_`, `doc_id`, `doc_type`, `doc_no`, `doc_date`, `supplier` |
 | `MM_FIFO_VALUE` | Η αξία του αποθέματος κάθε είδους με FIFO, και το κόστος της επόμενης εξόδου. | `item_id`, `code`, `name`, `unit`, `category`, `stock`, `last_cost`, `value`, `unit_cost`, `next_cost`, `value_last` |
+| `MM_FUEL_FILL_STATE` |  | `id`, `pump_id`, `nozzle_id`, `item_id`, `price`, `preset_amount`, `preset_litres`, `target`, `rate`, `started_at`, `ended_at`, `litres`, `amount`, `totalizer_end`, `status`, `doc_line_id`, `note`, `state`, `doc_id`, `doc_no`, `register_id` |
+| `MM_FUEL_RECONCILE` |  | `tank_id`, `code`, `name`, `item_id`, `dip_id`, `prev_at`, `at`, `opening`, `water_mm`, `delivered`, `sold`, `measured` |
 | `MM_GL_HEAD` |  | `kind`, `ref_id`, `source`, `entry_date`, `journal`, `descr`, `amount`, `status` |
 | `MM_GL_LINE` |  | `kind`, `ref_id`, `line_no`, `account`, `debit`, `credit`, `vat_code`, `vat_amount` |
 | `MM_GL_TODO` |  | `kind`, `ref_id`, `source`, `entry_date`, `journal`, `descr`, `amount`, `status`, `action`, `entry_id` |
@@ -1753,6 +1908,8 @@ mm_auth.login('maria', :password, 'web', token, role, expires)       a session o
 mm_auth.check(token, user_id, username, role)                         who it is (else MM-179)
 mm_auth.logout(token)
 set_password, set_role, set_active, unlock
+mm_auth.set_auth('maria', 'BANK')                                 her password: that of the bank (shared users)
+mm_auth.login_bank('maria', 'web', token, role, expires)            her session, once the bank said yes (mm-api)
 mm_auth.set_place('maria', :store, :register)                       where she works (may_use: a register)
 
 The password: PBKDF2-HMAC-SHA256, its own random salt of 16 bytes, C_ITER rounds (kept for each user:
@@ -1760,15 +1917,28 @@ more rounds later take effect at its next password). The token: 32 random bytes 
 characters, given once; only its SHA-256 is kept (MM_SESSION). 5 wrong passwords in a row: locked for
 15 minutes. An unknown user costs the same time as a known one (no hint by the clock).
 No commit here, as MM_CORE: except what a failed login leaves (its count, the log), which stays.
-The errors: MM-174 .. MM-182.
+The users of the bank (AUTH = 'BANK', the same name there): their password is checked by the bank through
+mm-api (Api.login: POST /api/auth/login of bk-api), never kept here; mm_auth.login refuses them (MM-591: the
+forms, which have no way to the bank). Their role, store, register: of the shop, as of everyone. At least one
+active administrator always keeps a password of the shop: the shop is never shut out when the bank is down.
+The errors: MM-174 .. MM-182, MM-591 .. MM-593.
 ```
 
 ```sql
   c_iter constant pls_integer := 100000;
   c_hours constant pls_integer := 12;
 
+  -- p_auth BANK: no password of its own (p_password not needed)
   function create_user(p_username varchar2, p_full_name varchar2, p_role varchar2,
-                       p_password varchar2) return number;
+                       p_password varchar2, p_auth varchar2 default 'MM') return number;
+  -- its password: MM of the shop (p_password: the new one) or BANK (that of the bank; the sessions end)
+  procedure set_auth(p_username varchar2, p_auth varchar2, p_password varchar2 default null);
+  -- MM, BANK: how the user logs in (null: no such user) -- for mm-api, before a login
+  function auth_of(p_username varchar2) return varchar2;
+  -- the bank said yes to the password of a BANK user: its session (as login); said no: failed_login
+  procedure login_bank(p_username varchar2, p_client varchar2,
+                       o_token out varchar2, o_role out varchar2, o_expires out date);
+  procedure failed_login(p_username varchar2, p_client varchar2);
   procedure set_password(p_username varchar2, p_password varchar2);
   procedure set_role(p_username varchar2, p_role varchar2);
   procedure set_active(p_username varchar2, p_active varchar2);
@@ -2053,6 +2223,8 @@ same transaction still sees the stock before the change (the change is applied a
 ```
 
 ### MM_DELIVERY
+
+### MM_FUELS
 
 ### MM_GL
 
@@ -2397,16 +2569,16 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 
 | Κωδικός | Μηνύματα |
 |---|---|
-| MM-101 | Ο κωδικός και το όνομα χρειάζονται<br>Ενεργός: Y ή N<br>Άγνωστο είδος παραστατικού<br>Κανόνας: JOURNAL, NET, VAT, PARTNER ή PAY, και κωδικός ως 10 χαρακτήρες<br>Το κανάλι θέλει κωδικό και όνομα<br>Η ομάδα θέλει όνομα (π.χ. «Τακάκια εμπρός») |
-| MM-102 | Το IBAN δεν είναι σωστό<br>Το παραστατικό<br>Τιμή<br>Η διεύθυνση: http:// ή https://<br>Είδος NTFY ή WEBHOOK, διεύθυνση http(s)://…<br>Ο κωδικός θέλει μάρκα, κωδικό (γράμματα ή ψηφία) και είδος OE ή AM |
-| MM-103 | Ο λογαριασμός έχει ήδη αρχικό υπόλοιπο: ακύρωσέ το πρώτα<br>Δεν υπάρχει παραστατικό<br>Στάλθηκε ήδη:<br>Δεν υπάρχει:<br>Τι θα στέλνει: DOWN, UP, BACKUP (με κόμματα)<br>Ο κωδικός |
+| MM-101 | Ο κωδικός και το όνομα χρειάζονται<br>Ενεργός: Y ή N<br>Άγνωστο είδος παραστατικού<br>Η τιμή ανά λίτρο: πάνω από 0, ως τρία δεκαδικά (π.χ. 1,789)<br>Δεν υπάρχει είδος<br>Καύσιμο γίνεται μόνο ένα είδος σε λίτρα (L) |
+| MM-102 | Το IBAN δεν είναι σωστό<br>Το παραστατικό<br>Το είδος<br>Η δεξαμενή θέλει κωδικό και όνομα<br>Η χωρητικότητα: λίτρα πάνω από 0· το ελάχιστο ως τη χωρητικότητα<br>Ενεργή: Y ή N |
+| MM-103 | Ο λογαριασμός έχει ήδη αρχικό υπόλοιπο: ακύρωσέ το πρώτα<br>Δεν υπάρχει παραστατικό<br>Η δεξαμενή έχει δώσει ήδη καύσιμο: δεν αλλάζει καύσιμο (νέα δεξαμενή)<br>Το ακροφύσιο<br>Στάλθηκε ήδη:<br>Δεν υπάρχει: |
 | MM-104 | Το ποσό δεν μπορεί να είναι μηδέν<br>Είδος: έξοδα, τόκοι ή άλλη· ποσό όχι μηδέν<br>Το ποσό πρέπει να είναι θετικό<br>Το<br>Δεν στάλθηκε (ή αντιλογίστηκε ήδη):<br>Είδος HEALTH ή HTTP, ενεργός Y ή N |
-| MM-105 | Το ταμείο δεν έχει ανοιχτό Ζ<br>Οι αγορές δεν περνούν από ταμείο<br>Ένας κωδικός δεν αντικαθιστά τον εαυτό του<br>Ο νέος κωδικός αντικαταστάθηκε ήδη από αυτόν<br>Δεν υπάρχει προμηθευτής |
-| MM-106 | Μεταφορά: δύο διαφορετικοί λογαριασμοί<br>Δεν υπάρχει είδος<br>Δεν υπάρχει η ομάδα<br>Δεν υπάρχει το είδος<br>Δεν υπάρχει ο κωδικός<br>Δεν υπάρχει το όχημα |
-| MM-107 | Δεν υπάρχει κίνηση<br>Η κίνηση έχει ήδη ακυρωθεί<br>Το είδος<br>Το όχημα θέλει μάρκα, μοντέλο και έτος από (έως: όχι πριν από αυτό)· καύσιμο P, D, H, E ή G |
-| MM-108 | Είναι είσπραξη/πληρωμή: ακυρώνεται από τις «Εισπράξεις και πληρωμές»<br>Δεν υπάρχει γραμμή<br>Υπάρχει ήδη: |
-| MM-109 | Τα μετρητά της είναι σε Ζ που έκλεισε: κάνε αντίστροφη κίνηση<br>Το παραστατικό δεν έχει γραμμές |
-| MM-110 | Δεν υπάρχει είσπραξη/πληρωμή<br>Μόνο είσπραξη/πληρωμή με έμβασμα, όχι ακυρωμένη<br>Η απόδειξη λιανικής θέλει ταμείο |
+| MM-105 | Το ταμείο δεν έχει ανοιχτό Ζ<br>Οι αγορές δεν περνούν από ταμείο<br>Τα λίτρα της παραλαβής: ακέραιος πάνω από 0<br>Δεν χωρούν<br>Η μέτρηση: λίτρα (ακέραιος, 0 και πάνω) και νερό σε mm<br>Η |
+| MM-106 | Μεταφορά: δύο διαφορετικοί λογαριασμοί<br>Δεν υπάρχει είδος<br>Το παραστατικό<br>Το παραστατικό έχει<br>Δεν υπάρχει η ομάδα<br>Δεν υπάρχει το είδος |
+| MM-107 | Δεν υπάρχει κίνηση<br>Η κίνηση έχει ήδη ακυρωθεί<br>Το είδος<br>Η αντλία<br>Το όχημα θέλει μάρκα, μοντέλο και έτος από (έως: όχι πριν από αυτό)· καύσιμο P, D, H, E ή G |
+| MM-108 | Είναι είσπραξη/πληρωμή: ακυρώνεται από τις «Εισπράξεις και πληρωμές»<br>Δεν υπάρχει γραμμή<br>Δεν υπάρχει αντλία<br>Η αντλία<br>Η δεξαμενή του ακροφυσίου είναι άδεια (στα βιβλία)<br>Υπάρχει ήδη: |
+| MM-109 | Τα μετρητά της είναι σε Ζ που έκλεισε: κάνε αντίστροφη κίνηση<br>Το παραστατικό δεν έχει γραμμές<br>Προεπιλογή: ή ευρώ ή λίτρα, πάνω από 0<br>Η ροή: λίτρα το δευτερόλεπτο, πάνω από 0 ως 50· τα λίτρα του ανεφοδιασμού πάνω από 0<br>Η φυγή θέλει σημείωση (π.χ. ο αριθμός κυκλοφορίας) |
+| MM-110 | Δεν υπάρχει είσπραξη/πληρωμή<br>Μόνο είσπραξη/πληρωμή με έμβασμα, όχι ακυρωμένη<br>Η απόδειξη λιανικής θέλει ταμείο<br>Ο ανεφοδιασμός<br>Δεν υπάρχει ανεφοδιασμός |
 | MM-111 | Ο λογαριασμός δεν είναι ενεργός<br>Δεν υπάρχει λογαριασμός<br>Η απόδειξη λιανικής πληρώνεται με μετρητά ή κάρτα |
 | MM-112 | Το IBAN υπάρχει ήδη στον λογαριασμό<br>Το ταμείο δεν έχει ανοιχτό Ζ |
 | MM-113 | Δεν υπάρχει η γραμμή ή η κίνηση<br>Η γραμμή και η κίνηση: ίδιος λογαριασμός, ίδιο ποσό<br>Δεν υπάρχει γραμμή<br>Ακυρώνεται μόνο καταχωρημένο παραστατικό |
@@ -2476,7 +2648,7 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 | MM-178 | Ο λογαριασμός κλειδώθηκε για λίγα λεπτά, μετά από πολλούς λάθος κωδικούς |
 | MM-179 | Χρειάζεται σύνδεση |
 | MM-180 | Δεν υπάρχει χρήστης<br>Ενεργός: Y ή N |
-| MM-181 | Πρέπει να μείνει τουλάχιστον ένας ενεργός διαχειριστής |
+| MM-181 | Πρέπει να μείνει τουλάχιστον ένας ενεργός διαχειριστής με κωδικό του μαγαζιού |
 | MM-182 | Υπάρχει ήδη χρήστης |
 | MM-183 | Το |
 | MM-184 | Το<br>Το δελτίο<br>Το δελτίο είναι άλλου πελάτη ή προμηθευτή<br>Από το |
@@ -2519,5 +2691,9 @@ form). UTF-8: run by INSTALL.sql, or by the build scripts with NLS_LANG ...AL32U
 | MM-315 | Βάρος από 0,005 έως 30 κιλά |
 | MM-316 | Η ζυγαριά: γραμμάρια από 0 έως 100000 |
 | MM-317 | Δεν βρέθηκε η κάρτα |
+| MM-591 | Κωδικός: MM (του μαγαζιού) ή BANK (του bank)<br>Ο |
+| MM-592 | Ο κωδικός του |
+| MM-593 | Με κωδικό του μαγαζιού: δώσε και τον κωδικό |
+| MM-610 | Τα λίτρα και η τιμή ενός ανεφοδιασμού είναι της αντλίας |
 
-_Φτιάχτηκε στις 08/12/2026._
+_Φτιάχτηκε στις 10/12/2026._

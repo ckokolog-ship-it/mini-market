@@ -479,3 +479,44 @@ ul.k-lines button { font-size: 1rem; padding: 8px 12px; }
 .parts ul.cars button { margin-left: .5em; padding: 0 .5em; }
 .parts h3 { margin: .8em 0 .2em; font-size: 1em; }
 #part-cars details, .parts details.fit-add { margin-top: .5em; }
+
+/* the fuels: the pumps (on the till and on #/fuel), the tanks with their gauge */
+.pumps-head { justify-content: space-between; align-items: center; }
+.pumps-head h2 { margin: 0; }
+.pump-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 8px 0; align-items: start; }
+.pump { border: 2px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); }
+.pump.off { opacity: .55; }
+.pump-flowing { border-color: var(--accent); }
+.pump-bill { display: flex; gap: 6px; align-items: stretch; }
+.pump.pump-due { border-color: var(--bad); }
+.pump-head { display: flex; align-items: baseline; gap: 8px; }
+.pump-no { font-size: 26px; line-height: 1; }
+.pump-state { margin-left: auto; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.pump-flowing .pump-state { color: var(--accent); }
+.pump-flow { border-left: 6px solid var(--fuel); padding-left: 8px; }
+.pump-fuel { font-weight: 600; }
+.pump-amount { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pump-litres { font-variant-numeric: tabular-nums; color: var(--muted); }
+.pump-pay { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border-left: 6px solid var(--fuel);
+            text-align: left; padding: 8px 10px; font-variant-numeric: tabular-nums; }
+button.pump-pay { cursor: pointer; animation: pump-blink 1.2s ease-in-out infinite alternate; }
+.pump-pay strong { font-size: 20px; }
+.pump-pay.is-in { opacity: .7; border: 1px dashed var(--line); border-left: 6px solid var(--fuel); border-radius: 8px; }
+.pump-off { align-self: center; }
+.pump-start { gap: 6px; }
+.pump-start select { flex: 1; min-width: 0; }
+@keyframes pump-blink { from { background: var(--panel); } to { background: var(--row); } }
+@media (prefers-reduced-motion: reduce) { button.pump-pay { animation: none; } }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; }
+.tank-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.tank { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.tank.low { border-color: var(--bad); }
+.tank.off { opacity: .55; }
+.tank-book { font-size: 20px; font-variant-numeric: tabular-nums; }
+.gauge { position: relative; height: 16px; border-radius: 8px; background: var(--row); overflow: hidden; border: 1px solid var(--line); }
+.gauge-fill { height: 100%; }
+.gauge-min { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--bad); }
+.badge.bad { background: var(--bad); color: #fff; border-radius: 10px; padding: 0 8px; font-size: 12px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 14px; padding: 2px 4px 2px 10px; }
+.pumps-page .pump-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.pumps-page .pump-no { font-size: 34px; }

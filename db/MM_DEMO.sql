@@ -410,4 +410,7 @@ end;
 -- the cafe: its items, buttons, options and recipes (also on its own, on a database that works already)
 @@MM_DEMO_CAFE.sql
 
+-- the fuels: the pumps, the tanks, a delivery (also on its own, on a database that works already)
+@@MM_DEMO_FUEL.sql
+
 commit;

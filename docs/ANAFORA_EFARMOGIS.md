@@ -21,6 +21,8 @@
 | **Ταμείο** `POS` | `#/pos` | `MM_POS` | W | W | ενέργεια `OPEN_Z` Άνοιγμα Ζ (W/W)<br>ενέργεια `CLOSE_Z` Κλείσιμο Ζ (W/W)<br>ενέργεια `CASH` Μετρητά μέσα και έξω (W/W)<br>ενέργεια `VOID` Ακύρωση απόδειξης (W/W)<br>ενέργεια `PRIZE` Κέρδος σκρατς (W/W)<br>ενέργεια `WAREHOUSE` Αποθήκη του ταμείου (N/W)<br>ενέργεια `SETTINGS` Κεφαλίδα και υποσέλιδο αποδείξεων (N/W) |
 | **Αυτόματα ταμεία** `SCO_MONITOR` | `#/sco` |  | W | W | ενέργεια `CLEAR` Έγκριση ειδοποίησης (W/W)<br>ενέργεια `POWER` Άνοιγμα και κλείσιμο (W/W)<br>ενέργεια `SIM` Προσομοίωση (N/W) |
 | **Βάρδιες** `SHIFTS` | `#/shifts` |  | W | W | ενέργεια `START` Έναρξη βάρδιας (W/W)<br>ενέργεια `END_ANY` Τέλος βάρδιας άλλου (N/W) |
+| **Αντλίες και δεξαμενές** `PUMPS` | `#/pumps` |  | W | W |  |
+| **Καύσιμα** `FUEL` | `#/fuel` |  | W | W | ενέργεια `PRICE` Αλλαγή τιμών (N/W)<br>ενέργεια `STOCK` Παραλαβές και μετρήσεις (W/W)<br>ενέργεια `SETUP` Αντλίες και δεξαμενές (N/W) |
 | **Κουμπιά ταμείου** `TILES` | `#/tiles` |  | N | W | ενέργεια `PLU` Σύντομοι κωδικοί (PLU) (N/W) |
 | **Παραγγελίες** `ORDERS` | `#/orders` |  | W | W | ενέργεια `CONFIRM` Επιβεβαίωση (W/W)<br>ενέργεια `CANCEL` Ακύρωση (W/W)<br>ενέργεια `NOTE` Δελτίο αποστολής (N/W) |
 | **Διανομές** `DELIVERIES` | `#/deliveries` |  | N | W | ενέργεια `VEHICLES` Αυτοκίνητα (N/W) |
@@ -98,6 +100,7 @@ The endpoints (JSON). Dates in and out as YYYY-MM-DD; a period: ?from=&to= (from
 
 ```
   POST /api/auth/login {username, password}  its token (12 hours), role       (anyone)
+                                             (a user of the bank: its password asked of the bank)
   POST /api/auth/logout   GET /api/auth/me   the end of the session; who it is
   GET /api/auth/rights                       its menu and its rights (Rights: every call is checked by them)
   /api/health                                the service and its database   (anyone)
@@ -107,7 +110,7 @@ The endpoints (JSON). Dates in and out as YYYY-MM-DD; a period: ?from=&to= (from
   /api/suppliers?q=   /api/suppliers/{id}    the suppliers; one with its balance
   /api/ledger/{item|customer|supplier}/{id}  a ledger (MM_LEDGER): carry-over, moves, totals;
                                              with ?limit=&offset= a page of its moves, its carry_in, carry_out
-  /api/reports/sales   /api/reports/vat   /api/reports/min-stock
+  /api/reports/sales   /api/reports/vat   /api/reports/z   /api/reports/min-stock
   /api/scratch/...                           the scratch tickets in packs: see Scratch (MANAGER)
   /api/warehouses                            the warehouses (the main one first), what each has; an item: its
                                              stock in each. POST /api/warehouses {code, name}, /api/warehouses/{id}
@@ -116,10 +119,12 @@ The endpoints (JSON). Dates in and out as YYYY-MM-DD; a period: ?from=&to= (from
                                              what the central store has; its drafts DEN. POST .../min
                                              {code, min} (0: none), POST .../transfer: what is missing,
                                              a draft DEN from the central store (MANAGER)
-  /api/users   POST /api/users {username, full_name, role, password, warehouse_id, register_id}
-  POST /api/users/{id} {full_name, role, active, password, unlock, warehouse_id, register_id}
+  /api/users   POST /api/users {username, full_name, role, password, auth, warehouse_id, register_id}
+  POST /api/users/{id} {full_name, role, active, password, auth, unlock, warehouse_id, register_id}
                                              the users and where each works: its store, its register
-                                             (mm_auth.set_place; the till: mm_auth.may_use) (ADMIN)
+                                             (mm_auth.set_place; the till: mm_auth.may_use) (ADMIN);
+                                             auth: MM its password of the shop, BANK that of the bank
+                                             (shared users: Api.login asks the bank)
   /api/audit?from=&to=&user=&action=&q=&limit=&offset=   the history of what was done and the logins
                                              (MM_AUDIT_ALL), the newest first (AUDIT)
   /api/expiry?days=   POST /api/expiry/withdraw   the goods expiring, expired; one taken out (Expiry.java)
@@ -311,6 +316,29 @@ The expiry of the goods (λήξεις): the date of each line of goods received 
                                               each document, its customer, how many)
 ```
 
+### Fuel.java
+
+The fuels (db/MM_FUEL.sql, the page #/fuel, FUEL; the pumps on the till, POS): the prices per litre, the tanks with their litres by the book, the pumps and what flows from them (simulated), the deliveries into the tanks, their measurements and the reconciliation, the sales of the pumps. A pump: {id, pump_no, name, active, state idle|flowing|due, nozzles: [{id, nozzle_no, tank_id, tank, item_id, code, fuel, color, price, totalizer}], flowing: {id, nozzle_no, fuel, color, price, litres, amount, preset_amount, preset_litres, started_at} or null, due: [{id, nozzle_no, fuel, color, price, litres, amount, state D (to be paid) | R (in a receipt), ended_at, register_id}]}.
+
+```
+  GET  /api/fuel                          {fuels, tanks, pumps}: all of it, as the page shows it
+  GET  /api/fuel/pumps                    {pumps, tanks}: now (the till and #/pumps ask every second or so; FUEL, POS or PUMPS)
+  GET  /api/fuel/moves?days=30            {deliveries, dips, prices}: of the last days
+  GET  /api/fuel/reconcile?days=60&amp;tank=  {rows}: each measurement against the one before it
+  GET  /api/fuel/report?from=&amp;to=         {fuels, nozzles, offs}: the fills of the days (today: none given)
+  POST /api/fuel/prices                   {item_id, price}: the price per litre from now        (FUEL.PRICE)
+  POST /api/fuel/fuels                    {item (its code), price, color, sort_no}: an item in litres a fuel (FUEL.SETUP)
+  POST /api/fuel/tanks                    {id, code, name, item_id, capacity, min_level, active}  (FUEL.SETUP)
+  POST /api/fuel/pumps                    {id, pump_no, name, active}                            (FUEL.SETUP)
+  POST /api/fuel/pumps/{id}/nozzles       {nozzle_no, tank_id}: its tank (null: out)              (FUEL.SETUP)
+  POST /api/fuel/deliveries               {tank_id, litres, doc_id, note}                        (FUEL.STOCK)
+  POST /api/fuel/dips                     {tank_id, litres, water_mm, note}                      (FUEL.STOCK)
+  POST /api/fuel/pumps/{id}/start         {nozzle_no, amount | litres, rate, target}: a car (simulated)  (POS)
+  POST /api/fuel/pumps/{id}/stop          the nozzle hung up now                                  (POS)
+  POST /api/fuel/fills/{id}/off           {note}: the car left without paying                     (POS)
+  POST /api/pos/{register}/fuel           {fill_id}: a fill into the receipt (Pos)
+```
+
 ### Geo.java
 
 An address to its point on the map (the deliveries: the pin of an order), through Nominatim of OpenStreetMap, from this server (the pages speak only to it): its usage policy kept -- one search a second at most, a name of this application, the answers kept a while (the same street asked again: no new search). MM_GEOCODE_URL: the search (by default https://nominatim.openstreetmap.org/search; "off": none, 503).
@@ -321,7 +349,7 @@ An address to its point on the map (the deliveries: the pin of an order), throug
 
 ### Gl.java
 
-The documents into the general ledger (γενική λογιστική) of the bank: each invoice and credit note, each Z of retail receipts, each receipt and payment an entry there, through its REST (/api/ledger/entries of bk-api), once (its source MM:TPY:15 ...: the ledger gives back the entry it has, if asked again). What goes and its lines: the views of db/MM_GL.sql, from the rules MM_GL_MAP (the accounts, the journals, the VAT codes of the ledger). The account of the ledger (never in git): the file MM_GL_CONFIG (default gl.properties in the folder of the service): url (of bk-api, e.g. http://localhost:8081), user and password (a MANAGER of the bank), company (the id of the company in the ledger). Without it nothing is sent.
+The documents into the general ledger (γενική λογιστική) of the bank: each invoice and credit note, each Z of retail receipts, each receipt and payment an entry there, through its REST (/api/ledger/entries of bk-api), once (its source MM:TPY:15 ...: the ledger gives back the entry it has, if asked again). What goes and its lines: the views of db/MM_GL.sql, from the rules MM_GL_MAP (the accounts, the journals, the VAT codes of the ledger). The account of the ledger (never in git): the file MM_GL_CONFIG (default gl.properties in the folder of the service): url (of bk-api, e.g. http://localhost:8081), user and password (a MANAGER of the bank), company (the id of the company in the ledger). The password sealed, "enc:..." (Seal: its key in a file apart), as api/erp_link.sh writes it; as it is: still read, with a warning. Without it nothing is sent.
 
 ```
   GET  /api/gl                        configured or not; what is to be done (SEND, REVERSE); the last sent
@@ -460,6 +488,8 @@ The till of the pages (as the form MM_POS): a register by its code, its Z, the d
   POST /api/pos/{register}/lines/{id} {qty}  the quantity of a line (0: the line out)
   POST /api/pos/{register}/void              the draft out (an order in it: open again)
   POST /api/pos/{register}/order {id}        an order (Orders), all of its lines, into the receipt
+  POST /api/pos/{register}/fuel {fill_id}    a fill of a pump (Fuel), its litres at its price per litre, into the
+                                             receipt (a line with fill_id: its litres and price do not change)
   GET  /api/pos/{register}/receipt/{id}      a receipt of the register to print (80 mm): the header and
                                              the footer of the shop, its lines, its VAT, the PINs of
                                              its cards sold today (each print in MM_PIN_LOG, by whom)
@@ -767,6 +797,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_expiry.py` (5) | the expiry of the goods (MM_DOC_LINE.EXPIRES, mm_core.set_expiry, the view MM_EXPIRY; the REST of Expiry.java and the lines of Docs.java): an item received three times with dates, what is left of each by FIFO as it is sold, taken out, received again without a date; expired and expiring in N days; one taken out of the stock; what is refused. |
 | `test_fifo.py` (2) | FIFO (MM_FIFO, MM_FIFO_OUT, mm_core.stock_move and fifo_rebuild, the views MM_FIFO_VALUE and MM_MOVE_COST): an item of its own bought twice at two costs, sold (the oldest first), the sale cancelled (its layers back), sold beyond its stock (a shortage at the cost of the item), bought again (the shortage filled first), the receipt cancelled; a return of a customer; built again from the moves, the same; MM_CHECK FIFO. |
 | `test_forms.py` (35) | the forms of forms/mkforms.py, without the Forms: |
+| `test_fuel.py` (5) | the fuels (db/MM_FUEL.sql, Fuel.java, the pumps on the till, the page #/fuel) in a live database and a mm-api of the tests. |
 | `test_gl.py` (4) | the documents into the general ledger of the bank (db/MM_GL.sql, mm-api Gl.java): the rules (MM_GL_MAP), the entry of each kind (an invoice on credit, a purchase paid by cash, the receipts of a Z, a receipt of money), balanced with the VAT the ledger adds; sent through the REST to a little ledger (fake_ledger.py): once, again with the one it has, the reversal of what was cancelled after; who may. |
 | `test_k3s.py` (7) | mm-api in k3s (k3s/): the scripts parse; the manifest has the image of the nodes, its password from a Secret (never in the repo), no wallet, the port 8300 outside, no token of Kubernetes; myDATA sent by one mm-api at a time (the turn of MyData). Runs everywhere. |
 | `test_kits.py` (5) | baskets and sets (kits) in MM_CORE: what one has, made before (assemble_kit) or sold before they are made (post_doc: the ready ones first, the rest from the components), the cancel back exactly. |
@@ -792,6 +823,7 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_sco.py` (18) | the self-checkouts (db/MM_SCO.sql) in a live database. |
 | `test_scratch.py` (1) | the scratch tickets in packs (MM_SCRATCH_GAME, mm_core.load_pack, scratch_prize; the REST of Scratch.java and the till): a game and its item; a pack loaded from the barcode of one of its tickets (game 4 digits, pack 7, ticket 3): its tickets as serials, the stock; at the till a scan sells that very ticket, a second scan says it is sold; a prize paid from the drawer; what is refused. |
 | `test_serials.py` (11) | the cards of mobile phones (items with serial numbers) in MM_CORE, and their PINs (MM_PIN, encrypted). Needs EXECUTE on DBMS_CRYPTO (db/GRANT_CRYPTO.sql). |
+| `test_shared_users.py` (2) | the shared users of the shop and the bank (db/MM_AUTH.sql AUTH, mm-api Api.login): a user whose password is that of the bank (the user of the same name there, a little bank: fake_ledger.py) logs in through the bank, its session there ended at once; a wrong password, a locked one, the bank down; never through mm_auth.login (the forms); its password not changed here; back to a password of the shop; an administrator with a password of the shop always left. |
 | `test_shelf.py` (3) | the shelf labels to print again (db/MM_SHELF.sql, Labels.java, the page #/labels) in a live database and a mm-api of the tests. |
 | `test_shift.py` (3) | the shifts of the cashiers (db/MM_SHIFT.sql, Shift.java, the pages #/shifts and #/reports/shifts) in a live database and a mm-api of the tests. |
 | `test_suggest.py` (4) | the order proposal (db/MM_SUGGEST.sql, Suggest.java, the page #/order-suggest) in a live database and a mm-api of the tests. |
@@ -800,5 +832,6 @@ The pages of the shop (step 8): index.html, app.js, codes.js (the barcodes and Q
 | `test_variants.py` (5) | clothes and shoes: a model and its variants (a colour and/or a size), each an item of its own; the model is not sold, counted, reserved or put in a basket; its price goes to its variants; a promotion on the model holds for its variants. |
 | `test_warehouse.py` (4) | the warehouses (MM_WAREHOUSE; the warehouse of each move, layer of FIFO, document, register; mm_core.new_doc, stock_move, main_warehouse; the view MM_WAREHOUSE_STOCK; MM_CHECK FIFO_WH): the main one; a second one; a receipt into each, a sale from each (its register): the stock and the layers of each apart; FIFO built again, the same; what is refused. |
 | `test_web.py` (2) | the pages of the mini market (api/src/main/resources/web) in a real browser: the jar of test_api.py, its manager and cashier; tests/web_check.js with Playwright (Chromium). |
+| `test_web_menu.py` (1) | every screen of MM_RIGHTS with a page (its route, db/MM_RIGHTS.sql scr) is in the menu of the web (MENU of app.js): the menu shows only the routes it knows, so a page left out of MENU is never in the menu (as Λογιστικοποίηση and Ώρες στη μισθοδοσία once were). No database needed. |
 
-_Φτιάχτηκε στις 08/12/2026._
+_Φτιάχτηκε στις 10/12/2026._

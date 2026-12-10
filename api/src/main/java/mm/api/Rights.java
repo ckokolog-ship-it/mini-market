@@ -128,6 +128,13 @@ final class Rights {
                 case "order-suggest" -> need(u, "ORDER_SUGGEST", null, "R");
                 case "labels" -> need(u, "LABELS", null, "R");
                 case "parts" -> need(u, "PARTS", null, "R");
+                case "fuel" -> {
+                    if (n == 2 && "pumps".equals(p[1])) {
+                        needAny(u, "FUEL", "POS", "PUMPS");         // (the pumps on the till, the page of the pumps)
+                    } else {
+                        need(u, "FUEL", null, "R");
+                    }
+                }
                 case "cars" -> need(u, "PARTS", null, "R");
                 case "shifts" -> need(u, "SHIFTS", null, "R");
                 case "reports" -> {
@@ -185,6 +192,21 @@ final class Rights {
             case "order-suggest" -> need(u, "ORDER_SUGGEST", "ORDER", "W");
             case "labels" -> need(u, "LABELS", null, "W");
             case "parts" -> need(u, "PARTS", "EDIT", "W");
+            case "fuel" -> {
+                String what = n > 1 ? p[1] : "";
+                if (n == 4 && ("pumps".equals(what) && ("start".equals(p[3]) || "stop".equals(p[3]))
+                        || "fills".equals(what) && "off".equals(p[3]))) {
+                    if (!may(u, "PUMPS", null, "W")) {              // the forecourt: the page of the pumps, or the till
+                        need(u, "POS", null, "W");
+                    }
+                } else {
+                    need(u, "FUEL", switch (what) {
+                        case "prices" -> "PRICE";
+                        case "deliveries", "dips" -> "STOCK";
+                        default -> "SETUP";                          // fuels, tanks, pumps, nozzles
+                    }, "W");
+                }
+            }
             case "cars" -> need(u, "PARTS", "EDIT", "W");
             case "shifts" -> need(u, "SHIFTS", "start".equals(a2) ? "START" : null, "W");   // (another's end: END_ANY, in Shift)
             case "bank-stmt" -> {
