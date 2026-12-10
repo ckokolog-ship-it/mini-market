@@ -130,7 +130,7 @@ final class Rights {
                 case "parts" -> need(u, "PARTS", null, "R");
                 case "fuel" -> {
                     if (n == 2 && "pumps".equals(p[1])) {
-                        needAny(u, "FUEL", "POS");                  // (the pumps on the till)
+                        needAny(u, "FUEL", "POS", "PUMPS");         // (the pumps on the till, the page of the pumps)
                     } else {
                         need(u, "FUEL", null, "R");
                     }
@@ -196,7 +196,9 @@ final class Rights {
                 String what = n > 1 ? p[1] : "";
                 if (n == 4 && ("pumps".equals(what) && ("start".equals(p[3]) || "stop".equals(p[3]))
                         || "fills".equals(what) && "off".equals(p[3]))) {
-                    need(u, "POS", null, "W");                       // the forecourt: the cashier at the till
+                    if (!may(u, "PUMPS", null, "W")) {              // the forecourt: the page of the pumps, or the till
+                        need(u, "POS", null, "W");
+                    }
                 } else {
                     need(u, "FUEL", switch (what) {
                         case "prices" -> "PRICE";

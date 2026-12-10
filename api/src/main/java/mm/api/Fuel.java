@@ -16,7 +16,7 @@ import java.util.Map;
  *
  * <pre>
  *   GET  /api/fuel                          {fuels, tanks, pumps}: all of it, as the page shows it
- *   GET  /api/fuel/pumps                    {pumps}: the pumps now (the till asks every second or so; FUEL or POS)
+ *   GET  /api/fuel/pumps                    {pumps, tanks}: now (the till and #/pumps ask every second or so; FUEL, POS or PUMPS)
  *   GET  /api/fuel/moves?days=30            {deliveries, dips, prices}: of the last days
  *   GET  /api/fuel/reconcile?days=60&amp;tank=  {rows}: each measurement against the one before it
  *   GET  /api/fuel/report?from=&amp;to=         {fuels, nozzles, offs}: the fills of the days (today: none given)
@@ -52,8 +52,8 @@ final class Fuel {
         }
         if (p.length == 2) {
             switch (p[1]) {
-                case "pumps" -> {
-                    return Map.of("pumps", pumps(c));
+                case "pumps" -> {                   // (and the tanks: their litres fall as the pumps flow)
+                    return Map.of("pumps", pumps(c), "tanks", tanks(c));
                 }
                 case "moves" -> {
                     int days = Http.number(q, "days", 30, 1, 3660);

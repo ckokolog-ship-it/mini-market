@@ -21,6 +21,7 @@
 | **Ταμείο** `POS` | `#/pos` | `MM_POS` | W | W | ενέργεια `OPEN_Z` Άνοιγμα Ζ (W/W)<br>ενέργεια `CLOSE_Z` Κλείσιμο Ζ (W/W)<br>ενέργεια `CASH` Μετρητά μέσα και έξω (W/W)<br>ενέργεια `VOID` Ακύρωση απόδειξης (W/W)<br>ενέργεια `PRIZE` Κέρδος σκρατς (W/W)<br>ενέργεια `WAREHOUSE` Αποθήκη του ταμείου (N/W)<br>ενέργεια `SETTINGS` Κεφαλίδα και υποσέλιδο αποδείξεων (N/W) |
 | **Αυτόματα ταμεία** `SCO_MONITOR` | `#/sco` |  | W | W | ενέργεια `CLEAR` Έγκριση ειδοποίησης (W/W)<br>ενέργεια `POWER` Άνοιγμα και κλείσιμο (W/W)<br>ενέργεια `SIM` Προσομοίωση (N/W) |
 | **Βάρδιες** `SHIFTS` | `#/shifts` |  | W | W | ενέργεια `START` Έναρξη βάρδιας (W/W)<br>ενέργεια `END_ANY` Τέλος βάρδιας άλλου (N/W) |
+| **Αντλίες και δεξαμενές** `PUMPS` | `#/pumps` |  | W | W |  |
 | **Καύσιμα** `FUEL` | `#/fuel` |  | W | W | ενέργεια `PRICE` Αλλαγή τιμών (N/W)<br>ενέργεια `STOCK` Παραλαβές και μετρήσεις (W/W)<br>ενέργεια `SETUP` Αντλίες και δεξαμενές (N/W) |
 | **Κουμπιά ταμείου** `TILES` | `#/tiles` |  | N | W | ενέργεια `PLU` Σύντομοι κωδικοί (PLU) (N/W) |
 | **Παραγγελίες** `ORDERS` | `#/orders` |  | W | W | ενέργεια `CONFIRM` Επιβεβαίωση (W/W)<br>ενέργεια `CANCEL` Ακύρωση (W/W)<br>ενέργεια `NOTE` Δελτίο αποστολής (N/W) |
@@ -321,7 +322,7 @@ The fuels (db/MM_FUEL.sql, the page #/fuel, FUEL; the pumps on the till, POS): t
 
 ```
   GET  /api/fuel                          {fuels, tanks, pumps}: all of it, as the page shows it
-  GET  /api/fuel/pumps                    {pumps}: the pumps now (the till asks every second or so; FUEL or POS)
+  GET  /api/fuel/pumps                    {pumps, tanks}: now (the till and #/pumps ask every second or so; FUEL, POS or PUMPS)
   GET  /api/fuel/moves?days=30            {deliveries, dips, prices}: of the last days
   GET  /api/fuel/reconcile?days=60&amp;tank=  {rows}: each measurement against the one before it
   GET  /api/fuel/report?from=&amp;to=         {fuels, nozzles, offs}: the fills of the days (today: none given)

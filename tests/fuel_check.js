@@ -88,6 +88,25 @@ async function login(browser, user) {
   await page.waitForSelector('#fuel-report table');
   ok((await page.textContent('#fuel-report')).includes('Test fuel'), 'the sales of today: the fuel');
   ok(page.errors.length === 0, 'no errors on the page: ' + page.errors.join(' | '));
+  // the page of the pumps and the tanks: live; a fill paid into the receipt of the register chosen there
+  await page.goto(BASE + '/web/#/pumps');
+  await page.waitForSelector('.pumps-page .pump[data-pump="98"]');
+  await page.waitForSelector('#pumps-tanks .tank[data-tank="TST1"] .gauge-fill');
+  ok(true, 'the pumps and the tanks on one page');
+  await page.selectOption('select[name=pumps_register]', 'TST');
+  const pc = '.pumps-page .pump[data-pump="98"]';
+  const before = await page.textContent('#pumps-tanks .tank[data-tank="TST1"] .tank-book');
+  await page.fill(`${pc} input[name=preset]`, '2');
+  await page.click(`${pc} .pump-start button`);
+  await page.waitForSelector(`${pc} button.pump-pay`, { timeout: 30000 });
+  const after = await page.textContent('#pumps-tanks .tank[data-tank="TST1"] .tank-book');
+  ok(after !== before, `the tank, live: ${before} -> ${after}`);
+  await page.click(`${pc} button.pump-pay`);
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('του ταμείου TST'));
+  await page.waitForSelector(`${pc} .pump-pay.is-in`);
+  ok(true, 'into the receipt of the register TST');
+  if (SHOTS) await page.screenshot({ path: SHOTS + '/fuel-pumps-page.png', fullPage: true });
+  ok(page.errors.length === 0, 'no errors on the page of the pumps: ' + page.errors.join(' | '));
   // the manager: a price per litre
   const m = await login(browser, MGR);
   await m.goto(BASE + '/web/#/fuel');

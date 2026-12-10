@@ -518,3 +518,5 @@ button.pump-pay { cursor: pointer; animation: pump-blink 1.2s ease-in-out infini
 .gauge-min { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--bad); }
 .badge.bad { background: var(--bad); color: #fff; border-radius: 10px; padding: 0 8px; font-size: 12px; }
 .chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 14px; padding: 2px 4px 2px 10px; }
+.pumps-page .pump-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.pumps-page .pump-no { font-size: 34px; }
