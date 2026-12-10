@@ -72,7 +72,7 @@ async function login(browser, user) {
   await page.goto(BASE + '/web/#/fuel');
   await page.waitForSelector('.tank[data-tank="TST1"]');
   ok((await page.textContent('.tank[data-tank="TST1"]')).includes('98/1'), 'the tank: its pump and nozzle');
-  ok(await page.$eval('.tank[data-tank="TST1"] .gauge-fill', (e) => e.getBoundingClientRect().width) > 20, 'the gauge of the tank: drawn');
+  ok(await page.$eval('.tank[data-tank="TST1"] .gauge-fill', (e) => e.getBoundingClientRect().height) > 20, 'the cylinder of the tank: drawn');
   ok(await page.locator('button:has-text("Αλλαγή")').count() === 0, 'the cashier: no change of the prices');
   ok(await page.locator('#fuel-setup').count() === 0, 'the cashier: no settings');
   await page.selectOption('select[name=dip_tank]', { label: await page.$eval('select[name=dip_tank]', (s) => [...s.options].find((o) => o.text.startsWith('TST1')).text) });
@@ -98,13 +98,13 @@ async function login(browser, user) {
   const before = await page.textContent('#pumps-tanks .tank[data-tank="TST1"] .tank-book');
   await page.fill(`${pc} input[name=preset]`, '2');
   await page.click(`${pc} .pump-start button`);
-  await page.waitForSelector(`${pc} button.pump-pay`, { timeout: 30000 });
+  ok(await page.isChecked('input[name=pumps_pay]'), 'the page: a fill into the receipt by itself');
+  // the fill ends: into the receipt of the register TST by itself, no button
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('του ταμείου TST'), null, { timeout: 30000 });
+  await page.waitForSelector(`${pc} .pump-pay.is-in`);
+  ok(true, 'by itself into the receipt of the register TST: ' + await page.textContent('#toast'));
   const after = await page.textContent('#pumps-tanks .tank[data-tank="TST1"] .tank-book');
   ok(after !== before, `the tank, live: ${before} -> ${after}`);
-  await page.click(`${pc} button.pump-pay`);
-  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('του ταμείου TST'));
-  await page.waitForSelector(`${pc} .pump-pay.is-in`);
-  ok(true, 'into the receipt of the register TST');
   if (SHOTS) await page.screenshot({ path: SHOTS + '/fuel-pumps-page.png', fullPage: true });
   ok(page.errors.length === 0, 'no errors on the page of the pumps: ' + page.errors.join(' | '));
   // the manager: a price per litre

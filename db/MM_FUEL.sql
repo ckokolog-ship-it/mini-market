@@ -282,8 +282,11 @@ create or replace package body mm_fuels as
   end;
 
   -- ---------------------------------------------------------------------------------------------
+  -- the seconds since a time of the fuels. The times are timestamps without a zone, in the time of the server
+  -- (systimestamp stored); compared with systimestamp as it is, Oracle would read them in the time zone of the
+  -- session, and a session in another zone (the application server's) would see a fill hours away: cast first
   function secs(p_from timestamp) return number is
-    d interval day(9) to second(6) := systimestamp - p_from;
+    d interval day(9) to second(6) := cast(systimestamp as timestamp) - p_from;
   begin
     return extract(day from d) * 86400 + extract(hour from d) * 3600 + extract(minute from d) * 60
            + extract(second from d);
@@ -406,7 +409,7 @@ create or replace package body mm_fuels as
   procedure tick is
   begin
     for f in (select * from mm_fuel_fill
-              where status = 'F' and started_at + numtodsinterval(target / rate, 'SECOND') <= systimestamp
+              where status = 'F' and started_at + numtodsinterval(target / rate, 'SECOND') <= cast(systimestamp as timestamp)
               order by id for update skip locked) loop
       finish(f, f.target);
     end loop;

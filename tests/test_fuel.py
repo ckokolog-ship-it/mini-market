@@ -147,6 +147,29 @@ def test_a_fill_paid_at_the_till(fuel):
     db.commit()
 
 
+def test_a_session_in_another_time_zone(fuel):
+    """the times of the fuels are in the time of the server: a session in another zone (the application server's)
+    sees a fill flow as it flows, not hours ahead (all of it at once) nor hours behind (nothing, for hours)"""
+    db, ids, k = fuel
+    zone = db.one('select sessiontimezone from dual')[0]
+    try:
+        for tz in ('+09:00', '-09:00'):
+            db.cur.execute(f"alter session set time_zone = '{tz}'")
+            f = fu(db, 'start_fill', k['pump'], 1, None, None, 40, 2)
+            time.sleep(0.6)
+            now = fu(db, 'litres_now', f, rtype=float)
+            assert 0.5 < now < 5, (tz, now)
+            fp(db, 'tick')
+            assert state(db, f)[0] == 'F', tz                                              # (not ended)
+            fp(db, 'stop_pump', k['pump'])
+            s, litres, _ = state(db, f)
+            assert s == 'D' and 0.5 < litres < 5, (tz, s, litres)
+            fp(db, 'drive_off', f, 'test: another time zone')
+    finally:
+        db.cur.execute(f"alter session set time_zone = '{zone}'")
+    db.commit()
+
+
 def test_the_reconciliation(fuel):
     db, ids, k = fuel
     sold = db.one("select sum(litres) from mm_fuel_fill where nozzle_id = :z and status in ('D', 'O')", z=k['noz'])[0]

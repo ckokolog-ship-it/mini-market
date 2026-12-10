@@ -3108,12 +3108,16 @@ function pumpCard(pm, ops) {
   return card;
 }
 
-// the pumps on the till: asked every second while a car fills, else every 3; gone with the page
-function tillPumps(runPos, onTanks) {
+// the pumps on the till: asked every second while a car fills, else every 3; gone with the page. payKey: where
+// the choice "a fill that ends: into the receipt by itself" is kept (payOn: its default)
+function tillPumps(runPos, onTanks, payKey = 'mm.pumpsPayPos', payOn = false) {
   const mayPump = act('POS') || act('PUMPS');
   const box = el('div', { class: 'panel pumps', hidden: true });
   const auto = el('input', { type: 'checkbox', name: 'pumps_auto', checked: !!store('mm.pumpsAuto', false) });
   auto.addEventListener('change', () => keep('mm.pumpsAuto', auto.checked));
+  const autoPay = el('input', { type: 'checkbox', name: 'pumps_pay', checked: !!store(payKey, payOn) });
+  autoPay.addEventListener('change', () => { keep(payKey, autoPay.checked); if (autoPay.checked) { tried.clear(); poll(); } });
+  const tried = new Set();                                         // (a fill tried once: an error is not repeated)
   let pumps = [];
   let timer = null;
   let shown = false;
@@ -3128,8 +3132,10 @@ function tillPumps(runPos, onTanks) {
   const ops = {
     start: (pm, nozzle, amount) => call(`pumps/${pm.id}/start`, { nozzle_no: nozzle, amount }),
     stop: (pm) => call(`pumps/${pm.id}/stop`, {}),
-    pay: async (d) => {
-      if (await runPos('/fuel', { fill_id: d.id })) { toast(`${d.fuel} ${price3(d.litres)} L στην απόδειξη` + (onTanks ? ' του ταμείου ' + posReg : '')); poll(); }
+    pay: async (d, later) => {
+      const r = await runPos('/fuel', { fill_id: d.id });
+      if (r) { toast(`Αντλία ${d.pump_no || ''}: ${d.fuel} ${price3(d.litres)} L, ${money(d.amount)} € στην απόδειξη` + (onTanks ? ' του ταμείου ' + posReg : '')); if (!later) poll(); }
+      return r;
     },
     off: async (d, pm) => {
       const note = prompt(`Αντλία ${pm.pump_no}: ${d.fuel} ${money(d.amount)} € χωρίς πληρωμή. Σημείωση (π.χ. αριθμός κυκλοφορίας):`);
@@ -3138,7 +3144,8 @@ function tillPumps(runPos, onTanks) {
   };
   const draw = () => {
     box.replaceChildren(el('div', { class: 'row pumps-head' }, el('h2', {}, 'Αντλίες'),
-      mayPump ? el('label', { class: 'check' }, auto, 'Αυτοκίνητα μόνα τους (προσομοίωση)') : null),
+      mayPump ? el('span', { class: 'row' }, el('label', { class: 'check' }, autoPay, 'Χρέωση αυτόματα στο ταμείο'),
+        el('label', { class: 'check' }, auto, 'Αυτοκίνητα μόνα τους (προσομοίωση)')) : null),
     el('div', { class: 'pump-grid' }, pumps.map((pm) => pumpCard(pm, mayPump ? ops : null))));
   };
   // the simulation: now and then a car at a free pump (a random fuel; one in three with a preset)
@@ -3152,6 +3159,19 @@ function tillPumps(runPos, onTanks) {
     const presets = [null, null, 20, 30, 50];
     ops.start(pm, z.nozzle_no, presets[Math.floor(Math.random() * presets.length)]);
   };
+  // a fill that ended: into the receipt by itself (once; another screen may have taken it first)
+  const payDue = async () => {
+    if (!mayPump || !autoPay.checked) return 0;
+    let n = 0;
+    for (const pm of pumps) {
+      for (const d of pm.due) {
+        if (d.state !== 'D' || tried.has(d.id)) continue;
+        tried.add(d.id);
+        if (await ops.pay({ ...d, pump_no: pm.pump_no }, true)) n++;
+      }
+    }
+    return n;
+  };
   const poll = async () => {
     clearTimeout(timer);
     if (!document.body.contains(box) && shown) return;            // (the page left)
@@ -3163,8 +3183,9 @@ function tillPumps(runPos, onTanks) {
     shown = true;
     box.hidden = !pumps.length || box.dataset.off === '1';
     if (pumps.length) draw();
+    const paid = await payDue();
     autoCar();
-    if (document.body.contains(box)) timer = setTimeout(poll, pumps.some((p) => p.flowing) ? 1000 : 3000);
+    if (document.body.contains(box)) timer = setTimeout(poll, paid ? 200 : pumps.some((p) => p.flowing) ? 1000 : 3000);
   };
   return { box, poll, count: () => pumps.length, show: (on) => { box.dataset.off = on ? '' : '1'; box.hidden = !on || !pumps.length; } };
 }
@@ -3174,12 +3195,14 @@ function tillPumps(runPos, onTanks) {
 function tankCard(t) {
   return el('div', { class: 'tank' + (t.low === 'Y' ? ' low' : '') + (t.active === 'Y' ? '' : ' off'), 'data-tank': t.code },
     el('div', { class: 'row' }, el('strong', {}, t.code), el('span', {}, t.fuel), t.low === 'Y' ? el('span', { class: 'badge bad' }, 'χαμηλή') : null),
-    el('div', { class: 'gauge', role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': t.capacity, 'aria-valuenow': t.book, 'aria-label': `${t.code}: ${t.book} από ${t.capacity} λίτρα` },
-      styled(el('div', { class: 'gauge-fill' }), { width: Math.max(0, Math.min(100, t.pct)) + '%', background: t.color }),
-      styled(el('div', { class: 'gauge-min', title: 'Ελάχιστο ' + litres0(t.min_level) + ' L' }), { left: Math.min(100, t.min_level * 100 / t.capacity) + '%' })),
-    el('div', {}, el('strong', { class: 'tank-book' }, litres0(t.book)), ` / ${litres0(t.capacity)} L (${t.pct}%)`),
-    el('div', { class: 'muted' }, t.dip_at ? `Μέτρηση ${day(t.dip_at)}: ${litres0(t.dip_litres)} L` + (t.water_mm ? `, νερό ${t.water_mm} mm` : '') : 'Καμία μέτρηση'),
-    el('div', { class: 'muted' }, t.nozzles ? 'Αντλία/ακροφύσιο: ' + t.nozzles : 'Χωρίς αντλία'));
+    el('div', { class: 'tank-body' },
+      el('div', { class: 'gauge cyl', role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': t.capacity, 'aria-valuenow': t.book, 'aria-label': `${t.code}: ${t.book} από ${t.capacity} λίτρα` },
+        styled(el('div', { class: 'gauge-fill' }), { height: Math.max(0, Math.min(100, t.pct)) + '%', '--fuel': t.color }),
+        styled(el('div', { class: 'gauge-min', title: 'Ελάχιστο ' + litres0(t.min_level) + ' L' }), { bottom: Math.min(100, t.min_level * 100 / t.capacity) + '%' })),
+      el('div', { class: 'tank-info' },
+        el('div', {}, el('strong', { class: 'tank-book' }, litres0(t.book)), el('div', { class: 'muted' }, `από ${litres0(t.capacity)} L (${t.pct}%)`)),
+        el('div', { class: 'muted' }, t.dip_at ? `Μέτρηση ${day(t.dip_at)}: ${litres0(t.dip_litres)} L` + (t.water_mm ? `, νερό ${t.water_mm} mm` : '') : 'Καμία μέτρηση'),
+        el('div', { class: 'muted' }, t.nozzles ? 'Αντλία/ακροφύσιο: ' + t.nozzles : 'Χωρίς αντλία'))));
 }
 
 // the page of the pumps and the tanks (#/pumps, PUMPS): the forecourt on a screen of its own, live (as on the
@@ -3201,7 +3224,7 @@ async function pumpsPage() {
     try {
       return await api(`pos/${encodeURIComponent(pick.value)}${path}`, body);
     } catch (e) { fail(e); return null; }
-  }, (ts) => tanks.replaceChildren(...ts.map(tankCard)));
+  }, (ts) => tanks.replaceChildren(...ts.map(tankCard)), 'mm.pumpsPay', true);
   tp.box.classList.add('pumps-page');
   show(el('h1', {}, 'Αντλίες και δεξαμενές'),
     el('div', { class: 'panel row' }, el('label', {}, 'Η πληρωμή στο ταμείο', pick),
