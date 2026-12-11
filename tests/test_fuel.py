@@ -247,3 +247,43 @@ def test_web_fuel(fuel, api, users):
     assert db.one("select count(*) from mm_fuel_dip d join mm_fuel_tank t on t.id = d.tank_id "
                   "where t.code = 'TST1' and d.note = 'web test'")[0] == 1
     test_core.close_open_z(db, ids['reg'])
+
+
+def test_a_tank_low_told_once(fuel):
+    # below its minimum by the book: one notification TANK to a channel that wants it; again only when above it
+    # (the mm-api of the tests checks too, after each round of its monitor: what is in the outbox counts)
+    db, ids, k = fuel
+    db.cur.callproc('mm_notify.save', ['TSTF_NT', 'Δεξαμενές (test)', 'WEBHOOK', 'http://127.0.0.1:9/x', 'TANK'])
+    db.cur.callproc('mm_notify.save', ['TSTF_NO', 'Μόνο backup (test)', 'WEBHOOK', 'http://127.0.0.1:9/x', 'BACKUP'])
+    db.commit()
+
+    def told(code):
+        db.cur.execute("select o.title, o.body from mm_notify_outbox o join mm_notify_channel c on c.id = o.channel_id "
+                       "where c.code = :c and o.event = 'TANK' and o.title like '%Test tank' order by o.id", c=code)
+        return db.cur.fetchall()
+    try:
+        fu(db, 'low_check')
+        db.commit()
+        assert db.one('select low_told from mm_fuel_tank where id = :t', t=k['tank'])[0] == 'N'
+        fu(db, 'dip', k['tank'], 320)
+        db.commit()
+        fu(db, 'low_check')
+        db.commit()
+        assert told('TSTF_NT') == [('⛽ Χαμηλή δεξαμενή: Test tank', 'Τώρα 320 λίτρα (ελάχιστο 500, χωράει 10.000)')]
+        assert db.one('select low_told from mm_fuel_tank where id = :t', t=k['tank'])[0] == 'Y'
+        fu(db, 'low_check')                                                            # (once)
+        db.commit()
+        assert len(told('TSTF_NT')) == 1 and told('TSTF_NO') == []
+        fu(db, 'deliver', k['tank'], 4000)
+        db.commit()
+        fu(db, 'low_check')
+        db.commit()
+        assert [t for t, _ in told('TSTF_NT')] == ['⛽ Χαμηλή δεξαμενή: Test tank', '✓ Η δεξαμενή γέμισε ξανά: Test tank']
+        assert told('TSTF_NT')[1][1] == 'Τώρα 4.320 λίτρα (ελάχιστο 500, χωράει 10.000)'
+        assert db.one('select low_told from mm_fuel_tank where id = :t', t=k['tank'])[0] == 'N'
+        # a channel cannot want what is not there
+        fails(db, 543, db.cur.callproc, 'mm_notify.save', ['TSTF_NT', 'x', 'WEBHOOK', 'http://127.0.0.1:9/x', 'TANKS'])
+    finally:
+        db.conn.rollback()
+        db.cur.execute("delete from mm_notify_channel where code in ('TSTF_NT', 'TSTF_NO')")
+        db.commit()

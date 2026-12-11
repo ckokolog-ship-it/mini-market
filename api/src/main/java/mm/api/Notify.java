@@ -40,6 +40,14 @@ final class Notify {
     static void tick(Connection c) throws SQLException {
         Db.exec(c, "declare n number; begin n := mm_notify.backup_check; end;");
         c.commit();
+        // the tanks of fuel below their minimum (or above it again)
+        try {
+            Db.exec(c, "declare n number; begin n := mm_fuels.low_check; end;");
+            c.commit();
+        } catch (SQLException e) {
+            c.rollback();
+            System.err.println("== notify tanks: " + e.getMessage());
+        }
         send(c);
     }
 
@@ -83,11 +91,12 @@ final class Notify {
             m.put("topic", url.substring(k + 1));
             m.put("title", title);
             m.put("message", body.isBlank() ? title : body);
-            m.put("priority", "DOWN".equals(event) || "BACKUP".equals(event) && !title.contains("ξανά") ? 4 : 3);
+            m.put("priority", "DOWN".equals(event) || ("BACKUP".equals(event) || "TANK".equals(event)) && !title.contains("ξανά") ? 4 : 3);
             m.put("tags", List.of(switch (event) {
                 case "DOWN" -> "rotating_light";
                 case "UP" -> "white_check_mark";
                 case "BACKUP" -> "floppy_disk";
+                case "TANK" -> "fuelpump";
                 default -> "bell";
             }));
             json = Http.GSON.toJson(m);
@@ -131,7 +140,7 @@ final class Notify {
             Db.exec(c, "begin mm_notify.save(?, ?, ?, ?, ?, ?); end;", Http.text(in, "code", true), Http.text(in, "name", true),
                     Http.text(in, "kind", true), Http.text(in, "url", true),
                     in.get("events") instanceof List<?> l ? String.join(",", l.stream().map(String::valueOf).toList())
-                            : Http.text(in, "events", false) == null ? "DOWN,UP,BACKUP" : Http.text(in, "events", false),
+                            : Http.text(in, "events", false) == null ? "DOWN,UP,BACKUP,TANK" : Http.text(in, "events", false),
                     Boolean.FALSE.equals(active) || "N".equals(active) ? "N" : "Y");
             return get(c);
         }
