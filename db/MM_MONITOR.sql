@@ -133,3 +133,18 @@ begin
   end if;
 end;
 /
+
+-- the services added later, there once (on an install of before too), never over what the page changed:
+-- esoda-exoda (ee-api, 8600) and ranteuou (rv-api, 8700) in the k3s. Their /api/health asks their database
+-- ({"ok":true}, HTTP 200; without it HTTP 500): HTTP
+begin
+  for t in (select 'EE_API' code, 'Έσοδα-έξοδα (ee-api) στο k3s' name,
+                   'http://192.168.178.211:8600/api/health' url, 60 sort_no from dual
+            union all
+            select 'RV_API', 'Ραντεβού (rv-api) στο k3s', 'http://192.168.178.211:8700/api/health', 61 from dual) loop
+    merge into mm_monitor m using (select t.code c from dual) v on (m.code = v.c)
+    when not matched then insert (code, name, url, kind, sort_no, active) values (v.c, t.name, t.url, 'HTTP', t.sort_no, 'Y');
+  end loop;
+  commit;
+end;
+/
