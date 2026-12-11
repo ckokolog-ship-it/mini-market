@@ -5,6 +5,7 @@ HTTP error). The account it accepts: USER, KEY."""
 import http.server
 import re
 import threading
+import time
 import urllib.parse
 
 USER, KEY = 'tst-user', 'tst-key'
@@ -14,6 +15,7 @@ class Aade:
     def __init__(self):
         self.got = []           # (path, headers, body)
         self.mode = 'ok'        # ok, invalid, http500
+        self.delay = 0          # seconds before its answer to SendInvoices (two senders at once)
         self.mark = 400000000000000
         aade = self
 
@@ -28,6 +30,7 @@ class Aade:
                     return self.answer(500, 'Internal Server Error')
                 u = urllib.parse.urlparse(self.path)
                 if u.path == '/SendInvoices':
+                    time.sleep(aade.delay)
                     if aade.mode == 'invalid':
                         return self.answer(200, response(
                             '<errors><error><message>Invalid counterpart vat number</message><code>104</code>'

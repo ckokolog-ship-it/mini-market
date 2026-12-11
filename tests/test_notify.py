@@ -46,6 +46,7 @@ def hook(env):
     db.cur.execute("select name, value from mm_setting where name like 'BACKUP\\_%' escape '\\' or name = 'NOTIFY_BACKUP_STATE'")
     kept = db.cur.fetchall()
     gone()
+    Hook.got.clear()
     yield db, ids, base
     srv.shutdown()
     db.conn.rollback()
@@ -142,7 +143,9 @@ def test_api_sends(hook, api, users, admin):
     get(api, '/api/notify', token='CASHIER', status=403)
     get(api, '/api/notify', status=403)                                         # (the manager: no MONITOR)
     post(api, '/api/notify/send', {}, token='CASHIER', status=403)
-    Hook.got.clear()
+    # (what the tests before queued may be gone already: the monitor of the mm-api sends every 15 seconds, the
+    # first 5 seconds after it starts. Each row goes once, by whoever locks it first: so all that came here since
+    # the start of the module counts, never cleared before this send)
     post(api, '/api/notify/send', {}, token='ADMIN')
     wait(db, ['TSTN_WH', 'TSTN_NT'])
     hooks = sorted((b for p, b in Hook.got if p == '/hook'), key=lambda b: b['event'])
