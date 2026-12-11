@@ -1976,7 +1976,7 @@ function ago(secs) {          // 75 -> 1′ 15″, 7300 -> 2 ώρ. 1′, 90000 -
   return Math.floor(s / 86400) + ' ημ. ' + Math.floor((s % 86400) / 3600) + ' ώρ.';
 }
 // the notifications out of the pages (ειδοποιήσεις): the channels (ntfy: a phone; a web hook) and what was sent
-const NOTIFY_EVENT = { DOWN: 'Έπεσε', UP: 'Επανήλθε', BACKUP: 'Backup', TEST: 'Δοκιμή' };
+const NOTIFY_EVENT = { DOWN: 'Έπεσε', UP: 'Επανήλθε', BACKUP: 'Backup', TANK: 'Δεξαμενές', TEST: 'Δοκιμή' };
 const NOTIFY_STATUS = { P: 'σε αναμονή', S: 'στάλθηκε', F: 'απέτυχε' };
 function notifyBox() {
   const edit = act('MONITOR', 'EDIT');
@@ -1987,10 +1987,10 @@ function notifyBox() {
     kind: el('select', { name: 'nkind' }, el('option', { value: 'NTFY' }, 'ntfy (κινητό)'), el('option', { value: 'WEBHOOK' }, 'Web hook (JSON)')),
     url: el('input', { name: 'nurl', maxlength: 400, inputmode: 'url', placeholder: 'https://ntfy.sh/<ένα δικό σου θέμα>', required: true }),
   };
-  const ev = ['DOWN', 'UP', 'BACKUP'].map((k) => [k, el('input', { type: 'checkbox', name: 'ev_' + k, checked: true })]);
+  const ev = ['DOWN', 'UP', 'BACKUP', 'TANK'].map((k) => [k, el('input', { type: 'checkbox', name: 'ev_' + k, checked: true })]);
   const draw = (r) => {
     box.replaceChildren(el('h2', {}, 'Ειδοποιήσεις εκτός σελίδας'),
-      el('p', { class: 'muted' }, 'Όταν πέσει ή επανέλθει μια υπηρεσία, ή όταν αποτύχει ή παλιώσει το backup, στέλνεται ειδοποίηση στο κινητό (εφαρμογή ntfy, με ένα δικό σου θέμα που δεν το μαντεύει άλλος) ή σε ένα web hook.'),
+      el('p', { class: 'muted' }, 'Όταν πέσει ή επανέλθει μια υπηρεσία, όταν αποτύχει ή παλιώσει το backup, ή όταν μια δεξαμενή καυσίμου πέσει κάτω από το ελάχιστο (και όταν ξαναγεμίσει), στέλνεται ειδοποίηση στο κινητό (εφαρμογή ntfy, με ένα δικό σου θέμα που δεν το μαντεύει άλλος) ή σε ένα web hook.'),
       r.channels.length ? table([['Κανάλι'], ['Είδος'], ['Διεύθυνση', 'hide-phone'], ['Τι στέλνει'], edit ? [''] : null].filter(Boolean),
         r.channels.map((c) => el('tr', { 'data-channel': c.code, class: c.active === 'Y' ? null : 'muted' },
           el('td', {}, c.name, el('div', { class: 'muted' }, c.code)), el('td', {}, c.kind === 'NTFY' ? 'ntfy' : 'web hook'),

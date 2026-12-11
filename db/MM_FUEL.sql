@@ -19,7 +19,23 @@
 -- item comes from the documents (the goods-in note of the delivery, the receipts): a delivery here only says
 -- into which tank it went.
 --
--- The package MM_FUELS (not MM_FUEL, the name of the table). From INSTALL.sql, after MM_CORE. Errors MM-601 .. MM-610.
+-- A tank below its minimum (MIN_LEVEL) by the book: a notification (TANK, MM_NOTIFY.sql) once, and once more when it
+-- is above it again (LOW_CHECK, from mm-api after each round of the monitor; LOW_TOLD: what was told last).
+--
+-- The package MM_FUELS (not MM_FUEL, the name of the table). From INSTALL.sql, after MM_CORE and MM_NOTIFY.
+-- Errors MM-601 .. MM-610.
+
+-- what was told of each tank: Y below its minimum (on a database of before it: added)
+declare
+  n number;
+begin
+  select count(*) into n from user_tab_columns where table_name = 'MM_FUEL_TANK' and column_name = 'LOW_TOLD';
+  if n = 0 then
+    execute immediate q'[alter table mm_fuel_tank add (low_told varchar2(1) default 'N' not null
+      constraint mm_fuel_tank_low_ck check (low_told in ('Y', 'N')))]';
+  end if;
+end;
+/
 
 create or replace view mm_fuel_fill_state as
 select f.*,
@@ -94,6 +110,9 @@ create or replace package mm_fuels as
   function to_receipt(p_fill_id number, p_doc_id number) return number;
   -- the car left without paying: the fill written off (with what happened). MM-610; MM-609 no note
   procedure drive_off(p_fill_id number, p_note varchar2);
+  -- the active tanks with a minimum: below it by the book, a notification TANK (once); above it again, one more.
+  -- A tank another session has locked now waits for the next round. How many notifications
+  function low_check return number;
 end mm_fuels;
 /
 
@@ -515,6 +534,33 @@ create or replace package body mm_fuels as
     s := due(p_fill_id);
     update mm_fuel_fill set status = 'O', doc_line_id = null, note = substr(trim(p_note) || ' (' || nvl(sys_context('userenv', 'client_identifier'), user) || ')', 1, 200)
     where id = p_fill_id;
+  end;
+  function low_check return number is
+    told varchar2(1);
+    b number;
+    n number := 0;
+    function l(x number) return varchar2 is
+    begin
+      return to_char(round(x), 'FM999G999G990', 'nls_numeric_characters='',.''');
+    end;
+  begin
+    for t in (select id, name, min_level, capacity, low_told from mm_fuel_tank where active = 'Y' and min_level > 0) loop
+      b := book(t.id);
+      if (b < t.min_level) <> (t.low_told = 'Y') then
+        begin
+          select low_told into told from mm_fuel_tank where id = t.id for update skip locked;
+        exception
+          when no_data_found then told := null;        -- (locked: the next round)
+        end;
+        if told = t.low_told then
+          n := n + mm_notify.queue('TANK',
+                 case when b < t.min_level then '⛽ Χαμηλή δεξαμενή: ' else '✓ Η δεξαμενή γέμισε ξανά: ' end || t.name,
+                 'Τώρα ' || l(b) || ' λίτρα (ελάχιστο ' || l(t.min_level) || ', χωράει ' || l(t.capacity) || ')');
+          update mm_fuel_tank set low_told = case when b < t.min_level then 'Y' else 'N' end where id = t.id;
+        end if;
+      end if;
+    end loop;
+    return n;
   end;
 end mm_fuels;
 /

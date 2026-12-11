@@ -1,10 +1,11 @@
 -- MM_NOTIFY.sql -- the notifications out of the pages (ειδοποιήσεις): a service down or up again (the events
--- of MM_MONITOR_EVENT), the backup failed or too old (MM_BACKUP_STATE), sent to a phone (ntfy: its topic,
+-- of MM_MONITOR_EVENT), the backup failed or too old (MM_BACKUP_STATE), a tank of fuel below its minimum
+-- or above it again (TANK: mm_fuels.low_check, MM_FUEL.sql), sent to a phone (ntfy: its topic,
 -- e.g. https://ntfy.sh/<a topic of the shop>, or a server of ntfy of the shop) or to any web hook (a JSON
 -- POST). The pages show the same only to whoever is looking at them; these find the manager anywhere.
 --
 -- The channels (MM_NOTIFY_CHANNEL): each with its address and what it wants (DOWN: services down, UP: up
--- again, BACKUP: the backup). What is to be sent (MM_NOTIFY_OUTBOX): a row for each channel, written here
+-- again, BACKUP: the backup, TANK: the tanks of fuel). What is to be sent (MM_NOTIFY_OUTBOX): a row for each channel, written here
 -- (a trigger on MM_MONITOR_EVENT; mm_notify.backup_check), sent by mm-api (Notify.java: the mm-api of the
 -- turn of the monitor, after each round), up to 5 tries.
 --
@@ -16,7 +17,7 @@ create table if not exists mm_notify_channel (
   name        varchar2(100 char)  not null,
   kind        varchar2(7)         default 'NTFY' not null constraint mm_notify_channel_kind_ck check (kind in ('NTFY', 'WEBHOOK')),
   url         varchar2(400)       not null constraint mm_notify_channel_url_ck check (regexp_like(url, '^https?://[^ ]+$')),
-  events      varchar2(30)        default 'DOWN,UP,BACKUP' not null,
+  events      varchar2(30)        default 'DOWN,UP,BACKUP,TANK' not null,
   active      varchar2(1)         default 'Y' not null constraint mm_notify_channel_active_ck check (active in ('Y', 'N'))
 );
 
@@ -24,7 +25,7 @@ create table if not exists mm_notify_outbox (
   id          number generated always as identity constraint mm_notify_outbox_pk primary key,
   channel_id  number              not null constraint mm_notify_outbox_ch_fk references mm_notify_channel on delete cascade,
   at          date                default sysdate not null,
-  event       varchar2(10)        not null constraint mm_notify_outbox_event_ck check (event in ('DOWN', 'UP', 'BACKUP', 'TEST')),
+  event       varchar2(10)        not null constraint mm_notify_outbox_event_ck check (event in ('DOWN', 'UP', 'BACKUP', 'TANK', 'TEST')),
   title       varchar2(200 char)  not null,
   body        varchar2(1000 char),
   -- P: to be sent, S: sent, F: failed (5 tries)
@@ -35,11 +36,29 @@ create table if not exists mm_notify_outbox (
 );
 create index if not exists mm_notify_outbox_st_ix on mm_notify_outbox (status, id);
 
+-- the event TANK (a tank of fuel low, full enough again) on a database of before it
+declare
+  n number;
+begin
+  select count(*) into n from user_constraints
+  where table_name = 'MM_NOTIFY_OUTBOX' and constraint_name = 'MM_NOTIFY_OUTBOX_EVENT_CK' and search_condition_vc like '%TANK%';
+  if n = 0 then
+    execute immediate 'alter table mm_notify_outbox drop constraint mm_notify_outbox_event_ck';
+    execute immediate q'[alter table mm_notify_outbox add constraint mm_notify_outbox_event_ck
+      check (event in ('DOWN', 'UP', 'BACKUP', 'TANK', 'TEST'))]';
+    -- (the channels that wanted all there was then: the tanks too)
+    execute immediate q'[update mm_notify_channel set events = 'DOWN,UP,BACKUP,TANK' where events = 'DOWN,UP,BACKUP']';
+    commit;
+  end if;
+  execute immediate q'[alter table mm_notify_channel modify (events default 'DOWN,UP,BACKUP,TANK')]';
+end;
+/
+
 create or replace package mm_notify as
   -- a channel: new or changed (by its code). MM-541 no code or name, MM-542 a wrong kind or address,
-  -- MM-543 events: DOWN, UP, BACKUP
+  -- MM-543 events: DOWN, UP, BACKUP, TANK
   procedure save(p_code varchar2, p_name varchar2, p_kind varchar2, p_url varchar2,
-                 p_events varchar2 default 'DOWN,UP,BACKUP', p_active varchar2 default 'Y');
+                 p_events varchar2 default 'DOWN,UP,BACKUP,TANK', p_active varchar2 default 'Y');
   procedure remove(p_code varchar2);
   -- a notification to each active channel that wants the event (TEST: only to p_code); how many
   function queue(p_event varchar2, p_title varchar2, p_body varchar2 default null, p_code varchar2 default null) return number;
@@ -58,7 +77,7 @@ create or replace package body mm_notify as
   end;
 
   procedure save(p_code varchar2, p_name varchar2, p_kind varchar2, p_url varchar2,
-                 p_events varchar2 default 'DOWN,UP,BACKUP', p_active varchar2 default 'Y') is
+                 p_events varchar2 default 'DOWN,UP,BACKUP,TANK', p_active varchar2 default 'Y') is
     c varchar2(30) := upper(trim(p_code));
     k varchar2(7) := upper(trim(p_kind));
     e varchar2(30) := upper(replace(p_events, ' '));
@@ -69,8 +88,8 @@ create or replace package body mm_notify as
     if k not in ('NTFY', 'WEBHOOK') or not regexp_like(trim(p_url), '^https?://[^ ]+$') then
       fail(2, 'Είδος NTFY ή WEBHOOK, διεύθυνση http(s)://…');
     end if;
-    if e is null or not regexp_like(e, '^(DOWN|UP|BACKUP)(,(DOWN|UP|BACKUP))*$') then
-      fail(3, 'Τι θα στέλνει: DOWN, UP, BACKUP (με κόμματα)');
+    if e is null or not regexp_like(e, '^(DOWN|UP|BACKUP|TANK)(,(DOWN|UP|BACKUP|TANK))*$') then
+      fail(3, 'Τι θα στέλνει: DOWN, UP, BACKUP, TANK (με κόμματα)');
     end if;
     merge into mm_notify_channel x using (select c code from dual) v on (x.code = v.code)
     when matched then update set name = trim(p_name), kind = k, url = trim(p_url), events = e, active = nvl(p_active, 'Y')
