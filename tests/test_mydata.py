@@ -5,6 +5,7 @@ the worker), cancelled at AADE then here; what is refused before anything goes.
 
     MM_DSN=mm/<password>@localhost:1521/FREEPDB1 python3 -m pytest tests
 """
+import concurrent.futures
 import os
 import random
 import re
@@ -130,6 +131,28 @@ def test_an_invoice_to_mydata_and_its_credit_note(api, shop, users):
     assert '/CancelInvoice?mark=%d' % c['mydata_mark'] in [g[0] for g in aade.got]
     assert get(api, '/api/docs/%d' % ppy)['mydata_state'] == 'X'
     assert get(api, '/api/docs/%d/mydata' % d, status=403, token='CASHIER')['error'] == 'forbidden'
+
+
+def test_mydata_one_sender_at_a_time(api, shop, users):
+    # two at once on one invoice (a user and the worker of the minute, two mm-api): one call to AADE, one
+    # MARK; the other waits for it, then finds it sent (MM-189). Never two MARKs for one invoice
+    db, ids, afm = shop
+    aade = test_api.AADE
+    d = invoice(db, ids, [('a', 1)])
+    no = db.one('select doc_no from mm_doc where id = :d', d=d)[0]
+    n0 = len(aade.got)
+    aade.delay = 1.5
+    try:
+        with concurrent.futures.ThreadPoolExecutor(2) as ex:
+            calls = [ex.submit(test_api.call, api, '/api/docs/%d/mydata' % d, 'POST', {}, 'MANAGER', None)
+                     for _ in range(2)]
+            got = [f.result() for f in calls]
+    finally:
+        aade.delay = 0
+    assert len([g for g in aade.got[n0:] if '<aa>%d</aa>' % no in g[2]]) == 1
+    sent = [g for g in got if g.get('mydata_state') == 'S']
+    assert len(sent) == 1 and [g.get('error') for g in got if g is not sent[0]] == ['MM-189']
+    assert db.one('select mydata_mark from mm_doc where id = :d', d=d)[0] == sent[0]['mydata_mark']
 
 
 def test_mydata_errors_and_by_itself(api, shop, users):

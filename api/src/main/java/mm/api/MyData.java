@@ -358,8 +358,11 @@ final class MyData {
     static Map<String, Object> send(Connection c, long id) throws SQLException {
         Config cf = config();
         String xml = xml(c, id);                    // (its own errors before anything)
+        // its row locked until its answer is in: one sender at a time per document (the request of a user and
+        // the worker of the minute, or another mm-api). The one after it waits, then finds it sent (MM-189):
+        // the Q is committed only when it is left waiting, never while it is on its way to AADE
+        Db.rows(c, "select id from mm_doc where id = ? for update", id);
         proc(c, "begin mm_core.mydata_queue(?); end;", id);
-        c.commit();
         if (cf == null) {                           // it waits (Q), with why
             proc(c, "update mm_doc set mydata_error = ? where id = ?",
                     "Χωρίς λογαριασμό myDATA (mydata.properties): περιμένει", id);

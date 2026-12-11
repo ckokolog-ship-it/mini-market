@@ -132,7 +132,7 @@ def call(base, path, method='GET', body=None, token='MANAGER', status=200):
         code, data, ctype = r.status, r.read(), r.headers['Content-Type']
     except urllib.error.HTTPError as e:
         code, data, ctype = e.code, e.read(), e.headers['Content-Type']
-    assert code == status, (method, path, code, data[:300])
+    assert status is None or code == status, (method, path, code, data[:300])      # (None: any)
     assert ctype == 'application/json; charset=utf-8'
     return json.loads(data.decode('utf-8'))
 
