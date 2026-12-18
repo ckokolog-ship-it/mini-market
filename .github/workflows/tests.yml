@@ -78,17 +78,3 @@ jobs:
 
       - name: pytest
         run: MM_DSN="mm/$MM_PW@localhost:1521/FREEPDB1" python -m pytest -q -p no:cacheprovider -rs tests
-
-      # TEMPORARY (removed before the merge): the two tests that were flaky, again and again
-      - name: The flaky two, 12 times
-        run: |
-          fails=0
-          for i in $(seq 12); do
-            if MM_DSN="mm/$MM_PW@localhost:1521/FREEPDB1" python -m pytest -q -p no:cacheprovider tests/test_mydata.py tests/test_notify.py > run.log 2>&1; then
-              echo "run $i: $(tail -1 run.log)"
-            else
-              echo "run $i: FAILED"; tail -40 run.log; fails=$((fails + 1))
-            fi
-          done
-          echo "== $fails of 12 failed"
-          [ "$fails" = 0 ]
