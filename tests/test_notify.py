@@ -4,6 +4,9 @@ database and a mm-api of the tests, with a small HTTP server here as the phone (
     MM_DSN=mm/<password>@localhost:1521/FREEPDB1 python3 -m pytest tests/test_notify.py
 
 The channels and the services of the test: TSTN... (removed at the end); the settings of the backup as they were.
+While this module runs it holds the turn of the monitor (MONITOR_TURN): the monitor of the mm-api, every 15
+seconds, skips its round -- no backup_check of its own between the steps here, no TANK of a tank left low by
+another test queued to these channels; only the tests send.
 """
 import http.server
 import json
@@ -47,13 +50,29 @@ def hook(env):
     kept = db.cur.fetchall()
     gone()
     Hook.got.clear()
+    turn = hold_the_monitor()
     yield db, ids, base
+    turn.rollback()
+    turn.close()
     srv.shutdown()
     db.conn.rollback()
     gone()
     db.cur.execute("delete from mm_setting where name like 'BACKUP\\_%' escape '\\' or name = 'NOTIFY_BACKUP_STATE'")
     db.cur.executemany('insert into mm_setting (name, value) values (:1, :2)', kept)
     db.commit()
+
+
+def hold_the_monitor():
+    """the turn of the monitor (Monitor.java: select ... for update skip locked) held by a connection of the test:
+    the monitor finds it locked and skips its round, till that connection gives it back"""
+    c = test_core.connect()
+    cur = c.cursor()
+    cur.execute("""merge into mm_setting s using (select 'MONITOR_TURN' name from dual) v on (s.name = v.name)
+                   when not matched then insert (name, value) values (v.name, 'the turn of a mm-api to ask the services')""")
+    c.commit()
+    cur.execute("select name from mm_setting where name = 'MONITOR_TURN' for update")
+    assert cur.fetchall() == [('MONITOR_TURN',)]
+    return c
 
 
 def gone():

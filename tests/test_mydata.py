@@ -171,7 +171,9 @@ def test_mydata_errors_and_by_itself(api, shop, users):
         aade.mode = 'ok'
     r = post(api, '/api/docs/%d/mydata' % d)
     assert r['mydata_state'] == 'S' and r['mydata_error'] is None
-    assert '<type>3</type>' in aade.got[-1][2]                                                # cash
+    # (its own call: the last one may be of the sender in the background, another document of the queue)
+    no = db.one('select doc_no from mm_doc where id = :d', d=d)[0]
+    assert '<type>3</type>' in [g for g in aade.got if '<aa>%d</aa>' % no in g[2]][-1][2]     # cash
     # by itself: MYDATA_AUTO Y, a posted invoice waits (Q), the worker of the service sends it
     db.cur.execute("insert into mm_setting (name, value) values ('MYDATA_AUTO', 'Y')")
     db.commit()
