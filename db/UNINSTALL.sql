@@ -119,6 +119,10 @@ drop table if exists mm_auth_log purge;
 drop table if exists mm_session purge;
 drop table if exists mm_user purge;
 drop table if exists mm_payment cascade constraints purge;
+-- the standing orders (MM_STANDING.sql: its column of MM_RESERVATION goes with it, below)
+drop package if exists mm_standing;
+drop table if exists mm_standing_line cascade constraints purge;
+drop table if exists mm_standing cascade constraints purge;
 drop package if exists mm_delivery;
 drop table if exists mm_delivery_stop cascade constraints purge;
 drop table if exists mm_delivery_run cascade constraints purge;

@@ -78,7 +78,8 @@ def api():
     e = dict(os.environ, MM_DB_URL='jdbc:oracle:thin:@' + where, MM_DB_USER=user, MM_DB_PASSWORD=pw,
              MM_API_PORT=str(port), MM_API_BIND='127.0.0.1',
              MM_API_CORS='http://localhost,http://localhost:%d' % APP_PORT, MM_MYDATA_CONFIG=conf, MM_MYDATA_EVERY='2',
-             MM_GL_CONFIG=gl, MM_GL_KEY=key)
+             MM_GL_CONFIG=gl, MM_GL_KEY=key,
+             MM_STANDING_FIRST='86400', MM_STANDING_EVERY='86400')   # (test_standing.py: by hand, not by the worker)
     p = subprocess.Popen(['java', '-jar', JAR], env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     base = 'http://127.0.0.1:%d' % port
     try:
