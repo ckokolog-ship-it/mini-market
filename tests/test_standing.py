@@ -36,11 +36,11 @@ def ahead(days, weekday=None):
 
 
 def st(db, name, rtype, *args, **kw):
-    return db.cur.callfunc('mm_standing.' + name, rtype, list(args), kw)
+    return db.cur.callfunc('mm_standings.' + name, rtype, list(args), kw)
 
 
 def stp(db, name, *args):
-    db.cur.callproc('mm_standing.' + name, list(args))
+    db.cur.callproc('mm_standings.' + name, list(args))
 
 
 def fails(db, code, name, *args, rtype=int, **kw):

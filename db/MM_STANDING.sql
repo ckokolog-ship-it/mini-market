@@ -13,7 +13,7 @@
 --
 -- An item that cannot go in (not active any more, a model, ...) is left out and written in LAST_NOTE; with none
 -- of its items left, no order is made that day. The price: the price of the item on the day the order is made.
--- No COMMIT inside: the caller commits. The package MM_STANDING, after MM_CORE and MM_DELIVERY.
+-- No COMMIT inside: the caller commits. The package MM_STANDINGS (not MM_STANDING: the name of the table), after MM_CORE and MM_DELIVERY.
 -- Errors -20221 .. -20226 (MM-221 .. MM-226), the text in Greek, as MM_CORE:
 --   MM-221 the name, the phone     MM-222 the days       MM-223 the address, its point, its window
 --   MM-224 the dates               MM-225 a line          MM-226 the day to make, a standing order that is not there
@@ -66,7 +66,7 @@ create unique index if not exists mm_reservation_standing_uk on mm_reservation (
   case when standing_id is not null then standing_id end,
   case when standing_id is not null then pickup_date end);
 
-create or replace package mm_standing as
+create or replace package mm_standings as
   -- a standing order new (p_id null) or changed; its id. P_DAYS: e.g. '135'; the window HH:MI, both or none
   function save(p_id number, p_name varchar2, p_phone varchar2, p_customer_id number, p_days varchar2,
                 p_address varchar2, p_lat number, p_lon number, p_from varchar2, p_to varchar2,
@@ -84,10 +84,10 @@ create or replace package mm_standing as
   function make(p_date date default null, p_user varchar2 default null) return number;
   -- today and the next STANDING_AHEAD days (MM_SETTING, 1); how many were made
   function make_due(p_user varchar2 default null) return number;
-end mm_standing;
+end mm_standings;
 /
 
-create or replace package body mm_standing as
+create or replace package body mm_standings as
   procedure fail(n number, text varchar2) is
   begin
     raise_application_error(-20220 - n, 'MM-' || (220 + n) || ': ' || text);
@@ -297,6 +297,6 @@ create or replace package body mm_standing as
     end loop;
     return made;
   end;
-end mm_standing;
+end mm_standings;
 /
-show errors package body mm_standing
+show errors package body mm_standings

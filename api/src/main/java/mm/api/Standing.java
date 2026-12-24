@@ -12,7 +12,7 @@ import java.util.Map;
 /**
  * The standing orders of the customers (db/MM_STANDING.sql, the page #/standing, STANDING): what a customer takes,
  * on which days, delivered where; their orders of each day made by themselves (the worker of Main, every few
- * minutes: mm_standing.make_due), to wait in «Προς διανομή» of the deliveries. Errors MM-221 .. MM-226.
+ * minutes: mm_standings.make_due), to wait in «Προς διανομή» of the deliveries. Errors MM-221 .. MM-226.
  *
  * <pre>
  *   GET  /api/standing                       all, with their lines, the next day each is due, what was left out
@@ -34,7 +34,7 @@ final class Standing {
                    s.window_from, s.window_to, s.starts_on, s.ends_on, s.notes, s.active, s.created_by,
                    s.last_date, s.last_note,
                    (select min(trunc(sysdate) + level - 1) from dual
-                    where mm_standing.due(s.id, trunc(sysdate) + level - 1) = 'Y' connect by level <= 14) next_date,
+                    where mm_standings.due(s.id, trunc(sysdate) + level - 1) = 'Y' connect by level <= 14) next_date,
                    (select max(r.id) keep (dense_rank last order by r.pickup_date) from mm_reservation r
                     where r.standing_id = s.id) last_order_id
             from mm_standing s left join mm_customer cu on cu.id = s.customer_id
@@ -59,7 +59,7 @@ final class Standing {
         int n = p.length;
         if (n == 2 && "make".equals(p[1])) {
             LocalDate day = date(in, "date");
-            long made = Docs.fn(c, "begin ? := mm_standing.make(?, ?); end;", day == null ? LocalDate.now() : day,
+            long made = Docs.fn(c, "begin ? := mm_standings.make(?, ?); end;", day == null ? LocalDate.now() : day,
                     u.username());
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("date", (day == null ? LocalDate.now() : day).toString());
@@ -68,7 +68,7 @@ final class Standing {
         }
         if (n == 1 || n == 2) {
             Long id = n == 2 ? Http.id(p[1]) : null;
-            long v = Docs.fn(c, "begin ? := mm_standing.save(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?); end;",
+            long v = Docs.fn(c, "begin ? := mm_standings.save(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?); end;",
                     id, Http.text(in, "name", false), Http.text(in, "phone", false),
                     in.get("customer_id") == null ? null : Http.decimal(in, "customer_id", null),
                     days(in.get("days")), Http.text(in, "address", false),
@@ -94,11 +94,11 @@ final class Standing {
                     qty = qty.add((BigDecimal) has.get(0).get("qty"));
                 }
             }
-            Docs.call(c, "begin mm_standing.set_line(?, ?, ?); end;", id, item, qty);
+            Docs.call(c, "begin mm_standings.set_line(?, ?, ?); end;", id, item, qty);
             return one(c, id);
         }
         if (n == 3 && "delete".equals(p[2])) {
-            Docs.call(c, "begin mm_standing.remove(?); end;", Http.id(p[1]));
+            Docs.call(c, "begin mm_standings.remove(?); end;", Http.id(p[1]));
             return Map.of("ok", true);
         }
         throw new Http.Fail(404, "not_found", "no such endpoint");
