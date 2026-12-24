@@ -83,7 +83,7 @@ public final class Main {
         }).scheduleWithFixedDelay(() -> {
             try (java.sql.Connection c = db.connection()) {
                 try {
-                    Db.exec(c, "declare n number; begin n := mm_standing.make_due('standing'); end;");
+                    Db.exec(c, "declare n number; begin n := mm_standings.make_due('standing'); end;");
                     c.commit();
                 } catch (java.sql.SQLException | RuntimeException e) {
                     c.rollback();
