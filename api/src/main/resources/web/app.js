@@ -4103,7 +4103,7 @@ async function standingPage() {
         el('td', {}, daysText(x.days)), el('td', { class: 'wrap hide-phone' }, x.address), el('td', { class: 'hide-phone' }, windowText(x)),
         num(x.lines.length, qty), num(x.total),
         el('td', {}, x.active === 'Y' ? (x.next_date ? day(x.next_date) : '—') : 'ανενεργή'),
-        el('td', { class: 'num' }, x.last_order_id ? el('a', { href: '#/order/' + x.last_order_id }, 'τελευταία ›') : null)))))
+        el('td', { class: 'num' }, x.last_order_id ? el('a', { href: '#/order/' + x.last_order_id }, 'τελευταία ›') : null))))
         : el('p', { class: 'muted panel' }, 'Καμία σταθερή παραγγελία ακόμα.'));
       head.textContent = `Οι παραγγελίες τους φτιάχνονται μόνες τους για σήμερα${r.ahead > 0 ? ` και τις επόμενες ${r.ahead} ημέρες` : ''}, `
         + 'με τη διεύθυνσή τους: περιμένουν στις «Προς διανομή» των Διανομών, για δρομολόγιο.';

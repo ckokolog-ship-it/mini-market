@@ -99,10 +99,10 @@ create or replace package body mm_standings as
   end;
 
   function setting(p_name varchar2, p_default number) return number is
-    v varchar2(400);
+    v number;
   begin
-    select max(value) into v from mm_setting where name = p_name;
-    return nvl(to_number(v default null on conversion error), p_default);
+    select max(to_number(value default null on conversion error)) into v from mm_setting where name = p_name;
+    return nvl(v, p_default);
   end;
 
   function weekday(p_date date) return number deterministic is
@@ -282,8 +282,9 @@ create or replace package body mm_standings as
         when dup_val_on_index then       -- (made at the same time by another mm-api: once)
           rollback to one_standing;
         when others then
+          note := substr(sqlerrm, 1, 400);                 -- (sqlerrm: not in SQL)
           rollback to one_standing;
-          update mm_standing set last_note = substr(to_char(d, 'DD/MM') || ': ' || sqlerrm, 1, 400) where id = s.id;
+          update mm_standing set last_note = substr(to_char(d, 'DD/MM') || ': ' || note, 1, 400) where id = s.id;
       end;
     end loop;
     return made;
