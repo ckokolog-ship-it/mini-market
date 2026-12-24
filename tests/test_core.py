@@ -147,6 +147,10 @@ def cleanup(c):
     c.execute(f'delete from mm_pin_log where serial_id in (select id from mm_serial where item_id in ({TEST_ITEMS}))')
     c.execute(f'delete from mm_serial where item_id in ({TEST_ITEMS})')
     c.execute("delete from mm_pin_user where username like 'TST%'")
+    # the standing orders of the tests (MM_STANDING; their lines with them), and any line with an item of the tests
+    c.execute("delete from mm_standing where name like 'Test %' or customer_id in "
+              "(select id from mm_customer where name like 'Test %')")
+    c.execute(f'delete from mm_standing_line where item_id in ({TEST_ITEMS})')
     c.execute("delete from mm_cash_move where reservation_id in (select id from mm_reservation where name like 'Test %')")
     c.execute("delete from mm_reservation where name like 'Test %'")
     c.execute(f'update mm_doc set ref_doc_id = null where ref_doc_id in ({TEST_DOCS})')

@@ -13,7 +13,7 @@ const RANK = { CASHIER: 1, MANAGER: 2, ADMIN: 3 };
 // the screens with a page here and a right to read them)
 const MENU = [
   ['Πωλήσεις', [['#/pos', 'Ταμείο', 'CASHIER'], ['#/sco', 'Αυτόματα ταμεία', 'CASHIER'], ['#/shifts', 'Βάρδιες', 'CASHIER'], ['#/pumps', 'Αντλίες και δεξαμενές', 'CASHIER'], ['#/fuel', 'Καύσιμα', 'CASHIER'], ['#/tiles', 'Κουμπιά ταμείου', 'MANAGER'], ['#/orders', 'Παραγγελίες', 'CASHIER'], ['#/deliveries', 'Διανομές', 'MANAGER'],
-    ['#/driver', 'Διανομή (οδηγός)', 'CASHIER']]],
+    ['#/standing', 'Σταθερές παραγγελίες', 'MANAGER'], ['#/driver', 'Διανομή (οδηγός)', 'CASHIER']]],
   ['Αποθήκη', [['#/items', 'Είδη', 'CASHIER'], ['#/parts', 'Ανταλλακτικά', 'CASHIER'], ['#/labels', 'Ετικέτες', 'CASHIER'], ['#/counts', 'Απογραφή', 'CASHIER'], ['#/order-suggest', 'Πρόταση παραγγελίας', 'MANAGER'], ['#/scratch', 'Σκρατς', 'MANAGER'], ['#/expiry', 'Λήξεις', 'MANAGER'],
     ['#/warehouses', 'Αποθήκες', 'MANAGER']]],
   ['Διαχείριση', [['#/users', 'Χρήστες', 'ADMIN'], ['#/roles', 'Ρόλοι και δικαιώματα', 'ADMIN'], ['#/audit', 'Ιστορικό ενεργειών', 'ADMIN'], ['#/monitor', 'Παρακολούθηση υπηρεσιών', 'ADMIN']]],
@@ -4084,6 +4084,163 @@ function deliveryBox(o, save) {
   return box;
 }
 
+// the standing orders of the customers (σταθερές παραγγελίες, MM_STANDING): what a customer takes, on which days,
+// delivered where; their orders of each day made by themselves (today and tomorrow), to wait in «Προς διανομή»
+const WEEKDAYS = ['Δε', 'Τρ', 'Τε', 'Πε', 'Πα', 'Σα', 'Κυ'];
+const daysText = (d) => String(d || '').split('').map((k) => WEEKDAYS[Number(k) - 1]).join(' ');
+async function standingPage() {
+  const out = el('div');
+  const when = el('input', { type: 'date', name: 'date', value: new Date().toISOString().slice(0, 10) });
+  const can = act('STANDING');
+  const go = async () => {
+    try {
+      const r = await api('standing');
+      out.replaceChildren(r.rows.length ? table([['Πελάτης'], ['Ημέρες'], ['Διεύθυνση', 'hide-phone'], ['Ώρες', 'hide-phone'], ['Είδη', 'num'],
+        ['Ποσό', 'num'], ['Επόμενη'], ['']],
+      r.rows.map((x) => el('tr', { class: x.active === 'Y' ? null : 'muted', 'data-standing': x.id },
+        el('td', { class: 'wrap' }, el('a', { href: '#/standing/' + x.id }, x.name), el('div', { class: 'muted' }, x.phone),
+          x.last_note ? el('div', { class: 'neg' }, x.last_note) : null),
+        el('td', {}, daysText(x.days)), el('td', { class: 'wrap hide-phone' }, x.address), el('td', { class: 'hide-phone' }, windowText(x)),
+        num(x.lines.length, qty), num(x.total),
+        el('td', {}, x.active === 'Y' ? (x.next_date ? day(x.next_date) : '—') : 'ανενεργή'),
+        el('td', { class: 'num' }, x.last_order_id ? el('a', { href: '#/order/' + x.last_order_id }, 'τελευταία ›') : null)))))
+        : el('p', { class: 'muted panel' }, 'Καμία σταθερή παραγγελία ακόμα.'));
+      head.textContent = `Οι παραγγελίες τους φτιάχνονται μόνες τους για σήμερα${r.ahead > 0 ? ` και τις επόμενες ${r.ahead} ημέρες` : ''}, `
+        + 'με τη διεύθυνσή τους: περιμένουν στις «Προς διανομή» των Διανομών, για δρομολόγιο.';
+    } catch (e) { fail(e); }
+  };
+  const head = el('p', { class: 'muted' });
+  show(el('h1', {}, 'Σταθερές παραγγελίες'), head,
+    can ? el('p', { class: 'row' }, el('a', { class: 'button primary', href: '#/standing/new' }, 'Νέα σταθερή παραγγελία')) : null,
+    out,
+    can ? el('form', {
+      class: 'panel row',
+      onsubmit: async (ev) => {
+        ev.preventDefault();
+        try {
+          const r = await api('standing/make', { date: when.value });
+          toast(r.made ? `${r.made} νέες παραγγελίες για ${day(r.date)}` : `Καμία νέα για ${day(r.date)}: όσες χρειάζονταν υπάρχουν ήδη`);
+          go();
+        } catch (e) { fail(e); }
+      },
+    }, el('label', {}, 'Οι παραγγελίες της ημέρας', when), el('button', { type: 'submit' }, 'Φτιάξε τώρα'),
+    el('a', { href: '#/deliveries?date=' + when.value, onclick: (ev) => { ev.currentTarget.href = '#/deliveries?date=' + when.value; } }, 'στις Διανομές ›')) : null);
+  await go();
+}
+
+async function standingEditPage(id) {
+  const can = act('STANDING');
+  let s = id === 'new' ? { id: null, name: '', phone: '', days: '', address: null, lat: null, lon: null, window_from: null, window_to: null,
+    starts_on: new Date().toISOString().slice(0, 10), ends_on: null, notes: '', active: 'Y', lines: [], total: 0 } : null;
+  const title = el('h1', {}, 'Σταθερή παραγγελία');
+  const form = el('div');
+  const deliv = el('div');
+  const lines = el('div');
+  const code = el('input', { name: 'code', autocomplete: 'off', placeholder: 'barcode, κωδικός ή περιγραφή' });
+  const n = el('input', { name: 'qty', type: 'number', step: 'any', min: '0', value: '1', class: 'w6' });
+  const found = el('div');
+  const draw = () => {
+    title.textContent = s.id ? `Σταθερή παραγγελία: ${s.name}` : 'Νέα σταθερή παραγγελία';
+    const name = el('input', { name: 'name', value: s.name || '', class: 'grow', disabled: !can });
+    const phone = el('input', { name: 'phone', value: s.phone || '', inputmode: 'tel', disabled: !can });
+    const boxes = WEEKDAYS.map((w, k) => el('input', { type: 'checkbox', name: 'day' + (k + 1), checked: String(s.days || '').includes(String(k + 1)), disabled: !can }));
+    const starts = el('input', { type: 'date', name: 'starts_on', value: (s.starts_on || '').slice(0, 10), disabled: !can });
+    const ends = el('input', { type: 'date', name: 'ends_on', value: (s.ends_on || '').slice(0, 10), disabled: !can });
+    const notes = el('input', { name: 'notes', value: s.notes || '', class: 'grow', disabled: !can });
+    const active = el('input', { type: 'checkbox', name: 'active', checked: s.active !== 'N', disabled: !can });
+    form.replaceChildren(el('form', {
+      class: 'panel',
+      onsubmit: async (ev) => {
+        ev.preventDefault();
+        try {
+          const body = {
+            name: name.value.trim(), phone: phone.value.trim(), days: boxes.map((b, k) => (b.checked ? String(k + 1) : '')).join(''),
+            address: s.address, lat: s.lat, lon: s.lon, from: s.window_from, to: s.window_to,
+            starts_on: starts.value || null, ends_on: ends.value || null, notes: notes.value.trim() || null, active: active.checked,
+          };
+          const r = await api(s.id ? 'standing/' + s.id : 'standing', body);
+          toast('Αποθηκεύτηκε');
+          if (!s.id) { location.hash = '#/standing/' + r.id; return; }
+          s = r; draw();
+        } catch (e) { fail(e); }
+      },
+    }, el('div', { class: 'row' }, el('label', { class: 'grow' }, 'Όνομα', name), el('label', {}, 'Τηλέφωνο', phone)),
+    el('fieldset', { class: 'row' }, el('legend', {}, 'Ημέρες'), boxes.map((b, k) => el('label', { class: 'check' }, b, ' ' + WEEKDAYS[k]))),
+    el('div', { class: 'row' }, el('label', {}, 'Από', starts), el('label', {}, 'Ως (κενό: χωρίς τέλος)', ends),
+      el('label', { class: 'check' }, active, ' ενεργή')),
+    el('div', { class: 'row' }, el('label', { class: 'grow' }, 'Σημείωση', notes)),
+    s.last_note ? el('p', { class: 'neg' }, s.last_note) : null,
+    can ? el('p', { class: 'row' }, el('button', { type: 'submit', class: 'primary' }, s.id ? 'Αποθήκευση' : 'Αποθήκευση (μετά τα είδη)'),
+      s.id ? el('button', {
+        type: 'button', class: 'danger',
+        onclick: async () => {
+          if (!confirm('Να σβηστεί η σταθερή παραγγελία; (όσες παραγγελίες της έγιναν μένουν)')) return;
+          try { await api(`standing/${s.id}/delete`, {}); toast('Σβήστηκε'); location.hash = '#/standing'; } catch (e) { fail(e); }
+        },
+      }, 'Διαγραφή') : null) : null));
+    // the address: as of an order (its pin on the map); kept here, saved with «Αποθήκευση»
+    const o = { ...s, delivery: s.address ? 'Y' : 'N', status: can ? 'O' : 'C' };
+    deliv.replaceChildren(deliveryBox(o, (b) => {
+      Object.assign(s, { address: b.address || null, lat: b.lat ?? null, lon: b.lon ?? null, window_from: b.from || null, window_to: b.to || null });
+      draw();
+      if (s.id || b.address) toast('Η διεύθυνση μπαίνει με «Αποθήκευση»');
+    }));
+    scan.hidden = !s.id || !can;
+    lines.replaceChildren(!s.id ? el('p', { class: 'muted' }, 'Τα είδη μπαίνουν μετά την πρώτη αποθήκευση.')
+      : s.lines.length ? table([['Κωδικός', 'hide-phone'], ['Είδος'], ['Ποσότητα', 'num'], ['Τιμή', 'num hide-phone'], ['Ποσό', 'num'], ['']],
+        s.lines.map((x) => el('tr', { class: x.active === 'N' ? 'muted' : null }, el('td', { class: 'hide-phone' }, x.code),
+          el('td', { class: 'wrap' }, x.name, x.active === 'N' ? el('div', { class: 'neg' }, 'ανενεργό: δεν θα μπαίνει') : null),
+          num(x.qty, qty), num(x.price, money, 'num hide-phone'), num(x.total),
+          el('td', { class: 'num' }, can ? [
+            el('button', { type: 'button', 'aria-label': 'Μία λιγότερη ' + x.code, disabled: x.qty <= 1, onclick: () => add(x.code, x.qty - 1, 'SET') }, '−'),
+            el('button', { type: 'button', 'aria-label': 'Μία ακόμα ' + x.code, onclick: () => add(x.code, 1) }, '+'),
+            el('button', { type: 'button', class: 'danger', 'aria-label': 'Βγάλε ' + x.code, onclick: () => add(x.code, 0, 'SET') }, '×')] : null)))
+        .concat([el('tr', {}, el('td', { class: 'hide-phone' }), el('td', {}, el('strong', {}, 'Σύνολο (τιμές σήμερα)')), el('td'),
+          el('td', { class: 'hide-phone' }), num(s.total), el('td'))]))
+        : el('p', { class: 'muted' }, 'Κανένα είδος ακόμα: σάρωσε ή ψάξε.'));
+  };
+  const add = async (c, q, mode = 'ADD') => {
+    try {
+      s = await api(`standing/${s.id}/lines`, { code: c, qty: q, mode });
+      code.value = ''; n.value = '1'; found.replaceChildren();
+      draw();
+    } catch (e) { fail(e); }
+    code.focus();
+  };
+  const search = async () => {
+    const v = code.value.trim();
+    if (v.length < 2) { found.replaceChildren(); return; }
+    try {
+      const r = await api('items?limit=10&q=' + encodeURIComponent(v));
+      found.replaceChildren(r.rows.length ? table([['Κωδικός'], ['Περιγραφή'], ['Τιμή', 'num'], ['']],
+        r.rows.map((x) => el('tr', {}, el('td', {}, x.code), el('td', { class: 'wrap' }, x.name), num(x.price),
+          el('td', { class: 'num' }, el('button', { type: 'button', onclick: () => add(x.code, Number(n.value || 1)) }, '+'))))) : '');
+    } catch (e) { fail(e); }
+  };
+  const scan = el('form', {
+    class: 'panel row scan',
+    onsubmit: async (ev) => {
+      ev.preventDefault();
+      const v = code.value.trim();
+      if (!v) return;
+      try {
+        const r = await api('items?limit=10&q=' + encodeURIComponent(v));
+        const one = r.rows.find((x) => x.code.toUpperCase() === v.toUpperCase() || x.barcode === v) || (r.total === 1 ? r.rows[0] : null);
+        if (one) await add(one.code, Number(n.value || 1));
+        else if (!r.rows.length) toast('Δεν βρέθηκε: ' + v, true);
+        else search();
+      } catch (e) { fail(e); }
+    },
+  }, el('label', {}, 'Είδος (Enter)', code), camera(code), el('label', {}, 'Ποσότητα', n), el('button', { class: 'primary', type: 'submit' }, 'Βάλε'));
+  let timer;
+  code.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 300); });
+  if (!s) {
+    try { s = await api('standing/' + id); } catch (e) { fail(e); return; }
+  }
+  show(title, form, deliv, el('h2', {}, 'Είδη'), scan, found, lines, el('p', {}, el('a', { href: '#/standing' }, 'Όλες οι σταθερές παραγγελίες')));
+  draw();
+}
+
 // the link of a delivery for its customer (/track/#<token>): to send it (SMS, Viber), copied with a press; by the
 // address on the internet when there is one (TRACK_URL: Tailscale Funnel), else by this server's (the house only)
 function trackLink(token, base) {
@@ -4242,7 +4399,7 @@ async function deliveriesPage(params) {
     const pending = el('section', { class: 'panel' }, el('h2', {}, `Προς διανομή (${d.pending.length})`),
       d.pending.length ? table([['#'], ['Όνομα'], ['Διεύθυνση'], ['Ώρες'], ['Ποσό', 'num'], ['']],
         d.pending.map((x) => el('tr', {},
-          el('td', {}, el('a', { href: '#/order/' + x.id }, x.id)), el('td', { class: 'wrap' }, x.name),
+          el('td', {}, el('a', { href: '#/order/' + x.id }, x.id)), el('td', { class: 'wrap' }, x.name, x.standing_id ? el('div', { class: 'muted' }, '🔁 σταθερή') : null),
           el('td', { class: 'wrap' }, x.address, x.failed_note ? el('div', { class: 'neg' }, 'Δεν παραδόθηκε: ' + x.failed_note) : null),
           el('td', {}, windowText(x)), num(x.total),
           el('td', { class: 'num' }, planned.length ? el('button', {
@@ -5280,6 +5437,7 @@ function render() {
     case 'order': return need('ORDERS', () => orderPage(p[1]));
     case 'deliveries': return need('DELIVERIES', () => deliveriesPage(params));
     case 'driver': return need('DRIVER', () => driverPage());
+    case 'standing': return need('STANDING', () => (p[1] ? standingEditPage(p[1]) : standingPage()));
     case 'labels': return need('LABELS', () => labelsPage());
     case 'parts': return need('PARTS', () => partsPage(params));
     case 'fuel': return need('FUEL', () => fuelPage(params));

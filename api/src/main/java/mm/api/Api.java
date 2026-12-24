@@ -353,6 +353,9 @@ final class Api {
         if ("deliveries".equals(p[0])) {
             return Deliveries.post(c, u, p, in);
         }
+        if ("standing".equals(p[0])) {
+            return Standing.post(c, u, p, in);
+        }
         if ("driver".equals(p[0])) {
             return Deliveries.driverPost(c, u, p, in);
         }
@@ -737,6 +740,9 @@ final class Api {
             }
             case "deliveries" -> {
                 return Deliveries.get(c, p, q);
+            }
+            case "standing" -> {
+                return Standing.get(c, p);
             }
             case "geocode" -> {             // an address to its point (the deliveries)
                 if (n == 1) {

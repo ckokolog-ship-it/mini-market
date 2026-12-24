@@ -97,6 +97,7 @@ final class Rights {
                 case "sco" -> need(u, n == 1 ? "SCO_MONITOR" : "POS", null, "R");   // the attendant; a kiosk
                 case "orders" -> need(u, "ORDERS", null, "R");
                 case "deliveries" -> need(u, "DELIVERIES", null, "R");
+                case "standing" -> need(u, "STANDING", null, "R");
                 case "driver" -> need(u, "DRIVER", null, "R");
                 case "geocode" -> needAny(u, "ORDERS", "DELIVERIES");
                 case "docs", "doc-types" -> need(u, "DOCS", null, "R");
@@ -186,6 +187,7 @@ final class Rights {
                     || "track-url".equals(p[1]))
                     ? "VEHICLES" : null, "W");
             case "driver" -> need(u, "DRIVER", null, "W");
+            case "standing" -> need(u, "STANDING", null, "W");
             case "bank" -> need(u, "BANK", n == 1 || "open".equals(a2) || "attach".equals(a2) ? "ACCOUNTS"
                     : "import".equals(a2) || "auto-match".equals(a2) ? "RECONCILE" : "MOVE", "W");
             case "bank-moves" -> need(u, "BANK", "MOVE", "W");

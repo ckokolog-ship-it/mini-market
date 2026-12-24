@@ -72,6 +72,27 @@ public final class Main {
                 System.err.println("== sco-sim: " + e.getMessage());
             }
         }, simEvery, simEvery, java.util.concurrent.TimeUnit.SECONDS);
+        // the standing orders of the customers (MM_STANDING): their orders of today and of the next STANDING_AHEAD
+        // days, made by themselves (once: two mm-api at the same time make each once, the unique index)
+        long standingEvery = Long.parseLong(env("MM_STANDING_EVERY", "300"));
+        long standingFirst = Long.parseLong(env("MM_STANDING_FIRST", "20"));
+        Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "standing");
+            t.setDaemon(true);
+            return t;
+        }).scheduleWithFixedDelay(() -> {
+            try (java.sql.Connection c = db.connection()) {
+                try {
+                    Db.exec(c, "declare n number; begin n := mm_standing.make_due('standing'); end;");
+                    c.commit();
+                } catch (java.sql.SQLException | RuntimeException e) {
+                    c.rollback();
+                    throw e;
+                }
+            } catch (Exception e) {
+                System.err.println("== standing: " + e.getMessage());
+            }
+        }, standingFirst, standingEvery, java.util.concurrent.TimeUnit.SECONDS);
         // the services watched (Monitor): every 15 seconds the turn, the targets asked when due (MONITOR_EVERY)
         Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "monitor");

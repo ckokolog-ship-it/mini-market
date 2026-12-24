@@ -72,7 +72,7 @@ final class Deliveries {
             out.put("runs", runs(c, Db.rows(c, RUNS + " where u.run_date = ? order by v.name, u.id", day)));
             out.put("pending", Db.rows(c, """
                     select r.id, r.name, r.phone, r.address, r.lat, r.lon, r.window_from, r.window_to, r.status,
-                           r.ready_at,
+                           r.ready_at, r.standing_id,
                            (select nvl(sum(round(l.qty * l.price, 2)), 0) from mm_reservation_line l
                             where l.reservation_id = r.id) total,
                            (select max(s.note) keep (dense_rank last order by s.done_at) from mm_delivery_stop s
